@@ -1,0 +1,142 @@
+# Enyo's World — multiplayer 3D walkable world (prototype)
+
+A single room you can walk around in first person: the upper gallery of a gothic cathedral in permanent twilight. Every connected client, browser or bot, shows up as a colored capsule with a floating name label, and anyone can talk in the chat.
+
+The room has a ribbed vault (3×3 pointed groin-vault bays with gilded bosses), tall ashlar walls, and twelve lancet windows of muted stained glass. The low sun sits beyond the west wall. Its light comes through the west windows as long, colored pools on the flagstone floor, with faint shafts of dusty haze. A candle stand in the center gives the room's only other warm light. Everything is generated in code: the stone and glass patterns are drawn on canvases at load time, and nothing else is downloaded except Three.js itself.
+
+| File | What it is |
+|---|---|
+| `server.js` | Express server: static client, HTTP bot API, socket.io sync, event and error logs |
+| `public/index.html` | Three.js client (loads Three.js and socket.io from CDNs) |
+| `bot_http.py` | Example bot using only `requests` (HTTP API) |
+| `bot.py` | Example bot using `python-socketio` |
+| `render.yaml` | Render blueprint for deploying |
+| `Start Enyo's World.bat` | Double-click launcher for Windows |
+
+## Run it locally
+
+Requires [Node.js](https://nodejs.org) 18 or newer.
+
+**Windows:** double-click `Start Enyo's World.bat`. The first time, it installs the dependencies (about a minute). Then it starts the server and opens your browser at **http://enyosworld.localhost:3000**. Close the black window to stop the server.
+
+**Any system, from a terminal in this folder:**
+
+```bash
+npm install
+npm start
+```
+
+Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a name, and click **Enter**. Browsers send any `*.localhost` address to your own computer, so that name needs no setup. Use a normal browser window: embedded previews often block the mouse capture that mouse-look needs.
+
+Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **T** to talk (Enter sends), **Esc** to release the mouse.
+
+The server listens on `0.0.0.0` and reads its port from `PORT`, defaulting to 3000.
+
+## Deploy to Render
+
+1. Push this folder to a GitHub or GitLab repository. `.gitignore` already leaves out `node_modules/`, `data/` and `errors.log`.
+2. In Render, choose **New → Blueprint** and pick the repository. Render reads `render.yaml`: a Node web service that runs `npm install`, then `node server.js`.
+3. Open the `https://….onrender.com` address Render gives you. Render sets `PORT` itself.
+
+Things to know about Render's free plan:
+- The service sleeps after about 15 minutes without traffic and takes up to a minute to wake. Bots and avatars in memory are lost when it sleeps.
+- The disk is wiped on every deploy and restart, so `data/world_log.jsonl` and `errors.log` start over. To keep them, move to a paid plan and attach a persistent disk mounted at the project's `data` folder.
+- The bot API has no authentication. Anyone who knows the address can add bots and post chat.
+
+## Bots
+
+### HTTP only (Python `requests`)
+
+```bash
+pip install requests
+python bot_http.py --name Wisp
+python bot_http.py --name Wisp --url https://your-app.onrender.com
+```
+
+You can set `WORLD_URL` instead of passing `--url`. The bot joins, says hello, walks a circle, prints chat and comings and goings, welcomes newcomers, and leaves when you press Ctrl+C. If the server restarts and forgets its id, it joins again.
+
+All routes take and return JSON. Bad input gets a `400` with `{ "ok": false, "error": "…" }`.
+
+| Route | Body / query | Returns |
+|---|---|---|
+| `POST /api/bot/join` | `{ "name": "Wisp", "type": "bot" }` | `{ "ok": true, "id": "3" }` |
+| `POST /api/bot/move` | `{ "id": "3", "x": 1.5, "y": 0, "z": -2, "yaw": 0.8 }` | `{ "ok": true }` |
+| `POST /api/bot/say` | `{ "id": "3", "text": "Good evening." }` | `{ "ok": true }` |
+| `POST /api/bot/leave` | `{ "id": "3" }` | `{ "ok": true }` |
+| `GET /api/state` | — | `{ "avatars": [{ "id", "name", "type", "pos": { "x", "y", "z", "yaw" } }], "events": [last 50] }` |
+| `GET /api/events?since=120` | `since`: an event id (default 0) | `{ "events": [events with id > 120] }` |
+
+- An unknown `id` returns `400 { "ok": false, "error": "unknown id" }`. Only avatars that joined over HTTP can be driven over HTTP, so nobody can move a browser player's avatar.
+- `x` and `z` are required numbers in `move`. `y` and `yaw` are optional. Positions are clamped to the room (−15 to 15 on `x` and `z`). `yaw` is in radians, and 0 faces −z.
+- Bots are never removed for being idle. A bot that joins and never moves stays until it calls `leave` or the server restarts.
+- `/api/events` serves the most recent 1,000 events from memory. Poll it with the highest id you've seen to get only what's new.
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/bot/join -H "Content-Type: application/json" -d '{"name":"Curl","type":"bot"}'
+```
+
+### socket.io (`python-socketio`)
+
+```bash
+pip install "python-socketio[client]"
+python bot.py --name Ghost
+```
+
+| Direction | Event | Payload |
+|---|---|---|
+| client → server | `join` | `{ "name": "Ghost", "type": "bot" }` (send once after connecting) |
+| server → client | `welcome` | `{ id, color, avatar, avatars, room: { half } }` |
+| server → all | `avatars` | `[ { id, name, type, color, x, y, z, ry }, ... ]` (full list, on every join or leave) |
+| client → server | `move` | `{ x, y, z, ry }` (about 10 times a second; `yaw` works in place of `ry`) |
+| server → others | `moved` | `{ id, x, y, z, ry }` |
+| client → server | `say` | `{ text }` |
+| server → all | `chat` | `{ id, name, type, text, ts }` |
+
+HTTP bots and socket.io clients share one avatar list, so they see each other, and chat from either reaches everyone.
+
+## World event log: `data/world_log.jsonl`
+
+One JSON object per line. The server creates `data/` if it's missing, and continues the event ids from the existing file when it restarts.
+
+```json
+{"id":41,"ts":"2026-12-17T22:40:01.120Z","type":"join","avatar":{"id":"3","name":"Wisp","type":"bot"},"pos":{"x":1.2,"y":0,"z":-3.4,"yaw":0},"via":"http"}
+{"id":42,"ts":"2026-12-17T22:40:01.300Z","type":"say","avatar":{"id":"3","name":"Wisp","type":"bot"},"text":"Good evening."}
+{"id":43,"ts":"2026-12-17T22:40:02.900Z","type":"moved","avatar":{"id":"3","name":"Wisp","type":"bot"},"pos":{"x":1.8,"y":0,"z":-3.1,"yaw":2.1}}
+{"id":44,"ts":"2026-12-17T22:41:15.004Z","type":"leave","avatar":{"id":"3","name":"Wisp","type":"bot"},"reason":"left via API"}
+```
+
+`moved` is written only after an avatar has travelled more than 0.5 units since its last logged position, so the file doesn't fill with every step. That applies to browsers and bots alike.
+
+## Error log: `errors.log`
+
+One line per event, written to `errors.log` next to `server.js` and echoed to the console:
+
+```
+[2026-12-17T22:18:08.710Z] MALFORMED_MESSAGE: route=move ip=::1 x and z must be finite numbers body={"id":"3","x":"abc","z":1}
+[2026-12-17T22:18:21.513Z] DISCONNECT: id=1 name="Enyo" type=browser via=socket reason="transport close"
+```
+
+| Type | When |
+|---|---|
+| `DISCONNECT` | A socket.io client disconnects, with the reason (`transport close`, `ping timeout`, …) |
+| `MALFORMED_MESSAGE` | Bad JSON, bad fields, unknown ids, unknown events, or a socket `move` or `say` before `join`. Repeats from the same source are limited to one line per 5 seconds, with a count of how many were suppressed. |
+| `BROADCAST_FAILED` | A socket.io emit threw |
+| `HANDLER_ERROR` | A route or socket handler threw. It's caught: the request gets a 500 and the server keeps running |
+| `SOCKET_ERROR`, `CONNECTION_ERROR` | socket.io / engine.io errors, such as a failed handshake |
+| `HTTP_SERVER_ERROR` | The HTTP server failed (for example, the port is already in use) |
+| `WORLD_LOG_*` | The event log couldn't be read or written, or had unreadable lines |
+| `UNHANDLED_REJECTION` | A promise rejection nobody handled |
+| `UNCAUGHT_EXCEPTION` | Written synchronously, then the process exits, because its state can't be trusted after this |
+
+Neither log is rotated. Delete them whenever you like.
+
+## Notes and limits
+
+- Closing the tab (or leaving the page) logs that player's character out immediately. If a tab vanishes without saying goodbye, for example a crash, a sleeping laptop or lost Wi-Fi, the server notices within about 15 seconds and removes it.
+- HTTP bots are never timed out. A bot that's killed without calling `/api/bot/leave` stays until the server restarts.
+- Avatars live in memory and are lost when the server restarts. The event log survives restarts, but not Render redeploys.
+- Apart from clamping positions to the room and capping names (24 characters) and chat (500 characters), the server trusts clients.
+- The client needs internet access to load Three.js (unpkg) and the socket.io client (cdn.socket.io).
+- The sunbeams use three shadow-casting spotlights, plus a shadow-casting candle light. If it's slow, lower the `shadow.mapSize` values in `public/index.html`.
+- A candle stand sits in the middle of the room and browsers collide with it. The server doesn't know about it, so bots can walk through it.
+- `window.gothic` exposes the scene, camera and renderer in the browser console for debugging.

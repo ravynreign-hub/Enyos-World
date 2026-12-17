@@ -1,0 +1,398 @@
+// Enyo's World server.
+// Express serves the client and an HTTP bot API; socket.io syncs avatars live.
+// Both share one avatar list and one event log (data/world_log.jsonl).
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = '0.0.0.0';
+const DATA_DIR = path.join(__dirname, 'data');
+const WORLD_LOG = path.join(DATA_DIR, 'world_log.jsonl');
+const ERROR_LOG = path.join(__dirname, 'errors.log');
+
+// Room is a square centered on the origin. Keep in sync with public/index.html.
+const ROOM_HALF = 15;      // room spans -15..15 on x and z
+const AVATAR_RADIUS = 0.4;
+const LIMIT = ROOM_HALF - AVATAR_RADIUS;
+
+const MOVE_LOG_THRESHOLD = 0.5; // log a "moved" event only after this much travel
+const EVENT_BUFFER = 1000;      // events kept in memory for /api/events
+const STATE_EVENTS = 50;        // events returned by /api/state
+const MAX_NAME = 24;
+const MAX_TEXT = 500;
+
+const COLORS = [
+  '#c0392b', '#e67e22', '#d4ac0d', '#27ae60', '#16a085',
+  '#2980b9', '#8e44ad', '#c2185b', '#7f8c8d', '#a0522d',
+];
+
+const iso = () => new Date().toISOString();
+const oneLine = (v) => String(v).replace(/\s*\n\s*/g, ' | ');
+
+// ---------- error log: "[ISO] TYPE: detail", to errors.log and the console ----------
+const errorStream = fs.createWriteStream(ERROR_LOG, { flags: 'a' });
+errorStream.on('error', (err) => console.error(`[${iso()}] LOG_WRITE_FAILED: ${err.message}`));
+
+function logError(type, detail, { quiet = false } = {}) {
+  const line = `[${iso()}] ${type}: ${oneLine(detail)}`;
+  (quiet ? console.log : console.error)(line);
+  errorStream.write(line + '\n');
+}
+
+// Noisy sources (10Hz position updates, polling bots) log at most one line per key per 5s.
+const throttle = new Map(); // key -> { last, suppressed }
+function logThrottled(key, type, detail) {
+  const now = Date.now();
+  if (throttle.size > 5000) throttle.clear();
+  const t = throttle.get(key) || { last: 0, suppressed: 0 };
+  throttle.set(key, t);
+  if (now - t.last < 5000) { t.suppressed++; return; }
+  const extra = t.suppressed ? ` (+${t.suppressed} similar suppressed)` : '';
+  t.last = now;
+  t.suppressed = 0;
+  logError(type, detail + extra);
+}
+
+// Short, single-line description of whatever a client sent.
+function describe(value) {
+  let s;
+  try { s = JSON.stringify(value); } catch { s = String(value); }
+  if (s === undefined) s = String(value);
+  return s.length > 200 ? s.slice(0, 200) + '…' : s;
+}
+
+process.on('uncaughtException', (err) => {
+  // State may be corrupt after an uncaught exception: record it synchronously and exit.
+  const line = `[${iso()}] UNCAUGHT_EXCEPTION: ${oneLine(err && err.stack ? err.stack : err)}`;
+  console.error(line);
+  try { fs.appendFileSync(ERROR_LOG, line + '\n'); } catch { /* nothing left to do */ }
+  process.exit(1);
+});
+process.on('unhandledRejection', (reason) => {
+  logError('UNHANDLED_REJECTION', reason && reason.stack ? reason.stack : reason);
+});
+
+// ---------- world event log: data/world_log.jsonl, one JSON object per line ----------
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const events = [];
+let nextEventId = 1;
+
+// Pick up where the last run left off, so event ids keep increasing across restarts.
+try {
+  if (fs.existsSync(WORLD_LOG)) {
+    const lines = fs.readFileSync(WORLD_LOG, 'utf8').split('\n').filter(Boolean);
+    let bad = 0;
+    for (const line of lines.slice(-EVENT_BUFFER)) {
+      try {
+        const e = JSON.parse(line);
+        if (Number.isInteger(e.id)) events.push(e); else bad++;
+      } catch { bad++; }
+    }
+    nextEventId = events.reduce((max, e) => Math.max(max, e.id), 0) + 1;
+    if (bad) logError('WORLD_LOG_CORRUPT', `skipped ${bad} unreadable line(s) in data/world_log.jsonl`);
+  }
+} catch (err) {
+  logError('WORLD_LOG_READ_FAILED', err.message);
+}
+
+const worldStream = fs.createWriteStream(WORLD_LOG, { flags: 'a' });
+worldStream.on('error', (err) => logError('WORLD_LOG_WRITE_FAILED', err.message));
+
+function recordEvent(type, avatar, extra = {}) {
+  const e = { id: nextEventId++, ts: iso(), type, avatar: { id: avatar.id, name: avatar.name, type: avatar.type }, ...extra };
+  events.push(e);
+  if (events.length > EVENT_BUFFER) events.shift();
+  worldStream.write(JSON.stringify(e) + '\n');
+  return e;
+}
+
+// ---------- avatars (shared by socket.io clients and HTTP bots) ----------
+// id -> { id, name, type, color, transport: "socket" | "http", x, y, z, ry, logged: {x, y, z} }
+const avatars = new Map();
+let nextId = 1;
+let colorIndex = 0;
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+const posOf = (a) => ({ x: r3(a.x), y: r3(a.y), z: r3(a.z), yaw: r3(a.ry) });
+const publicAvatar = (a) => ({ id: a.id, name: a.name, type: a.type, color: a.color, x: a.x, y: a.y, z: a.z, ry: a.ry });
+const avatarList = () => Array.from(avatars.values(), publicAvatar);
+const who = (a) => `id=${a.id} name="${a.name}" type=${a.type} via=${a.transport}`;
+
+function safeEmit(description, fn) {
+  try {
+    fn();
+  } catch (err) {
+    logError('BROADCAST_FAILED', `${description} error=${err.message}`);
+  }
+}
+const broadcastList = (reason) => safeEmit(`event=avatars reason=${reason}`, () => io.emit('avatars', avatarList()));
+
+function cleanName(value, fallback) {
+  return String(value == null || value === '' ? fallback : value).trim().slice(0, MAX_NAME) || fallback;
+}
+
+// beforeBroadcast(avatar) runs before the new list goes out, so a socket client is
+// welcomed (and learns its own id) before it sees itself in the avatar list.
+function createAvatar(name, type, transport, beforeBroadcast = () => {}) {
+  const a = {
+    id: String(nextId++),
+    name,
+    type,
+    transport,
+    color: COLORS[colorIndex++ % COLORS.length],
+    x: (Math.random() - 0.5) * 10,
+    y: 0,
+    z: (Math.random() - 0.5) * 10,
+    ry: 0,
+  };
+  a.logged = { x: a.x, y: a.y, z: a.z };
+  avatars.set(a.id, a);
+  recordEvent('join', a, { pos: posOf(a), via: transport });
+  beforeBroadcast(a);
+  broadcastList('join');
+  console.log(`[${iso()}] JOIN: ${who(a)} online=${avatars.size}`);
+  return a;
+}
+
+// Validates a position update. Accepts yaw (HTTP API) or ry (socket clients) for the facing angle.
+function parseMove(body) {
+  if (!isObj(body)) return { error: 'expected a JSON object' };
+  if (!isNum(body.x) || !isNum(body.z)) return { error: 'x and z must be finite numbers' };
+  if (body.y !== undefined && !isNum(body.y)) return { error: 'y must be a finite number' };
+  const yaw = body.yaw !== undefined ? body.yaw : body.ry;
+  if (yaw !== undefined && !isNum(yaw)) return { error: 'yaw must be a finite number' };
+  return { x: body.x, y: body.y, z: body.z, yaw };
+}
+
+// emit(payload) sends the "moved" event: socket clients broadcast to others, HTTP bots to everyone.
+function applyMove(a, m, emit) {
+  a.x = clamp(m.x, -LIMIT, LIMIT);
+  a.z = clamp(m.z, -LIMIT, LIMIT);
+  if (m.y !== undefined) a.y = clamp(m.y, 0, 10);
+  if (m.yaw !== undefined) a.ry = m.yaw;
+  safeEmit(`event=moved ${who(a)}`, () => emit({ id: a.id, x: a.x, y: a.y, z: a.z, ry: a.ry }));
+
+  const d = Math.hypot(a.x - a.logged.x, a.y - a.logged.y, a.z - a.logged.z);
+  if (d > MOVE_LOG_THRESHOLD) {
+    a.logged = { x: a.x, y: a.y, z: a.z };
+    recordEvent('moved', a, { pos: posOf(a) });
+  }
+}
+
+function parseText(value) {
+  if (typeof value !== 'string') return { error: 'text must be a string' };
+  const text = value.trim().slice(0, MAX_TEXT);
+  if (!text) return { error: 'text is empty' };
+  return { text };
+}
+
+function say(a, text) {
+  const e = recordEvent('say', a, { text });
+  safeEmit(`event=chat ${who(a)}`, () => io.emit('chat', { id: a.id, name: a.name, type: a.type, text, ts: e.ts }));
+}
+
+function removeAvatar(a, reason) {
+  if (!avatars.delete(a.id)) return;
+  recordEvent('leave', a, { reason });
+  broadcastList('leave');
+  console.log(`[${iso()}] LEAVE: ${who(a)} reason="${reason}" online=${avatars.size}`);
+}
+
+// ---------- server ----------
+const app = express();
+const server = http.createServer(app);
+// Heartbeat every 10s; a client silent for 5s more (frozen tab, lost network) is disconnected
+// and its character removed, so no one lingers for long after vanishing without a goodbye.
+const io = new Server(server, { cors: { origin: '*' }, pingInterval: 10000, pingTimeout: 5000 });
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+server.on('error', (err) => logError('HTTP_SERVER_ERROR', err.stack || err.message));
+io.engine.on('connection_error', (err) => {
+  logError('CONNECTION_ERROR', `code=${err.code} message=${err.message} ip=${err.req && err.req.socket && err.req.socket.remoteAddress}`);
+});
+
+// ---------- HTTP bot API ----------
+const api = express.Router();
+api.use(express.json({ limit: '16kb' }));
+
+// Wrap a route so an exception is logged and answered with JSON instead of crashing the server.
+const route = (name, fn) => (req, res) => {
+  try {
+    fn(req, res);
+  } catch (err) {
+    logError('HANDLER_ERROR', `route=${name} error=${err.stack || err.message}`);
+    if (!res.headersSent) res.status(500).json({ ok: false, error: 'internal error' });
+  }
+};
+
+function reject(req, res, name, error, detail = '') {
+  logThrottled(`http:${name}:${error}:${req.ip}`, 'MALFORMED_MESSAGE', `route=${name} ip=${req.ip} ${error}${detail ? ' ' + detail : ''}`);
+  res.status(400).json({ ok: false, error });
+}
+
+// Only avatars that joined over HTTP can be driven over HTTP, so nobody can puppet a browser's avatar.
+function findBot(req) {
+  const id = isObj(req.body) && req.body.id != null ? String(req.body.id) : null;
+  const a = id && avatars.get(id);
+  return a && a.transport === 'http' ? a : null;
+}
+
+api.post('/bot/join', route('join', (req, res) => {
+  const body = isObj(req.body) ? req.body : {};
+  if (body.name !== undefined && typeof body.name !== 'string') return reject(req, res, 'join', 'name must be a string');
+  if (body.type !== undefined && body.type !== 'bot' && body.type !== 'browser') {
+    logError('MALFORMED_MESSAGE', `route=join ip=${req.ip} unknown type ${describe(body.type)}; treating as "bot"`);
+  }
+  const a = createAvatar(cleanName(body.name, 'bot'), body.type === 'browser' ? 'browser' : 'bot', 'http');
+  res.json({ ok: true, id: a.id });
+}));
+
+api.post('/bot/move', route('move', (req, res) => {
+  const a = findBot(req);
+  if (!a) return reject(req, res, 'move', 'unknown id', `id=${describe(req.body && req.body.id)}`);
+  const m = parseMove(req.body);
+  if (m.error) return reject(req, res, 'move', m.error, `body=${describe(req.body)}`);
+  applyMove(a, m, (payload) => io.emit('moved', payload));
+  res.json({ ok: true });
+}));
+
+api.post('/bot/say', route('say', (req, res) => {
+  const a = findBot(req);
+  if (!a) return reject(req, res, 'say', 'unknown id', `id=${describe(req.body && req.body.id)}`);
+  const t = parseText(req.body.text);
+  if (t.error) return reject(req, res, 'say', t.error, `body=${describe(req.body)}`);
+  say(a, t.text);
+  res.json({ ok: true });
+}));
+
+api.post('/bot/leave', route('leave', (req, res) => {
+  const a = findBot(req);
+  if (!a) return reject(req, res, 'leave', 'unknown id', `id=${describe(req.body && req.body.id)}`);
+  removeAvatar(a, 'left via API');
+  res.json({ ok: true });
+}));
+
+api.get('/state', route('state', (req, res) => {
+  res.json({
+    avatars: Array.from(avatars.values(), (a) => ({ id: a.id, name: a.name, type: a.type, pos: posOf(a) })),
+    events: events.slice(-STATE_EVENTS),
+  });
+}));
+
+api.get('/events', route('events', (req, res) => {
+  const raw = req.query.since === undefined ? '0' : req.query.since;
+  const since = Number(raw);
+  if (typeof raw !== 'string' || !Number.isInteger(since) || since < 0) {
+    return reject(req, res, 'events', 'since must be a non-negative integer event id', `since=${describe(raw)}`);
+  }
+  res.json({ events: events.filter((e) => e.id > since) });
+}));
+
+api.use((req, res) => res.status(404).json({ ok: false, error: `no route ${req.method} ${req.baseUrl}${req.path}` }));
+
+// Body-parser failures (bad JSON, oversized body) and anything else thrown in the API.
+// eslint-disable-next-line no-unused-vars
+api.use((err, req, res, next) => {
+  if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
+    logThrottled(`http:parse:${req.ip}`, 'MALFORMED_MESSAGE', `route=${req.path} ip=${req.ip} ${err.type === 'entity.too.large' ? 'body too large' : 'invalid JSON'}`);
+    return res.status(err.status || 400).json({ ok: false, error: err.type === 'entity.too.large' ? 'body too large' : 'invalid JSON' });
+  }
+  logError('HANDLER_ERROR', `route=${req.path} error=${err.stack || err.message}`);
+  res.status(500).json({ ok: false, error: 'internal error' });
+});
+
+app.use('/api', api);
+
+// ---------- socket.io ----------
+io.on('connection', (socket) => {
+  let me = null;
+  const label = () => (me ? who(me) : `socket=${socket.id} (not joined)`);
+  const malformed = (event, detail) => {
+    const text = `event=${event} ${label()} ${detail}`;
+    if (event === 'join') logError('MALFORMED_MESSAGE', text); // joins are rare: log every one
+    else logThrottled(`socket:${socket.id}:${event}`, 'MALFORMED_MESSAGE', text);
+  };
+
+  // Wrap a handler so an exception from one bad message is logged instead of crashing the server.
+  const safe = (event, fn) => (...args) => {
+    try {
+      fn(...args);
+    } catch (err) {
+      logError('HANDLER_ERROR', `event=${event} ${label()} error=${err.stack || err.message}`);
+    }
+  };
+
+  // First message from any client: { name, type: "browser" | "bot" }
+  socket.on('join', safe('join', (data) => {
+    if (me) return malformed('join', 'already joined; ignored');
+    if (!isObj(data)) {
+      malformed('join', `expected object, got ${describe(data)}; joining with defaults`);
+      data = {};
+    }
+    if (data.type !== 'bot' && data.type !== 'browser') {
+      malformed('join', `unknown type ${describe(data.type)}; treating as "browser"`);
+    }
+    me = createAvatar(cleanName(data.name, 'anon'), data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
+      safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
+        id: a.id, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF },
+      }));
+    });
+  }));
+
+  // Position update: { x, y, z, ry } (yaw also accepted). y is feet height, ry/yaw is facing in radians.
+  socket.on('move', safe('move', (data) => {
+    if (!me) return malformed('move', 'move before join; ignored');
+    const m = parseMove(data);
+    if (m.error) return malformed('move', `${m.error}, got ${describe(data)}`);
+    applyMove(me, m, (payload) => socket.broadcast.emit('moved', payload));
+  }));
+
+  // Chat: { text }
+  socket.on('say', safe('say', (data) => {
+    if (!me) return malformed('say', 'say before join; ignored');
+    const t = parseText(isObj(data) ? data.text : undefined);
+    if (t.error) return malformed('say', `${t.error}, got ${describe(data)}`);
+    say(me, t.text);
+  }));
+
+  // Sent by the browser when its tab closes: log this client's character out immediately.
+  socket.on('leave', safe('leave', () => {
+    if (!me) return;
+    removeAvatar(me, 'closed the page');
+  }));
+
+  socket.on('error', (err) => logError('SOCKET_ERROR', `${label()} error=${err.message}`));
+
+  socket.on('disconnect', safe('disconnect', (reason) => {
+    logError('DISCONNECT', `${label()} reason="${reason}"`, { quiet: true });
+    for (const key of throttle.keys()) if (key.startsWith(`socket:${socket.id}:`)) throttle.delete(key);
+    if (me) removeAvatar(me, `disconnected: ${reason}`);
+  }));
+
+  socket.onAny((event) => {
+    if (!['join', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
+  });
+});
+
+// Flush logs on shutdown (Render sends SIGTERM on deploys and restarts).
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    console.log(`[${iso()}] SHUTDOWN: ${signal}`);
+    io.close(); // also closes the HTTP server
+    worldStream.end();
+    errorStream.end(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  });
+}
+
+server.listen(PORT, HOST, () => {
+  console.log(`[${iso()}] START: Enyo's World listening on ${HOST}:${PORT}; event log data/world_log.jsonl; errors errors.log`);
+});
