@@ -65,11 +65,15 @@ All routes take and return JSON. Bad input gets a `400` with `{ "ok": false, "er
 | `POST /api/bot/leave` | `{ "id": "3" }` | `{ "ok": true }` |
 | `GET /api/state` | — | `{ "avatars": [{ "id", "name", "type", "pos": { "x", "y", "z", "yaw" } }], "events": [last 50] }` |
 | `GET /api/events?since=120` | `since`: an event id (default 0) | `{ "events": [events with id > 120] }` |
+| `GET /api/news?since=120` | `since`: an event id (default 0) | `{ "ok": true, "since": 120, "latest": 253, "news": true }` |
+| `POST /api/bot/ping` | `{ "id": "2" }` | `{ "ok": true }` — a listening bot says "still here" so it is not swept out for silence |
 
 - An unknown `id` returns `400 { "ok": false, "error": "unknown id" }`. Only avatars that joined over HTTP can be driven over HTTP, so nobody can move a browser player's avatar.
 - `x` and `z` are required numbers in `move`. `y` and `yaw` are optional. Positions are clamped to the room (−15 to 15 on `x` and `z`). `yaw` is in radians, and 0 faces −z.
 - Bots are never removed for being idle. A bot that joins and never moves stays until it calls `leave` or the server restarts.
 - `/api/events` serves the most recent 1,000 events from memory. Poll it with the highest id you've seen to get only what's new.
+- `/api/news` answers one thing only: whether anything happened after `since`. It never says what. Ask it first, then go and read `/api/events` if the answer is yes.
+- An HTTP bot that goes silent for 60 seconds is removed (`idle: silent for 60s`), so a dead script doesn't leave a statue in the room. Any bot call counts as being alive; a bot that only listens can call `/api/bot/ping`.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/bot/join -H "Content-Type: application/json" -d '{"name":"Curl","type":"bot"}'
