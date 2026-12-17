@@ -153,6 +153,7 @@ function createAvatar(name, type, transport, beforeBroadcast = () => {}) {
     ry: 0,
   };
   a.logged = { x: a.x, y: a.y, z: a.z };
+  a.seen = Date.now();
   avatars.set(a.id, a);
   recordEvent('join', a, { pos: posOf(a), via: transport });
   beforeBroadcast(a);
@@ -205,6 +206,17 @@ function removeAvatar(a, reason) {
   console.log(`[${iso()}] LEAVE: ${who(a)} reason="${reason}" online=${avatars.size}`);
 }
 
+// An HTTP bot that stops calling the API (a crashed script, a timed-out run) leaves a statue
+// standing in the room. A bot is kept only while it keeps speaking: any bot call refreshes
+// a.seen, and a bot silent for BOT_IDLE_MS is removed like one that walked out.
+const BOT_IDLE_MS = 60 * 1000;
+setInterval(() => {
+  const now = Date.now();
+  for (const a of Array.from(avatars.values())) {
+    if (a.transport === 'http' && now - a.seen > BOT_IDLE_MS) removeAvatar(a, 'idle: silent for 60s');
+  }
+}, 10 * 1000).unref();
+
 // ---------- server ----------
 const app = express();
 const server = http.createServer(app);
@@ -242,7 +254,9 @@ function reject(req, res, name, error, detail = '') {
 function findBot(req) {
   const id = isObj(req.body) && req.body.id != null ? String(req.body.id) : null;
   const a = id && avatars.get(id);
-  return a && a.transport === 'http' ? a : null;
+  if (!a || a.transport !== 'http') return null;
+  a.seen = Date.now();
+  return a;
 }
 
 api.post('/bot/join', route('join', (req, res) => {
@@ -280,6 +294,13 @@ api.post('/bot/leave', route('leave', (req, res) => {
   res.json({ ok: true });
 }));
 
+// A bot that only wants to listen sends this now and then, so it is not swept out for silence.
+api.post('/bot/ping', route('ping', (req, res) => {
+  const a = findBot(req);
+  if (!a) return reject(req, res, 'ping', 'unknown id', `id=${describe(req.body && req.body.id)}`);
+  res.json({ ok: true });
+}));
+
 api.get('/state', route('state', (req, res) => {
   res.json({
     avatars: Array.from(avatars.values(), (a) => ({ id: a.id, name: a.name, type: a.type, pos: posOf(a) })),
@@ -294,6 +315,17 @@ api.get('/events', route('events', (req, res) => {
     return reject(req, res, 'events', 'since must be a non-negative integer event id', `since=${describe(raw)}`);
   }
   res.json({ events: events.filter((e) => e.id > since) });
+}));
+
+// A bare knock on the door: has anything happened after `since`? Never what happened.
+api.get('/news', route('news', (req, res) => {
+  const raw = req.query.since === undefined ? '0' : req.query.since;
+  const since = Number(raw);
+  if (typeof raw !== 'string' || !Number.isInteger(since) || since < 0) {
+    return reject(req, res, 'news', 'since must be a non-negative integer event id', `since=${describe(raw)}`);
+  }
+  const latest = events.length ? events[events.length - 1].id : 0;
+  res.json({ ok: true, since, latest, news: latest > since });
 }));
 
 api.use((req, res) => res.status(404).json({ ok: false, error: `no route ${req.method} ${req.baseUrl}${req.path}` }));
