@@ -210,10 +210,19 @@ function removeAvatar(a, reason) {
 // standing in the room. A bot is kept only while it keeps speaking: any bot call refreshes
 // a.seen, and a bot silent for BOT_IDLE_MS is removed like one that walked out.
 const BOT_IDLE_MS = 60 * 1000;
+// Each timeout is also written to errors.log, next to browser DISCONNECT lines, so a dropped bot is easy to spot.
 setInterval(() => {
-  const now = Date.now();
-  for (const a of Array.from(avatars.values())) {
-    if (a.transport === 'http' && now - a.seen > BOT_IDLE_MS) removeAvatar(a, 'idle: silent for 60s');
+  try {
+    const now = Date.now();
+    for (const a of Array.from(avatars.values())) {
+      if (a.transport === 'http' && now - a.seen > BOT_IDLE_MS) {
+        const silent = Math.round((now - a.seen) / 1000);
+        logError('BOT_TIMEOUT', `${who(a)} silent for ${silent}s; removed`, { quiet: true });
+        removeAvatar(a, `idle: silent for ${BOT_IDLE_MS / 1000}s`);
+      }
+    }
+  } catch (err) {
+    logError('HANDLER_ERROR', `idle sweep error=${err.stack || err.message}`);
   }
 }, 10 * 1000).unref();
 

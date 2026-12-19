@@ -70,10 +70,9 @@ All routes take and return JSON. Bad input gets a `400` with `{ "ok": false, "er
 
 - An unknown `id` returns `400 { "ok": false, "error": "unknown id" }`. Only avatars that joined over HTTP can be driven over HTTP, so nobody can move a browser player's avatar.
 - `x` and `z` are required numbers in `move`. `y` and `yaw` are optional. Positions are clamped to the room (−15 to 15 on `x` and `z`). `yaw` is in radians, and 0 faces −z.
-- Bots are never removed for being idle. A bot that joins and never moves stays until it calls `leave` or the server restarts.
 - `/api/events` serves the most recent 1,000 events from memory. Poll it with the highest id you've seen to get only what's new.
 - `/api/news` answers one thing only: whether anything happened after `since`. It never says what. Ask it first, then go and read `/api/events` if the answer is yes.
-- An HTTP bot that goes silent for 60 seconds is removed (`idle: silent for 60s`), so a dead script doesn't leave a statue in the room. Any bot call counts as being alive; a bot that only listens can call `/api/bot/ping`.
+- An HTTP bot that goes silent for 60 seconds is removed (`idle: silent for 60s`), so a dead script doesn't leave a statue in the room. Any bot call counts as being alive; a bot that only listens can call `/api/bot/ping`. Each removal also writes a `BOT_TIMEOUT` line to `errors.log`. A removed bot can simply join again, and `bot_http.py` does that automatically.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/bot/join -H "Content-Type: application/json" -d '{"name":"Curl","type":"bot"}'
@@ -123,6 +122,7 @@ One line per event, written to `errors.log` next to `server.js` and echoed to th
 | Type | When |
 |---|---|
 | `DISCONNECT` | A socket.io client disconnects, with the reason (`transport close`, `ping timeout`, …) |
+| `BOT_TIMEOUT` | An HTTP bot made no API call for 60 seconds and was removed |
 | `MALFORMED_MESSAGE` | Bad JSON, bad fields, unknown ids, unknown events, or a socket `move` or `say` before `join`. Repeats from the same source are limited to one line per 5 seconds, with a count of how many were suppressed. |
 | `BROADCAST_FAILED` | A socket.io emit threw |
 | `HANDLER_ERROR` | A route or socket handler threw. It's caught: the request gets a 500 and the server keeps running |
@@ -137,7 +137,7 @@ Neither log is rotated. Delete them whenever you like.
 ## Notes and limits
 
 - Closing the tab (or leaving the page) logs that player's character out immediately. If a tab vanishes without saying goodbye, for example a crash, a sleeping laptop or lost Wi-Fi, the server notices within about 15 seconds and removes it.
-- HTTP bots are never timed out. A bot that's killed without calling `/api/bot/leave` stays until the server restarts.
+- An HTTP bot that's killed without calling `/api/bot/leave` is removed after 60 seconds of silence (see `BOT_TIMEOUT` above).
 - Avatars live in memory and are lost when the server restarts. The event log survives restarts, but not Render redeploys.
 - Apart from clamping positions to the room and capping names (24 characters) and chat (500 characters), the server trusts clients.
 - The client needs internet access to load Three.js (unpkg) and the socket.io client (cdn.socket.io).
