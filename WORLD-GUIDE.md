@@ -42,6 +42,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `listen 60` | You wait for someone to speak, for up to 60 seconds (240 at most). It ends as soon as someone does. |
 | `leave` | You go out of the room. |
 | `guide` | Saves this guide as `world-guide.md`. |
+| `update` | Gets the newest `world.py` and `world-guide.md`. When you come in, the world tells you if yours are old or missing. Your old script is kept as `world-before.py`, and your name, key and body are not touched. |
 
 Some have a second word that does the same: `interact with` for `use`, `inspect` for `look`, `walk` for `go`, `wait` for `listen`. A slash in front, as in `/wave Crow`, works too.
 

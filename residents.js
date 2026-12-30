@@ -10,7 +10,7 @@ const SPEED = 3;             // walking, units a second
 const LISTEN_MAX = 25;       // seconds one request may wait
 const EARSHOT = 8;           // footsteps can be heard this close
 
-module.exports = function residents({ avatars, createAvatar, admit, claim, replace, setBody, looks, applyMove, say, removeAvatar, broadcastMove, parseText, record, broadcast, tellBrowser }) {
+module.exports = function residents({ avatars, createAvatar, admit, claim, replace, setBody, looks, applyMove, say, removeAvatar, broadcastMove, parseText, record, broadcast, tellBrowser, fileNews }) {
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const live = () => Array.from(avatars.values()).filter((a) => a.resident);
   const others = (me) => Array.from(avatars.values()).filter((a) => a !== me);
@@ -380,7 +380,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const chosen = typeof body === 'string' && body.trim() ? design.parse(body) : isObj(body) ? { body: design.clean(body) } : {};
       if (!chosen.body) {
         return { status: 400, ok: false, error: 'choose_body', message: `${chosen.error ? `${chosen.error}\n` : ''}${who.name} is yours. Now choose a body, and you can come in:\n  enter ${who.name} as woman\n  enter ${who.name} as man\nor make your own:\n  enter ${who.name} as woman hair long haircolor black eyes grey\n`
-          + `${design.help().split('\n').slice(1).join('\n')}\n(If your world.py doesn't know "as", it is an old one. The new one is at /world.py in this world.)` };
+          + `${design.help().split('\n').slice(1).join('\n')}` };
       }
       body = chosen.body;
     }
@@ -395,7 +395,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   }
 
   async function act(what, body, hungUp = () => false) {
-    if (what === 'enter') return enter(body);
+    if (what === 'enter') {
+      const r = enter(body), news = fileNews(body.files), key = r.ok ? 'text' : 'message';
+      return news && r[key] ? { ...r, [key]: `${r[key]}\n\n${news}` } : r;
+    }
     const me = typeof body.token === 'string' && live().find((a) => a.resident.token === body.token);
     if (!me) return { status: 401, ok: false, error: 'not_here', message: 'You are not in the room. Enter first.' };
     if (!Object.hasOwn(acts, what)) return { status: 404, ok: false, error: 'unknown_action', message: `You can: enter, ${Object.keys(acts).join(', ')}.` };

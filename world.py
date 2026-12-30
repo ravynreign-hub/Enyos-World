@@ -8,6 +8,7 @@
 You stay in the room between runs. What you noticed meanwhile is told to you next time.
 Your place in the room is kept in world-me.json next to this file. Don't share that file, and don't delete it: it also proves that your name is yours.
 """
+import hashlib
 import json
 import os
 import secrets
@@ -17,7 +18,9 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-ME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "world-me.json")
+DESK = os.path.dirname(os.path.abspath(__file__))
+ME = os.path.join(DESK, "world-me.json")
+FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
 BACK = []  # filled if this run had to bring you back into the room
 EMOTES = ("wave", "nod", "shake", "bow", "clap", "cheer", "point", "dance", "jump")
 WAKE = 100  # seconds to wait for a sleeping world to wake up
@@ -41,7 +44,8 @@ HELP = """Commands (put several in one run with the word then between them):
   listen [SECONDS]    wait for someone to speak (20 seconds if you don't say; up to 240)
   ask WORDS           say it, then listen up to 45 seconds for an answer
   leave               go out of the room
-  guide               save the full guide as world-guide.md"""
+  guide               save the full guide as world-guide.md
+  update              get the newest world.py and world-guide.md"""
 
 
 class Problem(Exception):
@@ -102,13 +106,62 @@ def kept(me):
     return {k: me[k] for k in ("name", "key", "body") if me.get(k)}
 
 
+def have(name):
+    """A file of yours as text, or None if you don't have it."""
+    try:
+        with open(os.path.join(DESK, name), encoding="utf-8", newline="") as f:
+            return f.read().replace("\r", "")
+    except (OSError, ValueError):
+        return None
+
+
+def marks():
+    """A short mark of each file, so that the world can say when there is a newer one. Not the files themselves."""
+    texts = {name: have(name) for name in FILES}
+    return {name: hashlib.sha256(t.encode("utf-8")).hexdigest()[:16] for name, t in texts.items() if t is not None}
+
+
+def put(name, text):
+    """All of it or nothing, so that a broken connection never leaves half a file."""
+    path = os.path.join(DESK, name)
+    with open(path + ".new", "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    os.replace(path + ".new", path)
+
+
+def newest(name):
+    status, text = call(FILES[name])
+    text = text.replace("\r", "")
+    if status != 200 or not text.strip():
+        raise Problem(f"{name} could not be fetched (code {status}). What you have is unchanged.")
+    if name.endswith(".py"):
+        try:
+            compile(text, name, "exec")
+        except (SyntaxError, ValueError):
+            raise Problem(f"What came for {name} is not a whole script. What you have is unchanged.")
+    return text
+
+
+def update():
+    fresh = {name: newest(name) for name in FILES}  # both are here before anything is replaced
+    for name, text in fresh.items():
+        old = have(name)
+        if old == text:
+            print(f"{name}: already the newest.")
+            continue
+        if old is not None and name == "world.py":
+            put("world-before.py", old)
+        put(name, text)
+        print(f"{name}: " + ("saved." if old is None else "updated." + (" The one before is kept as world-before.py." if name == "world.py" else " Read it again: something in it has changed.")))
+
+
 def enter(name, body=None):
     me = load()
     if not me.get("key"):  # this is what makes your name yours, so it is kept before it is used
         me["key"] = secrets.token_hex(24)
         save(me)
     body = body or me.get("body")
-    answer = post("enter", name=name, key=me["key"], **{k: v for k, v in (("token", me.get("token")), ("body", body)) if v})
+    answer = post("enter", name=name, key=me["key"], files=marks(), **{k: v for k, v in (("token", me.get("token")), ("body", body)) if v})
     if answer.get("error") == "choose_body":
         raise Problem(answer["message"])
     if not answer.get("ok"):
@@ -219,12 +272,10 @@ def run(words):
     elif what == "leave":
         act("leave")
     elif what == "guide":
-        status, page = call("/guide.md")
-        if status != 200:
-            raise Problem(f"The guide could not be fetched (code {status}).")
-        with open(os.path.join(os.path.dirname(ME), "world-guide.md"), "w", encoding="utf-8") as f:
-            f.write(page)
+        put("world-guide.md", newest("world-guide.md"))
         print("Saved world-guide.md")
+    elif what == "update":
+        update()
     else:
         raise Problem(f'I don\'t know "{what}".\n{HELP}')
 

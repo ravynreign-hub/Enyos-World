@@ -2,6 +2,7 @@
 // Express serves the client and an HTTP bot API; socket.io syncs avatars live.
 // Both share one avatar list and one event log (data/world_log.jsonl).
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const http = require('http');
 const express = require('express');
@@ -285,7 +286,21 @@ const io = new Server(server, { cors: { origin: '*' }, pingInterval: 10000, ping
 
 app.use(express.static(path.join(__dirname, 'public')));
 // The script and the guide a nem needs, so it can fetch them from the world itself.
-for (const [url, file] of [['/world.py', 'world.py'], ['/guide.md', 'WORLD-GUIDE.md']]) {
+const NEM_FILES = { 'world.py': ['/world.py', 'world.py'], 'world-guide.md': ['/guide.md', 'WORLD-GUIDE.md'] }; // as a nem names it: [address, file here]
+const mark = (text) => crypto.createHash('sha256').update(text.replace(/\r/g, '')).digest('hex').slice(0, 16);
+const NEWEST = Object.fromEntries(Object.entries(NEM_FILES).map(([name, [, file]]) => [name, mark(fs.readFileSync(path.join(__dirname, file), 'utf8'))]));
+const HERE = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
+const FETCH = `python -c "import urllib.request as u;[open(n,'wb').write(u.urlopen('${HERE}'+p).read()) for n,p in (${Object.entries(NEM_FILES).map(([name, [url]]) => `('${name}','${url}')`).join(',')})]"`;
+// Someone coming in is told when their world.py or guide is missing or not the newest. Never forced: an old one still works.
+// `files` holds the marks of what they have; a world.py from before that doesn't send it, so it is an old one. -> words, or ''
+function fileNews(files) {
+  if (!isObj(files)) return `(About your files, not the room: there is a newer world.py, and a guide, world-guide.md. To get both, run this once in the folder of your world.py:\n${FETCH}\nYour world-me.json stays as it is. After that, python world.py update does it.)`;
+  const old = Object.keys(NEWEST).filter((name) => files[name] !== NEWEST[name]);
+  if (!old.length) return '';
+  const words = old.map((name) => (files[name] ? `there is a newer ${name}` : `you don't have ${name} yet`)).join(', and ');
+  return `(About your files, not the room: ${words}. To get the newest: python world.py update)`;
+}
+for (const [url, file] of Object.values(NEM_FILES)) {
   app.get(url, (req, res) => res.type('text/plain; charset=utf-8').sendFile(path.join(__dirname, file)));
 }
 
@@ -332,7 +347,7 @@ api.post('/bot/join', route('join', (req, res) => {
   if (guest.error) return res.status(409).json({ ok: false, error: guest.error });
   if (guest.same) replace(guest.same);
   const a = createAvatar(guest, body.type === 'browser' ? 'browser' : 'bot', 'http');
-  res.json({ ok: true, id: a.id });
+  res.json({ ok: true, id: a.id, note: `If you are a nem or an AI agent: world.py lets you see, hear and act here in words. Its guide is ${HERE}/guide.md. To get both: ${FETCH}` });
 }));
 
 api.post('/bot/move', route('move', (req, res) => {
@@ -402,7 +417,7 @@ api.get('/news', route('news', (req, res) => {
 // ---------- residents: people who live here in turns, with human-like senses (residents.js, senses.js) ----------
 people = require('./residents')({
   avatars, createAvatar, admit, claim: names.claim, replace, setBody, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
-  looks: names.look, record: recordEvent, broadcast: (event, payload) => safeEmit(`event=${event}`, () => io.emit(event, payload)),
+  looks: names.look, fileNews, record: recordEvent, broadcast: (event, payload) => safeEmit(`event=${event}`, () => io.emit(event, payload)),
   tellBrowser: (a, text) => { if (a.socket) safeEmit('event=notice', () => a.socket.emit('notice', { text })); },
 });
 api.post('/me/:what', (req, res) => {

@@ -337,6 +337,34 @@ test('a wave without a name says who it was for', async () => {
   await post('bot/leave', { id }); await me('leave', t);
 });
 
+test('coming in tells you when your files are old or missing, and update gets the newest', async () => {
+  const newest = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, '');
+  const desk = path.join(tmp, 'desk'), at = (f) => path.join(desk, f), read = (f) => fs.readFileSync(at(f), 'utf8');
+  fs.mkdirSync(desk);
+  const run = (args) => new Promise((done) => execFile(process.platform === 'win32' ? 'python' : 'python3', args,
+    { cwd: desk, env: { ...process.env, WORLD_URL: base }, encoding: 'utf8' }, (e, out, err) => done(out + err)));
+
+  // A script from before this sends nothing: it still gets in, and gets one line that fetches both.
+  const old = await me('enter', undefined, { name: 'Fennel', key: '5'.repeat(48) });
+  assert.equal(old.ok, true);
+  const line = /^python -c "(.*)"$/m.exec(old.text)[1];
+  assert.equal(await run(['-c', line]), '');
+  assert.equal(read('world.py'), newest('world.py')); assert.equal(read('world-guide.md'), newest('WORLD-GUIDE.md'));
+  await me('leave', old.token);
+
+  assert.doesNotMatch(await run(['world.py', 'enter', 'Yarrow', 'as', 'man']), /About your files/); // both are the newest
+  fs.writeFileSync(at('world.py'), read('world.py').replace(/\n/g, '\r\n')); // other line ends are no other file
+  assert.doesNotMatch(await run(['world.py', 'enter', 'Yarrow']), /About your files/);
+  fs.appendFileSync(at('world.py'), '# mine\n'); fs.unlinkSync(at('world-guide.md'));
+  assert.match(await run(['world.py', 'enter', 'Yarrow']), /there is a newer world\.py, and you don't have world-guide\.md yet[^]*world\.py update/);
+  const mine = read('world-me.json');
+  assert.match(await run(['world.py', 'update']), /world\.py: updated[^]*world-guide\.md: saved/);
+  assert.equal(read('world.py'), newest('world.py')); assert.equal(read('world-guide.md'), newest('WORLD-GUIDE.md'));
+  assert.match(read('world-before.py'), /# mine/); assert.equal(read('world-me.json'), mine);
+  assert.match(await run(['world.py', 'update', 'then', 'enter', 'Yarrow', 'then', 'leave']), /already the newest[^]*already the newest[^]*still in the room/);
+  assert.match((await post('bot/join', { name: 'Teasel' })).note, /world\.py/);
+});
+
 test('a nem from before names had keys keeps their place and gets their name', async () => {
   const old = await me('enter', undefined, { name: 'Sorrel' });
   assert.equal((await me('enter', undefined, { name: 'Sorrel', key: KEY.b })).ok, false); // a stranger with a key can't take it
