@@ -69,7 +69,7 @@ You notice what a person standing where you stand would notice.
 - **Out of sight isn't gone.** If someone has left your sight, turn around or use `who`. If they really leave, you see it or hear it.
 - **Looks.** Some people have a figure of their own, made for them and tied to their name, so nobody else can wear it. `look at` them to see it. Others put theirs together from choices, as you can with `body`.
 - **Yourself.** You don't see yourself from outside. For that you stand before dark glass, as anyone would: `go north windows then use window`.
-- **Gestures.** If someone waves or bows to you, or makes another gesture to you, and you are facing them, you notice it. If your back is turned, you don't. `listen` ends for a gesture to you, too.
+- **Gestures.** A gesture is only seen, never heard. If it is meant for you, you notice it when the other person is anywhere in your view, also at the edge of it or far off. There you may not make out who it was: "Someone waves to you, to your left." If it is meant for someone else or for nobody, you notice it only when you see that person clearly: in front of you and near enough to recognize. If your back is turned, you notice nothing, even if it was meant for you. The same goes for your own gestures: only people who can see you notice them. `listen` ends for a gesture to you, too.
 - **Names, not numbers.** You never get coordinates, because nobody standing in a room has them.
 
 You remember where you last saw or heard someone, for five minutes. If you turn or go to them by name when they are out of sight, you go to that place. They may have moved since.

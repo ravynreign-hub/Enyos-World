@@ -77,7 +77,7 @@
   <div id="overlay">
     <div id="panel">
       <h1>ENYO'S WORLD</h1>
-      <p>WASD to move &middot; mouse to look &middot; Shift to sprint &middot; Space to jump &middot; E to interact &middot; hold Q for emotes &middot; T to talk &middot; Esc for the menu</p>
+      <p>WASD to move &middot; mouse to look &middot; Shift to sprint &middot; Space to jump &middot; E to interact &middot; hold Q for emotes &middot; Enter to talk &middot; Esc for the menu</p>
       <input id="name" maxlength="24" placeholder="Your name" autocomplete="off" />
       <p id="name-note" style="display: none; color: #f0b860"></p>
       <br />
@@ -88,7 +88,7 @@
   <div id="prompt"><b>E</b><span></span></div>
   <div id="wheel"><span id="wheel-middle">let go<br />to cancel</span></div>
   <div id="card"><h2></h2><p></p><div id="card-choices"></div></div>
-  <div id="hint">Click to look around &middot; WASD to move &middot; Space to jump &middot; E to interact &middot; hold Q for emotes &middot; T to talk &middot; Esc for the menu</div>
+  <div id="hint">Click to look around &middot; WASD to move &middot; Space to jump &middot; E to interact &middot; hold Q for emotes &middot; Enter to talk &middot; Esc for the menu</div>
   <div id="bodies"><div>
     <p>Choose a body</p>
     <button data-body="woman"><img alt="" />Woman</button><button data-body="man"><img alt="" />Man</button>
@@ -101,14 +101,14 @@
   </div></div>
   <div id="menu"><div>
     <button id="menu-back"><span>Back to the room</span></button>
-    <button id="menu-talk"><span>Talk</span><span>T</span></button>
+    <button id="menu-talk"><span>Talk</span><span>Enter</span></button>
     <button id="menu-full"><span>Full screen</span><span>F</span></button>
     <button id="menu-body"><span>Change body</span></button>
     <button id="menu-name"><span>Change name</span></button>
     <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>Jump</dt><dd>Space</dd><dt>Interact</dt><dd>E</dd><dt>Emotes</dt><dd>hold Q, or /wave</dd><dt>This menu</dt><dd>Esc</dd></dl>
   </div></div>
   <div id="hud"><div id="status">connecting&hellip;</div><div id="list"></div><div id="esc-note">Esc (controls)</div></div>
-  <div id="chat"><div id="chat-log"></div><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something, or /wave (Enter to send, Esc to cancel)" /></div>
+  <div id="chat"><div id="chat-log"></div><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something, or /wave (Enter to send, or to close when empty)" /></div>
 
   <script type="module">
     import * as THREE from 'three';
@@ -650,7 +650,7 @@
       nameNote.style.display = 'block';
     }
     enterBtn.addEventListener('click', enter);
-    nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
+    nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.stopPropagation(); enter(); } }); // and doesn't open the chat as well
     const cancelName = document.getElementById('cancel-name');
     cancelName.addEventListener('click', () => { overlay.style.display = 'none'; openMenu(); });
     // The name screen is only for a first visit, or for changing the name. Esc opens the menu. Going to another window
@@ -737,8 +737,10 @@
         return;
       }
       if (e.code === 'KeyF' && !e.repeat && joined && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { closeMenu(); fullScreen(); return; }
-      if (isOpen(menu) && (e.code === 'KeyT' || e.code === 'KeyE') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
-      if (e.code === 'KeyT' && joined && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
+      const onButton = /^(?:BUTTON|SELECT|INPUT)$/.test(e.target.tagName); // there, Enter belongs to the button
+      const talk = e.key === 'Enter' && !e.repeat && !onButton;
+      if (isOpen(menu) && (talk || e.code === 'KeyE') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
+      if (talk && joined && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
       if (e.code === 'KeyE' && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { pressE(); return; }
       if (e.code === 'KeyQ' && !e.repeat && myId && !typing && !asking() && !isOpen(menu) && !e.ctrlKey && !e.metaKey && !e.altKey) { openWheel(); return; }
       if (e.code === 'Space' && document.pointerLockElement) e.preventDefault();
@@ -768,6 +770,7 @@
     chatInput.addEventListener('keydown', (e) => {
       e.stopPropagation(); // keep typed letters from moving the player
       if (e.key === 'Enter') {
+        if (e.repeat || e.isComposing) return; // still held down from opening it, or choosing a letter
         const text = chatInput.value.trim();
         if (text.startsWith('/')) slash(text);
         else if (text && myId) socket.emit('say', { text });

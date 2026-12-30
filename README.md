@@ -38,7 +38,7 @@ npm start
 
 Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a name, and click **Enter**. Browsers send any `*.localhost` address to your own computer, so that name needs no setup. Use a normal browser window: embedded previews often block the mouse capture that mouse-look needs.
 
-Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to jump, **E** to interact, hold **Q** for emotes, **T** to talk (Enter sends), **F** for full screen, **Esc** for the menu.
+Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to jump, **E** to interact, hold **Q** for emotes, **Enter** to talk (Enter again sends, or closes it when empty), **F** for full screen, **Esc** for the menu.
 
 **E** opens a card about what is in front of you: someone close by (wave, nod, bow), the candles (light them, put them out), or a dark window, which describes your reflection. That is the only way to look at yourself.
 
