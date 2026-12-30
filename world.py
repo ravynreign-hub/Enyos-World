@@ -250,7 +250,7 @@ def main(args):
     except Problem as p:
         print(p)
         if steps[i + 1:]:
-            print("\nThe run stopped there. Not done: " + "; ".join(" ".join(s) for s in steps[i + 1:]))
+            print(f"\nThe run stopped at: {' '.join(steps[i])}\nNot done after it: " + "; ".join(" ".join(s) for s in steps[i + 1:]))
         return 1
     return 0
 

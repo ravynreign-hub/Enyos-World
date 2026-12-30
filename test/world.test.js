@@ -217,6 +217,7 @@ async function browser(name, key) {
   const ask = async (event, data) => { // -> the world's answer
     await send(`421${JSON.stringify([event, data])}`);
     for (let i = 0; i < 5; i++) for (const p of (await (await fetch(at)).text()).split('\x1e')) {
+      if (p === '2') await send('3'); // "still there?" "yes"
       if (p.startsWith('431')) return JSON.parse(p.slice(3))[0];
       if (p.startsWith('42')) got.push(JSON.parse(p.slice(2)));
     }
@@ -315,13 +316,25 @@ test('E and use: candles, people, and who notices', async () => {
   await sleep(1300); assert.match((await b.ask('emote', { how: 'clap' })).text, /^You clap for Moss\./); // whoever is straight ahead
   assert.match((await me('say', t, { text: '/shake head at Birch' })).text, /You shake your head at Birch\.$/); // held back a moment, not refused, and not said
   assert.match((await me('gesture', t, { how: 'dance', to: 'with Birch' })).text, /You dance with Birch\.$/);
-  assert.match((await me('gesture', t, { how: 'jump' })).text, /You jump\./);
+  assert.match((await me('gesture', t, { how: 'jump' })).text, /You jump\.$/);
   assert.match((await me('say', t, { text: '/juggle' })).error, /You can wave/);
   assert.ok(!(await (await fetch(`${base}/api/events`)).json()).events.some((e) => e.type === 'say' && e.text.startsWith('/')));
   await at(m.x * 1.3, m.z * 1.3, Math.atan2(-m.x, -m.z)); await sleep(1300); // and with their back turned
   assert.match((await me('gesture', t, { how: 'bow', to: 'Birch' })).text, /don't see it/);
   assert.match((await me('use', t, { at: 'Birch' })).text, /wave Birch/);
   await me('leave', t); await b.send('42["leave"]');
+});
+
+test('a wave without a name says who it was for', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Sedge', key: '6'.repeat(48) });
+  await me('go', t, { to: 'candles' }); await me('go', t, { to: 'north windows' });
+  const { pos } = await state('Sedge'), { id } = await post('bot/join', { name: 'Tansy' });
+  await post('bot/move', { id, x: pos.x, z: pos.z + 3, yaw: 0 });
+  const wave = async () => (await me('gesture', t, { how: 'wave' })).text;
+  await me('turn', t, { to: 'south' }); assert.match(await wave(), /^You wave to Tansy\./);
+  await me('turn', t, { to: 'east' }); assert.match(await wave(), /^You wave, to nobody in particular\. Someone is at the edge of your sight, to your right\.$/);
+  await me('turn', t, { to: 'north' }); assert.match(await wave(), /^You wave, to nobody in particular\. You see nobody from here\.$/);
+  await post('bot/leave', { id }); await me('leave', t);
 });
 
 test('a nem from before names had keys keeps their place and gets their name', async () => {
@@ -362,6 +375,6 @@ test('world.py: several things in one run, and coming back after a restart', asy
   r = await py('body', 'hair', 'green', 'then', '/wave', 'then', 'nod', 'then', 'use', 'candles', 'then', 'look', 'up');
   assert.equal(r.code, 0, r.out); assert.match(r.out, /For hair[^]*You wave[^]*You nod[^]*gilded/);
   r = await py('juggle', 'then', 'look', 'up');
-  assert.equal(r.code, 1); assert.match(r.out, /don't know "juggle"[^]*Not done: look up/);
+  assert.equal(r.code, 1); assert.match(r.out, /don't know "juggle"[^]*stopped at: juggle[^]*Not done after it: look up/);
   assert.equal(await (await fetch(`${base}/world.py`)).text(), fs.readFileSync(path.join(ROOT, 'world.py'), 'utf8'));
 });

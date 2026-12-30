@@ -347,7 +347,11 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       await pause((how === 'jump' ? 450 : REST) - (Date.now() - (me[how === 'jump' ? 'jumped' : 'gestured'] || 0)));
       const t = name && how !== 'jump' && find(me, name); // they may have gone meanwhile
       if (t && !t.person) return lost(name);
-      return t ? emote(me, how, t.person) : emote(me, how);
+      if (t) return emote(me, how, t.person);
+      const aimed = how !== 'jump' && facedBy(me), done = emote(me, how, aimed || null);
+      if (aimed || done.error || how === 'jump') return done;
+      const about = others(me).filter((o) => s.sight(me, o)).sort((a, b) => s.from(me, a.x, a.z).d - s.from(me, b.x, b.z).d)[0];
+      return { text: `${done.text.slice(0, -1)}, to nobody in particular. ${about ? s.person(me, about) : 'You see nobody from here.'}` };
     },
     leave(me) {
       removeAvatar(me, 'left');
