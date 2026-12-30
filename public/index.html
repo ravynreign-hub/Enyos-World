@@ -24,6 +24,9 @@
     #chat-log div.old { opacity: 0.35; }
     #chat-log b { color: #f0b860; font-weight: normal; }
     #chat-input { display: none; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 6px 9px; font: inherit; color: #f3dcb0; background: rgba(13, 9, 8, 0.9); border: 1px solid #8a5a2a; outline: none; }
+    #hint { display: none; position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 16px; font-size: 14px; color: #f3dcb0; background: rgba(14, 9, 6, 0.75); border: 1px solid #5a3d22; pointer-events: none; z-index: 5; }
+    #rename { display: none; margin-top: 4px; padding: 0; font: inherit; color: #a88a66; background: none; border: none; text-decoration: underline; cursor: pointer; }
+    #rename:hover { color: #f0b860; }
     #crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: #f0b860; border-radius: 50%; opacity: 0.6; z-index: 5; }
   </style>
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
@@ -47,7 +50,8 @@
     </div>
   </div>
   <div id="crosshair"></div>
-  <div id="hud"><div id="status">connecting&hellip;</div><div id="list"></div></div>
+  <div id="hint">Click to look around &middot; T to talk</div>
+  <div id="hud"><div id="status">connecting&hellip;</div><div id="list"></div><button id="rename">change name</button></div>
   <div id="chat"><div id="chat-log"></div><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something (Enter to send, Esc to cancel)" /></div>
 
   <script type="module">
@@ -516,22 +520,42 @@
     const nameInput = document.getElementById('name');
     const enterBtn = document.getElementById('enter');
     nameInput.value = localStorage.getItem('gothic-name') || '';
-    nameInput.focus();
 
     function enter() {
       const name = nameInput.value.trim() || 'Wanderer';
+      const renamed = joined && name !== localStorage.getItem('gothic-name');
       localStorage.setItem('gothic-name', name);
-      if (!joined) join(name);
+      if (!joined) join();
+      else if (renamed) { socket.emit('leave'); socket.disconnect().connect(); } // comes back in under the new name
+      overlay.style.display = 'none';
+      showHint(); // stays up if the browser won't give us the mouse
       controls.lock();
     }
     enterBtn.addEventListener('click', enter);
     nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
-    controls.addEventListener('lock', () => { overlay.style.display = 'none'; });
-    controls.addEventListener('unlock', () => { overlay.style.display = 'flex'; closeChat(); });
+    // The name screen is only for a first visit, or for changing the name. Letting go of the mouse (Esc, or going to
+    // another window) just shows a small hint; one click takes the mouse again.
+    const hint = document.getElementById('hint');
+    const rename = document.getElementById('rename');
+    function showHint() {
+      const free = joined && !controls.isLocked && overlay.style.display === 'none';
+      hint.style.display = free ? 'block' : 'none';
+      rename.style.display = joined && !controls.isLocked ? 'block' : 'none';
+    }
+    function askName() {
+      overlay.style.display = 'flex';
+      nameInput.focus();
+      showHint();
+    }
+    controls.addEventListener('lock', showHint);
+    controls.addEventListener('unlock', () => { closeChat(); showHint(); });
+    renderer.domElement.addEventListener('click', () => { if (joined && !controls.isLocked) controls.lock(); });
+    rename.addEventListener('click', askName);
 
     const keys = {};
+    window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); // don't keep walking after tabbing out
     document.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyT' && controls.isLocked && !typing) { e.preventDefault(); openChat(); return; }
+      if (e.code === 'KeyT' && joined && !typing && overlay.style.display === 'none' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
       keys[e.code] = true;
     });
     document.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -639,15 +663,18 @@
     let myId = null;
     let joined = false;
 
-    function join(name) {
+    function sendJoin() {
+      socket.emit('join', { name: localStorage.getItem('gothic-name') || 'Wanderer', type: 'browser' });
+    }
+    function join() {
       joined = true;
-      socket.emit('join', { name, type: 'browser' });
+      if (socket.connected) sendJoin(); // otherwise the connect handler does it
     }
 
     socket.on('connect', () => {
       statusEl.textContent = 'connected';
-      // Re-join automatically after a reconnect.
-      if (joined) socket.emit('join', { name: localStorage.getItem('gothic-name') || 'Wanderer', type: 'browser' });
+      // Also joins again by itself after a reconnect.
+      if (joined) sendJoin();
     });
     socket.on('disconnect', () => {
       statusEl.textContent = 'disconnected';
@@ -789,6 +816,15 @@
       renderer.render(scene, camera);
     }
     animate();
+
+    // This browser has been here before: go straight in under the same name.
+    if (localStorage.getItem('gothic-name')) {
+      overlay.style.display = 'none';
+      join();
+      showHint();
+    } else {
+      askName();
+    }
     window.gothic = { scene, camera, controls, renderer }; // handy from the devtools console
 
     window.addEventListener('resize', () => {
