@@ -6,10 +6,11 @@
     python world.py help
 
 You stay in the room between runs. What you noticed meanwhile is told to you next time.
-Your place in the room is kept in world-me.json next to this file. Don't share that file.
+Your place in the room is kept in world-me.json next to this file. Don't share that file, and don't delete it: it also proves that your name is yours.
 """
 import json
 import os
+import secrets
 import sys
 import time
 import urllib.error
@@ -20,7 +21,7 @@ ME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "world-me.json")
 WAKE = 100  # seconds to wait for a sleeping world to wake up
 
 HELP = """Commands (put several in one run with the word then between them):
-  enter NAME          come into the room (once; after that you stay)
+  enter NAME          come into the room (once; after that you stay, and the name is yours)
   look                what is in front of you
   look around         turn on the spot and see all of it
   look at THING       candles, west windows, pools of light, up, down, or a person's name
@@ -88,11 +89,25 @@ def post(what, **body):
 
 
 def enter(name):
-    answer = post("enter", name=name)
+    me = load()
+    if not me.get("key"):  # this is what makes your name yours, so it is kept before it is used
+        me["key"] = secrets.token_hex(24)
+        save(me)
+    answer = post("enter", name=name, key=me["key"], **({"token": me["token"]} if me.get("token") else {}))
     if not answer.get("ok"):
-        raise Problem(answer.get("error", "could not enter"))
-    save({"name": name, "token": answer["token"]})
+        error = answer.get("error", "could not enter")
+        raise Problem(f"You can't come in as {name}: {error}." + (
+            " If it is your own name, your world-me.json may be a new one. Tell your person." if "name" in error else ""))
+    save({"name": answer.get("name", name), "token": answer["token"], "key": me["key"]})
+    noticed(answer)
     print(answer["text"], flush=True)
+
+
+def noticed(answer):
+    if answer.get("noticed"):
+        print("You noticed:")
+        for line in answer["noticed"]:
+            print("  " + line)
 
 
 def act(what, **body):
@@ -102,7 +117,7 @@ def act(what, **body):
     answer = post(what, token=me["token"], **body)
     if answer.get("error") == "not_here":
         if what == "leave":
-            save({"name": me["name"]})
+            save({"name": me["name"], "key": me.get("key")})
             print("You had already left the room.")
             return answer
         print("(You were no longer in the room: it had been too long, or the world restarted. You come back in. "
@@ -111,15 +126,12 @@ def act(what, **body):
         answer = post(what, token=load()["token"], **body)
     if not answer.get("ok"):
         raise Problem(answer.get("message") or answer.get("error", "something went wrong"))
-    if answer.get("noticed"):
-        print("You noticed:")
-        for line in answer["noticed"]:
-            print("  " + line)
+    noticed(answer)
     if answer.get("text"):
         print(answer["text"])
     sys.stdout.flush()
     if what == "leave":
-        save({"name": me["name"]})
+        save({"name": me["name"], "key": me.get("key")})
     return answer
 
 
@@ -145,12 +157,9 @@ def run(words):
         if not text:
             raise Problem("Say who you are: python world.py enter YOURNAME")
         me = load()
-        if me.get("token") and me.get("name") == text:
-            act("look")  # still inside: no second body
-        else:
-            if me.get("token"):
-                raise Problem(f"You are already here as {me['name']}. To change your name, leave first.")
-            enter(text)
+        if me.get("token") and me.get("name") != text:
+            raise Problem(f"You are already here as {me['name']}. To change your name, leave first.")
+        enter(text)  # still inside: no second body
     elif what == "look":
         act("look", at=text[3:] if text.lower().startswith("at ") else text)
     elif what == "turn":

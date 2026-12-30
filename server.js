@@ -142,15 +142,30 @@ function safeEmit(description, fn) {
 const broadcastList = (reason) => safeEmit(`event=avatars reason=${reason}`, () => io.emit('avatars', avatarList()));
 
 function cleanName(value, fallback) {
-  return String(value == null || value === '' ? fallback : value).trim().slice(0, MAX_NAME) || fallback;
+  // Letters, numbers and a few marks only, so that a name can't pretend to be speech or a [bot] label.
+  const name = String(value == null ? '' : value).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace(/\s+/g, ' ').trim();
+  return Array.from(name).slice(0, MAX_NAME).join('').trim() || `${fallback} ${100 + Math.floor(Math.random() * 900)}`;
+}
+
+const names = require('./names')({ permanentFile: path.join(__dirname, 'owners.json'), file: path.join(DATA_DIR, 'names.json'), logError });
+
+// Every way into the room goes through here. -> { name, owner, same } or { error }; `same` is their own avatar, if already inside.
+function admit(value, fallback, key) {
+  const name = cleanName(value, fallback);
+  const inside = Array.from(avatars.values()).find((a) => names.fold(a.name) === names.fold(name));
+  if (inside && !(inside.owner && inside.owner === names.fingerprint(key))) return { error: 'someone with that name is in the room' };
+  const { owner, error } = names.claim(name, key);
+  if (error) return { error };
+  return { name, owner, same: inside };
 }
 
 // beforeBroadcast(avatar) runs before the new list goes out, so a socket client is
 // welcomed (and learns its own id) before it sees itself in the avatar list.
-function createAvatar(name, type, transport, beforeBroadcast = () => {}) {
+function createAvatar({ name, owner }, type, transport, beforeBroadcast = () => {}) {
   const a = {
     id: String(nextId++),
     name,
+    owner, // a fingerprint, or null for someone without a key
     type,
     transport,
     color: COLORS[colorIndex++ % COLORS.length],
@@ -217,6 +232,12 @@ function removeAvatar(a, reason) {
   recordEvent('leave', a, { reason });
   broadcastList('leave');
   console.log(`[${iso()}] LEAVE: ${who(a)} reason="${reason}" online=${avatars.size}`);
+}
+
+// The same person came in again, from another tab or after a lost connection: the newest one stays.
+function replace(a) {
+  removeAvatar(a, 'came in again');
+  if (a.socket) safeEmit('event=replaced', () => { a.socket.emit('replaced'); a.socket.disconnect(); });
 }
 
 // An HTTP bot that stops calling the API (a crashed script, a timed-out run) leaves a statue
@@ -292,7 +313,10 @@ api.post('/bot/join', route('join', (req, res) => {
   if (body.type !== undefined && body.type !== 'bot' && body.type !== 'browser') {
     logError('MALFORMED_MESSAGE', `route=join ip=${req.ip} unknown type ${describe(body.type)}; treating as "bot"`);
   }
-  const a = createAvatar(cleanName(body.name, 'bot'), body.type === 'browser' ? 'browser' : 'bot', 'http');
+  const guest = admit(body.name, 'bot', body.key);
+  if (guest.error) return res.status(409).json({ ok: false, error: guest.error });
+  if (guest.same) replace(guest.same);
+  const a = createAvatar(guest, body.type === 'browser' ? 'browser' : 'bot', 'http');
   res.json({ ok: true, id: a.id });
 }));
 
@@ -335,6 +359,11 @@ api.get('/state', route('state', (req, res) => {
   });
 }));
 
+// Whose name is whose, for those in the room now. Fingerprints are not secret: this is where the ones in owners.json come from.
+api.get('/names', route('names', (req, res) => {
+  res.json({ names: Array.from(avatars.values(), (a) => ({ name: a.name, type: a.type, owner: a.owner, permanent: names.isPermanent(a.name) })) });
+}));
+
 api.get('/events', route('events', (req, res) => {
   const raw = req.query.since === undefined ? '0' : req.query.since;
   const since = Number(raw);
@@ -357,7 +386,7 @@ api.get('/news', route('news', (req, res) => {
 
 // ---------- residents: people who live here in turns, with human-like senses (residents.js, senses.js) ----------
 people = require('./residents')({
-  avatars, createAvatar, cleanName, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
+  avatars, createAvatar, admit, claim: names.claim, replace, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
 });
 api.post('/me/:what', (req, res) => {
   let closed = false;
@@ -414,9 +443,13 @@ io.on('connection', (socket) => {
     if (data.type !== 'bot' && data.type !== 'browser') {
       malformed('join', `unknown type ${describe(data.type)}; treating as "browser"`);
     }
-    me = createAvatar(cleanName(data.name, 'anon'), data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
+    const guest = admit(data.name, 'Wanderer', data.key);
+    if (guest.error) return safeEmit('event=refused', () => socket.emit('refused', { error: guest.error }));
+    if (guest.same) replace(guest.same);
+    me = createAvatar(guest, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
+      a.socket = socket;
       safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
-        id: a.id, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF },
+        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF },
       }));
     });
   }));

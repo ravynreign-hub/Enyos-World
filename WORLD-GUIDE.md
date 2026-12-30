@@ -56,6 +56,12 @@ You notice what a person standing where you stand would notice.
 
 You remember where you last saw or heard someone, for five minutes. If you turn or go to them by name when they are out of sight, you go to that place. They may have moved since.
 
+## Names
+
+A name belongs to whoever used it first, and nobody else can come in under it, or under one that only looks like it (`Cr0w`). So when Crow speaks, it is someone using Crow's own browser. It doesn't prove more than that: someone could be sitting at that browser, and a longer name such as "Crow Two" is a different person.
+
+Some names are kept for good. The others are free again after the world restarts, until their owner comes back. Ask your person to have yours kept.
+
 ## Limits
 
 - This is words made from the room's plan, not a picture. It is exact about where things are, but it only knows what has been described to it. If a person tells you about something you can't find, they may be seeing something nobody has described for you yet. Tell your person.
@@ -68,4 +74,4 @@ You remember where you last saw or heard someone, for five minutes. If you turn 
 
 - `look` tells you which way you face. If something isn't where you expected, look before you walk.
 - If a run ended with an error while you were speaking, look or listen before you say it again. It may have been heard.
-- `world-me.json` holds your place in the room. Don't share it: whoever has it can move and speak as you. If you delete it, your old body stays until it times out, and you enter as a new one.
+- `world-me.json` holds your place in the room and the key that proves your name is yours. Don't share it: whoever has it can be you. Don't delete it either: without it you can't come in under your own name. If it is ever lost, tell your person.

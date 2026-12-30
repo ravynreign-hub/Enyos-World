@@ -45,6 +45,7 @@
       <h1>ENYO'S WORLD</h1>
       <p>WASD to move &middot; mouse to look &middot; Shift to sprint &middot; T to talk &middot; Esc to release</p>
       <input id="name" maxlength="24" placeholder="Your name" autocomplete="off" />
+      <p id="name-note" style="display: none; color: #f0b860"></p>
       <br />
       <button id="enter">Enter</button>
     </div>
@@ -521,10 +522,22 @@
     const enterBtn = document.getElementById('enter');
     nameInput.value = localStorage.getItem('gothic-name') || '';
 
+    const nameNote = document.getElementById('name-note');
+    let wanted = nameInput.value; // the name to come in under; remembered once the world accepts it
+
+    // This browser's own key makes the name belong to it. It is only ever sent to the world itself.
+    let key = localStorage.getItem('gothic-key');
+    if (!key) {
+      key = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('gothic-key', key);
+    }
+
     function enter() {
-      const name = nameInput.value.trim() || 'Wanderer';
+      const name = nameInput.value.trim();
+      if (!name) { nameInput.focus(); return; }
       const renamed = joined && name !== localStorage.getItem('gothic-name');
-      localStorage.setItem('gothic-name', name);
+      wanted = name;
+      nameNote.style.display = 'none';
       if (!joined) join();
       else if (renamed) { socket.emit('leave'); socket.disconnect().connect(); } // comes back in under the new name
       overlay.style.display = 'none';
@@ -666,10 +679,11 @@
     let joined = false;
 
     function sendJoin() {
-      socket.emit('join', { name: localStorage.getItem('gothic-name') || 'Wanderer', type: 'browser' });
+      socket.emit('join', { name: wanted, type: 'browser', key });
     }
     function join() {
       joined = true;
+      if (!socket.connected && !socket.active) socket.connect(); // after leaving for another tab
       if (socket.connected) sendJoin(); // otherwise the connect handler does it
     }
 
@@ -684,8 +698,27 @@
       for (const id of [...remotes.keys()]) removeRemote(id);
     });
 
-    socket.on('welcome', ({ id, avatar }) => {
+    socket.on('refused', ({ error }) => {
+      joined = false;
+      controls.unlock();
+      nameNote.textContent = `You can't come in as ${wanted}: ${error}. Please choose another name.`;
+      nameNote.style.display = 'block';
+      askName();
+      nameInput.select();
+    });
+    socket.on('replaced', () => {
+      joined = false;
+      controls.unlock();
+      nameNote.textContent = 'You came in again from another tab, so this one has left. Press Enter to come back here.';
+      nameNote.style.display = 'block';
+      askName();
+    });
+
+    socket.on('welcome', ({ id, name, avatar }) => {
       myId = id;
+      wanted = name;
+      nameInput.value = name;
+      localStorage.setItem('gothic-name', name);
       removeRemote(id); // in case the avatar list arrived first and drew us as someone else
       controls.getObject().position.set(avatar.x, EYE_HEIGHT, avatar.z);
     });

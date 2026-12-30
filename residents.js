@@ -9,7 +9,7 @@ const SPEED = 3;             // walking, units a second
 const LISTEN_MAX = 25;       // seconds one request may wait
 const EARSHOT = 8;           // footsteps can be heard this close
 
-module.exports = function residents({ avatars, createAvatar, cleanName, applyMove, say, removeAvatar, broadcastMove, parseText }) {
+module.exports = function residents({ avatars, createAvatar, admit, claim, replace, applyMove, say, removeAvatar, broadcastMove, parseText }) {
   const live = () => Array.from(avatars.values()).filter((a) => a.resident);
   const others = (me) => Array.from(avatars.values()).filter((a) => a !== me);
 
@@ -221,14 +221,24 @@ module.exports = function residents({ avatars, createAvatar, cleanName, applyMov
     return s.view(me, others(me), turning);
   }
 
-  function enter({ name }) {
+  function enter({ name, key, token: old }) {
+    // Someone still inside from before names had keys: their token proves who they are.
+    const mine = typeof old === 'string' && live().find((a) => a.resident.token === old && a.name === name);
+    if (mine && !mine.owner) mine.owner = claim(name, key).owner || null;
+    const who = admit(name, 'Guest', key);
+    if (who.error) return { status: 409, ok: false, error: who.error };
+    if (who.same && who.same.resident) { // still inside: no second body, and nothing noticed is lost
+      who.same.seen = Date.now();
+      return { ok: true, token: who.same.resident.token, name: who.same.name, text: `You are still in the room.\n${see(who.same)}`, noticed: read(who.same) };
+    }
+    if (who.same) replace(who.same);
     const token = crypto.randomBytes(18).toString('hex');
-    const a = createAvatar(cleanName(name, 'Guest'), 'bot', 'http', (me) => {
+    const a = createAvatar(who, 'bot', 'http', (me) => {
       me.resident = { token, noticed: [], missed: 0, places: new Map(), last: new Map(), seen: new Map(), wake: null, walking: null };
       [me.x, me.z] = s.placed(me.x, me.z);
       for (const o of others(me)) me.resident.seen.set(o.id, s.sight(me, o));
     });
-    return { ok: true, token, text: `You are in the upper gallery of an old cathedral, at sunset.\n${s.view(a, others(a))}`, noticed: [] };
+    return { ok: true, token, name: a.name, text: `You are in the upper gallery of an old cathedral, at sunset.\n${s.view(a, others(a))}`, noticed: [] };
   }
 
   async function act(what, body, hungUp = () => false) {

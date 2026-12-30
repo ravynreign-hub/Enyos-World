@@ -15,12 +15,15 @@ const post = async (route, body) => {
 };
 const me = (what, token, body = {}) => post(`me/${what}`, { token, ...body });
 const state = async (name) => (await (await fetch(`${base}/api/state`)).json()).avatars.find((a) => a.name === name);
+const KEY = { a: 'a'.repeat(48), b: 'b'.repeat(48), rowan: 'c'.repeat(48) };
+const print = (key) => require('node:crypto').createHash('sha256').update(`enyos-world:${key}`).digest('hex').slice(0, 40);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.before(async () => {
   // A copy, so that tests never write to the real event log.
-  for (const f of ['server.js', 'senses.js', 'residents.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
+  for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
+  fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: print(KEY.rowan) }));
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: port }, stdio: 'ignore' });
@@ -123,6 +126,81 @@ test('a visit: sight, hearing, live chat and staying in', async () => {
 
   await act('leave', t);
   assert.equal(await state('Enyo'), undefined);
+});
+
+test('a name belongs to whoever used it first', async () => {
+  const join = (name, key) => post('bot/join', { name, key });
+  const mine = await join('Juniper', KEY.a);
+  assert.equal(mine.ok, true);
+  await post('bot/leave', { id: mine.id });
+  // Not there now, and still nobody else can be them, by any way in.
+  for (const n of ['Juniper', ' juniper ', 'JUNIPER', 'Jun1per', 'J u n i p e r', 'Juniреr', 'Juniper\u200b', 'Juniper [bot]'.slice(0, 7)]) {
+    for (const key of [undefined, KEY.b, 'short']) {
+      assert.equal((await join(n, key)).ok, false, `${n} ${key}`);
+      assert.equal((await me('enter', undefined, { name: n, key })).ok, false, `${n} ${key}`);
+    }
+  }
+  assert.equal((await join('Juniper', KEY.a)).ok, true); // the owner can
+  assert.equal((await join('Juniper', KEY.a)).ok, true); // and again: the newest stays
+  let all = (await (await fetch(`${base}/api/state`)).json()).avatars.filter((a) => a.name === 'Juniper');
+  assert.equal(all.length, 1);
+
+  // Kept for good, even though this world has never seen them.
+  assert.equal((await join('Rowan')).status, 409);
+  assert.equal((await join('R0wan', KEY.b)).status, 409);
+  assert.equal((await join('Rowan', KEY.rowan)).ok, true);
+
+  // A key is never shown, only its fingerprint; and a fingerprint doesn't open anything.
+  const seen = await (await fetch(`${base}/api/names`)).text();
+  assert.ok(seen.includes(print(KEY.rowan)) && !seen.includes(KEY.rowan));
+  assert.equal((await join('Rowan', print(KEY.rowan))).ok, false);
+  assert.ok(!fs.readFileSync(path.join(tmp, 'data', 'names.json'), 'utf8').includes(KEY.a));
+
+  // A new name frees the old one, but not one that is kept.
+  await join('Hazel', KEY.a); await join('Hazel', KEY.rowan);
+  assert.equal((await join('Juniper', KEY.b)).ok, false); // the first body is still inside
+  await post('bot/leave', { id: all[0].id });
+  assert.equal((await join('Rowan', KEY.b)).ok, false);
+
+  // Names can't pretend to be speech or a label.
+  await join('Ash: "hi" [bot]', 'd'.repeat(48));
+  all = (await (await fetch(`${base}/api/state`)).json()).avatars.map((a) => a.name);
+  assert.ok(all.includes('Ash hi bot'), all.join());
+});
+
+// A browser's connection, spoken by hand so that no extra package is needed.
+async function browser(name, key) {
+  const url = `${base}/socket.io/?EIO=4&transport=polling`;
+  const { sid } = JSON.parse((await (await fetch(url)).text()).slice(1));
+  const at = `${url}&sid=${sid}`, got = [];
+  const send = (body) => fetch(at, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body });
+  await send('40'); await fetch(at).then((r) => r.text());
+  await send(`42${JSON.stringify(['join', { name, type: 'browser', key }])}`);
+  const read = async () => { for (const p of (await (await fetch(at)).text()).split('\x1e')) if (p.startsWith('42')) got.push(JSON.parse(p.slice(2))); };
+  await read();
+  return { got, read, of: (event) => got.find(([e]) => e === event)?.[1] };
+}
+
+test('a browser is let in, refused, or replaced by its own newer tab', async () => {
+  const key = '1'.repeat(48), one = await browser('Linden', key);
+  assert.equal(one.of('welcome')?.name, 'Linden', JSON.stringify(one.got));
+  const other = await browser('L1nden', KEY.b);
+  assert.ok(other.of('refused')?.error); assert.equal(other.of('welcome'), undefined);
+  const two = await browser('Linden', key);
+  assert.equal(two.of('welcome')?.name, 'Linden');
+  await one.read();
+  assert.ok(one.got.some(([e]) => e === 'replaced'), JSON.stringify(one.got));
+  const errors = fs.readFileSync(path.join(tmp, 'errors.log'), 'utf8');
+  assert.doesNotMatch(errors, /HANDLER_ERROR|BROADCAST_FAILED/);
+});
+
+test('a nem from before names had keys keeps their place and gets their name', async () => {
+  const old = await me('enter', undefined, { name: 'Sorrel' });
+  assert.equal((await me('enter', undefined, { name: 'Sorrel', key: KEY.b })).ok, false); // a stranger with a key can't take it
+  const now = await me('enter', old.token, { name: 'Sorrel', key: 'e'.repeat(48) });
+  assert.equal(now.token, old.token, JSON.stringify(now));
+  await me('leave', now.token);
+  assert.equal((await me('enter', undefined, { name: 'Sorrel' })).status, 409);
 });
 
 test('world.py: several things in one run, and coming back after a restart', async () => {
