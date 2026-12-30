@@ -538,9 +538,11 @@
     const hint = document.getElementById('hint');
     const rename = document.getElementById('rename');
     function showHint() {
-      const free = joined && !controls.isLocked && overlay.style.display === 'none';
-      hint.style.display = free ? 'block' : 'none';
-      rename.style.display = joined && !controls.isLocked ? 'block' : 'none';
+      // Ask the browser itself: controls.isLocked is still the old value while the lock and unlock events run.
+      const held = document.pointerLockElement === document.body;
+      hint.style.display = joined && !held && overlay.style.display === 'none' ? 'block' : 'none';
+      rename.style.display = joined ? 'block' : 'none';
+      rename.textContent = held ? 'change name (press Esc first)' : 'change name';
     }
     function askName() {
       overlay.style.display = 'flex';
