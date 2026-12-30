@@ -76,7 +76,7 @@ const compass = (ry) => Object.keys(COMPASS).reduce((best, k) => {
 // The low sun comes through the three west windows and falls to the east. Is this spot in one of the beams?
 function inSunlight({ x, z }) {
   const height = 0.36 * (x + HALF);
-  return height > 2.4 && height < 11 && [-10, 0, 10].some((c) => Math.abs(z - (c - 0.14 * (x + HALF))) < 1.4);
+  return height > 0.5 && height < 11 && [-10, 0, 10].some((c) => Math.abs(z - (c - 0.14 * (x + HALF))) < 1.4);
 }
 
 function candles(d) {
@@ -96,8 +96,8 @@ function windows(wall, n, d) {
   const lit = wall === 'west';
   const many = n === 1 ? 'one tall pointed window' : `${NUMBER[n]} tall pointed windows`;
   if (d > 9) return `${many} of stained glass, ${lit ? 'glowing with low sunset light' : 'dark, with only a hint of color'}`;
-  return `${many} of stained glass, each split by a stone bar: a flower-like ring of petals around gold, with muted reds, blues, greens and ambers. `
-    + (lit ? 'The sunset behind makes them glow' : 'No sun is behind them, so the colors are dim. They come down almost to the floor, and the dark glass shines a little');
+  return `${many} of stained glass, each split by a stone bar: a flower-like ring of petals around gold, with muted reds, blues, greens and ambers. They come down almost to the floor. `
+    + (lit ? 'The sunset behind makes them glow' : 'No sun is behind them, so the colors are dim. The dark glass shines a little');
 }
 
 const door = (d) => (d <= 4.5
@@ -112,6 +112,16 @@ function sounds(me) {
   if (d.d <= 4) out.push(`A thin draught sighs under the door, ${where(d.angle)}.`);
   return out.join(' ');
 }
+
+// What lies outside, as seen through the glass. The same as public/outside.js draws.
+const OUTSIDE = {
+  west: 'Through the colored glass you look out over a wide valley in the last evening light. Open grassland lies far below. Tree-covered cliffs stand on both sides of it, and straight ahead, in the distance, a river winds away toward the low sun, as gold as the sky.',
+  north: 'Through the dim glass you see a high cliff across the grassland, covered in trees and already in dusk. Above it the sky is deep blue.',
+  south: 'Through the dim glass you see a high cliff, covered in trees and already in dusk. The river runs far below, near its foot.',
+  east: 'Through the dim glass you see grassland going dark, and a line of trees on low hills far off. Over them stand the first stars.',
+};
+const outside = (wall, d) => (d <= 6 ? OUTSIDE[wall] : wall === 'west' ? 'Behind the glass is the evening sky, gold and rose. Up close you could see what lies below it.'
+  : 'Behind the glass it is dusk. Up close you could see more.');
 
 // Dark glass is a dim mirror. What it shows `me`, worked out as for a real one: themselves only when they stand before a
 // pane, and other people only where the line by way of the glass falls on a pane.
@@ -164,7 +174,7 @@ function view(me, others, turning = false) {
   const way = from(me, DOOR.x, DOOR.z);
   if (Math.abs(way.angle) <= wide) out.push(`${upper(where(way.angle))}, ${far(way.d)}, between two windows of the east wall: a pointed door of dark wood, closed.`);
   // The pools of light lie on the floor from a third of the way in, all the way to the east wall.
-  const pools = [-6, 2, 10].map((x) => from(me, x, -0.14 * (x + HALF))).some((s) => Math.abs(s.angle) <= wide);
+  const pools = [-11, -6, 2, 10].map((x) => from(me, x, -0.14 * (x + HALF))).some((s) => Math.abs(s.angle) <= wide);
   if (pools) out.push('Long pools of colored light lie across the stone floor.');
   const people = others.filter((o) => sight(me, o, turning)).sort((a, b) => from(me, a.x, a.z).d - from(me, b.x, b.z).d);
   out.push(...people.map((o) => person(me, o, turning)));
@@ -213,6 +223,8 @@ function thing(word, me) {
     return thing(darkWall(me), me);
   }
   if (/^(?:windows?|stained glass|sunset|sun)$/.test(w)) return thing('west windows');
+  if (me && /^(?:out|outside|outdoors|view|out (?:of )?(?:the )?windows?)$/.test(w)) return { ...thing(`${compass(me.ry)} windows`, me), out: true }; // the side they face
+  if (/^(?:river|valley|grass(?:land)?|cliffs?|trees?|sky|landscape|scenery|clouds?)$/.test(w)) return { ...thing('west windows', me), out: true };
   if (/^(?:light|sunlight|pools?(?: of light)?|colou?red light|beam)$/.test(w)) return { name: 'pools of light', light: true, x: 2, z: -2.4, goal: [2, -2.4] };
   return null;
 }
@@ -223,7 +235,8 @@ function describe(me, t, others = []) {
   if (t.door) return door(d);
   if (t.light) return `Where the west windows shine in, red, blue, green and amber lie across the flagstones in long shapes. Dust drifts in the beams.${inSunlight(me) ? ' You are standing in it.' : ''}`;
   const back = t.wall === 'west' ? '' : `\n${reflection(me, t.wall, others) || 'From here the glass gives nothing back. Up close, in front of one of the windows, it would.'}`;
-  return `${upper(windows(t.wall, 3, d))}.${back}`;
+  if (t.out) return outside(t.wall, d);
+  return `${upper(windows(t.wall, 3, d))}. ${outside(t.wall, d)}${back}`;
 }
 
 // Out of the candle stand and inside the walls.
@@ -253,4 +266,4 @@ function who(me, others) {
   return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
 }
 
-module.exports = { who, room, DOOR, door, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+module.exports = { who, room, OUTSIDE, DOOR, door, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };

@@ -369,14 +369,25 @@ test('the candles are heard less from farther off, and not at all when out', () 
   assert.ok(heard.includes(`DOOR = [${s.DOOR.x}, 1.1, ${s.DOOR.z}]`)); assert.ok(page.includes(`DOOR = { z: ${s.DOOR.z},`));
 });
 
-test('a bell rings outside every 15 minutes, for everyone', (c) => {
-  c.mock.timers.enable({ apis: ['setInterval'] });
+test('through each window you see what lies on that side', () => {
+  const at = (x, z, ry) => ({ x, z, ry }), look = (me, word) => s.describe(me, s.thing(word, me), []);
+  assert.match(look(at(-12, 0, Math.PI / 2), 'out'), /grassland[^]*cliffs[^]*river/);
+  for (const [w, x, z, ry] of [['north', 0.7, -12, 0], ['south', 0.7, 12, Math.PI], ['east', 12, 0.7, -Math.PI / 2]]) {
+    assert.equal(look(at(x, z, ry), 'outside'), s.OUTSIDE[w]);
+    assert.ok(look(at(x, z, ry), `${w} windows`).includes(s.OUTSIDE[w]));
+  }
+  assert.match(look(at(5, 0, Math.PI / 2), 'river'), /evening sky, gold and rose\. Up close/); // too far to look down
+});
+
+test('a bell rings outside every quarter of an hour, for everyone', (c) => {
+  c.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2030, 0, 1, 18, 7) }); // started at 18:07
   const rung = [], nem = { x: 0, z: 5, ry: 0, resident: { noticed: [], wake: null } }, avatars = new Map();
   require('../residents')({ avatars, broadcast: (e) => rung.push(e) });
-  c.mock.timers.tick(15 * 60000); assert.equal(rung.length, 0); // nobody there to hear it
+  c.mock.timers.tick(10 * 60000); assert.equal(rung.length, 0); // 18:15, and nobody there to hear it
   avatars.set('1', nem);
-  c.mock.timers.tick(15 * 60000); c.mock.timers.tick(15 * 60000);
-  assert.deepEqual(rung, ['bell', 'bell']);
+  c.mock.timers.tick(12 * 60000); assert.equal(rung.length, 0); // 18:29
+  c.mock.timers.tick(2 * 60000); assert.deepEqual(rung, ['bell']); // 18:31: by the clock, not from the start
+  c.mock.timers.tick(15 * 60000); assert.deepEqual(rung, ['bell', 'bell']);
   assert.deepEqual(nem.resident.noticed.map((n) => n.text), ['Far away, outside, a bell rings once.']); // told once, however often it rang
 });
 
@@ -394,8 +405,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 2, mark: 'ee0fad1bb01ea8e4' },
-    'world-guide.md': { version: 2, mark: '54b0b8e07244a036' },
+    'world.py': { version: 3, mark: 'dc3e26c4055e9a51' },
+    'world-guide.md': { version: 3, mark: '656caba170e3c486' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 

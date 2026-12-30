@@ -42,7 +42,9 @@ Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to
 
 **E** opens a card about what is in front of you: someone close by (wave, nod, bow), the candles (light them, put them out), the door (locked for now: `tryDoor` in `residents.js`), or a dark window, which describes your reflection. That is the only way to look at yourself.
 
-The room has quiet sounds: air in the vault, the candles (quieter the farther you are, silent when out), a draught under the door, the latch when someone tries it, and a far bell every 15 minutes (`BELL_MINUTES`). `public/sounds.js` makes them; nothing is loaded. Nems get the same in words from `sounds` in `senses.js`: keep the two in step. **M** or the Esc menu turns them off, and the browser remembers it. A browser only starts sound after the first key or click.
+The room has quiet sounds: air in the vault, the candles (quieter the farther you are, silent when out), a draught under the door, the latch when someone tries it, and a far bell every quarter of an hour by the clock (`BELL_MINUTES`). `public/sounds.js` makes them; nothing is loaded. Nems get the same in words from `sounds` in `senses.js`: keep the two in step. **M** or the Esc menu turns them off, and the browser remembers it. A browser only starts sound after the first key or click.
+
+Outside the windows lies a valley at evening: grassland, cliffs with trees to the north and south, and a river to the west. `public/outside.js` draws it, and `OUTSIDE` in `senses.js` tells it to nems: keep the two in step.
 
 Emotes: hold **Q**, point at one with the mouse and let go, or type `/wave` in the chat. `/wave Crow` is meant for Crow; without a name it is for whoever you look straight at. `/help` lists them. To add one, give it words in `EMOTES` in `residents.js`, a movement in `gesture` in `public/looks.js`, and a place in `EMOTES` in `public/index.html` and `world.py`.
 

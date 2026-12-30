@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 2  # goes up by one with every change to this file
+VERSION = 3  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
@@ -34,6 +34,7 @@ HELP = """Commands (put several in one run with the word then between them):
   look around         turn on the spot and see all of it
   who                 only the people: who is here, how far, which way they face
   look at THING       candles, door, west windows, pools of light, up, down, or a person's name
+  look out            through the window in front of you, at what lies outside
   use THING           (or: interact with THING) candles (light them, put them out), door (try it), window (see yourself in the dark glass), or someone close by
   wave NAME           also: nod, shake (your head), bow, clap, cheer, point, dance. Without a name: for whoever you face, or nobody
   jump                just because

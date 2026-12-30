@@ -115,6 +115,7 @@
     import * as THREE from 'three';
     import { figure, PARTS } from './looks.js';
     import { makeSounds } from './sounds.js';
+    import { makeOutside } from './outside.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -126,9 +127,8 @@
     const WALL_T = 0.9;          // wall thickness (gives the windows deep reveals)
     const BAYS = 3;              // 3x3 rib-vaulted bays
     const BAY = (ROOM_HALF * 2) / BAYS;
-    const WIN = { w: 3.0, sill: 2.4, top: 9.4, arch: 3.2 }; // lancet window: rect to `top`, pointed arch above
+    const WIN = { w: 3.0, sill: 0.5, top: 9.4, arch: 3.2 }; // lancet window: rect to `top`, pointed arch above. It comes down almost to the floor, for the view and for the reflections
     const DOOR = { z: -3.2, hw: 0.85, spring: 2.1, rise: 0.95 }; // in the east wall, where the last sun falls. Keep z in step with senses.js and sounds.js
-    const LOW_SILL = 0.5;        // the dark windows come down almost to the floor, so that people can see themselves in them
     // Layers: 0 everything, 1 your own body (only mirrors show it), 2 names (mirrors leave them out)
     const OWN = 1, NAMES = 2;
     const PLAYER_RADIUS = 0.4;
@@ -163,7 +163,7 @@
     scene.background = new THREE.Color(0x140e0a);
     scene.fog = new THREE.FogExp2(0x22170f, 0.016); // warm haze
 
-    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 120);
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, EYE_HEIGHT, 6);
 
     // ---------- procedural textures (drawn on canvases, nothing loaded) ----------
@@ -297,6 +297,21 @@
     const vaultTex = canvasTexture(1024, 1024, drawAshlar(STONE_VAULT, 23), { repeat: BAY / 4 });
     const glassTex = [101, 202, 303].map((s) => canvasTexture(256, 768, drawGlass(s)));
     glassTex.forEach((t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; });
+    // The same glass as something to look through: clear, bright colors that tint what lies behind, and black lead.
+    const tintTex = glassTex.map((t) => {
+      const tint = canvasTexture(256, 768, (ctx, w, h) => {
+        ctx.drawImage(t.image, 0, 0);
+        const img = ctx.getImageData(0, 0, w, h), d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const most = Math.max(d[i], d[i + 1], d[i + 2]);
+          if (most < 40) { d[i] = d[i + 1] = d[i + 2] = 8; continue; } // lead
+          for (let k = 0; k < 3; k++) d[i + k] = 250 * (0.36 + 0.64 * (d[i + k] / most));
+        }
+        ctx.putImageData(img, 0, 0);
+      });
+      tint.wrapS = tint.wrapT = THREE.ClampToEdgeWrapping;
+      return tint;
+    });
     const glowTex = canvasTexture(128, 128, drawGlow);
 
     // ---------- materials ----------
@@ -431,7 +446,7 @@
 
     const mirrors = [];
     wallDefs.forEach(({ rot, sunlit }, wi) => {
-      const base = sunlit ? WIN.sill : LOW_SILL, panes = [];
+      const base = WIN.sill, panes = [];
       const group = new THREE.Group();
       group.rotation.y = rot;
       group.position.set(-Math.sin(rot) * outer, 0, -Math.cos(rot) * outer);
@@ -481,9 +496,11 @@
         for (let i = 0; i < uv.count; i++) {
           uv.setXY(i, (pos.getX(i) - (cx - WIN.w / 2)) / WIN.w, (pos.getY(i) - base) / (WIN_APEX - base));
         }
-        const glassMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
-        glassMat.color.setRGB(...(sunlit ? [1.7, 1.35, 1.0] : [0.2, 0.15, 0.12])); // sunset side glows
-        const glass = new THREE.Mesh(glassGeo, glassMat);
+        const glass = new THREE.Mesh(glassGeo, new THREE.MeshBasicMaterial({ // colors what is seen through it
+          map: tintTex[glassTex.indexOf(tex)], side: THREE.DoubleSide, transparent: true, blending: THREE.MultiplyBlending, depthWrite: false, toneMapped: false, fog: false,
+          color: new THREE.Color().setRGB(...(sunlit ? [1, 1, 1] : [0.36, 0.4, 0.5]), THREE.SRGBColorSpace), // dusk on the other sides, so that they can be mirrors
+        }));
+        glass.renderOrder = -2; // before dust, light and reflections, which lie in front of it
         glass.position.z = WALL_T * 0.45;
         group.add(glass);
         if (!sunlit) panes.push(glassGeo.clone());
@@ -514,12 +531,15 @@
       if (panes.length) {
         const mirror = new Reflector(mergeGeometries(panes), { textureWidth: 1024, textureHeight: 1024, shader: DIM_MIRROR });
         Object.assign(mirror.material, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        mirror.renderOrder = -1;
         mirror.camera.layers.enable(OWN);
         mirror.position.z = WALL_T * 0.45 + 0.01;
         group.add(mirror);
         mirrors.push({ mirror, nx: Math.sin(rot), nz: Math.cos(rot) });
       }
     });
+
+    scene.add(makeOutside(SUN_DIR));
 
     // ---------- sunset through the west windows ----------
     // One spotlight per window, far outside, projecting that window's glass as colored light.

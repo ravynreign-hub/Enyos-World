@@ -153,12 +153,15 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     return { text: 'You turn the iron ring and push. The latch rattles, but the door doesn\'t move. It is locked.' };
   }
 
-  // Now and then a bell outside, for everyone at once.
-  setInterval(() => {
-    if (!avatars.size) return;
-    broadcast('bell', {});
-    for (const x of live()) notice(x, 'sound', 'Far away, outside, a bell rings once.');
-  }, (Number(process.env.BELL_MINUTES) || 15) * 60000).unref();
+  // A bell outside, for everyone at once: every quarter of an hour by the clock, so that a restart doesn't put it off.
+  const QUARTER = (Number(process.env.BELL_MINUTES) || 15) * 60000;
+  (function wait() {
+    setTimeout(() => {
+      if (avatars.size) broadcast('bell', {});
+      for (const x of live()) notice(x, 'sound', 'Far away, outside, a bell rings once.');
+      wait();
+    }, QUARTER - (Date.now() % QUARTER) + 50).unref();
+  })();
 
   // Emotes: what you do, what others see, and the word before someone it is meant for.
   const EMOTES = {
@@ -304,6 +307,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       } else {
         t = find(me, to);
         if (!t) return lost(to);
+        if (t.out) return 'That is outside, far below. You can look at it through the windows: go west windows then look out';
         const d = Math.hypot(t.x - me.x, t.z - me.z), stop = t.stop || 0;
         goal = t.goal || (d <= stop ? [me.x, me.z] : [t.x + ((me.x - t.x) * stop) / d, t.z + ((me.z - t.z) * stop) / d]);
       }
