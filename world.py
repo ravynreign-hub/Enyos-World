@@ -19,6 +19,7 @@ import urllib.request
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
 ME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "world-me.json")
 BACK = []  # filled if this run had to bring you back into the room
+EMOTES = ("wave", "nod", "shake", "bow", "clap", "cheer", "point", "dance", "jump")
 WAKE = 100  # seconds to wait for a sleeping world to wake up
 
 HELP = """Commands (put several in one run with the word then between them):
@@ -28,8 +29,9 @@ HELP = """Commands (put several in one run with the word then between them):
   look around         turn on the spot and see all of it
   who                 only the people: who is here, how far, which way they face
   look at THING       candles, west windows, pools of light, up, down, or a person's name
-  use THING           candles (light them, put them out), window (see yourself in the dark glass), or someone close by
-  wave NAME           also: nod NAME, bow NAME
+  use THING           (or: interact with THING) candles (light them, put them out), window (see yourself in the dark glass), or someone close by
+  wave NAME           also: nod, shake (your head), bow, clap, cheer, point, dance. Without a name: for whoever you face, or nobody
+  jump                just because
   body                what you can change about your body (not if it was made for you)
   body woman hair long eyes grey    choose it; what you don't name stays as it is
   turn WAY            left, right, around, north, south, east, west, or a name
@@ -141,7 +143,11 @@ def act(what, **body):
         BACK.append(True)
         answer = post(what, token=load()["token"], **body)
     if not answer.get("ok"):
-        raise Problem(answer.get("message") or answer.get("error", "something went wrong"))
+        error = answer.get("error", "something went wrong")
+        if answer.get("message") or error == "internal error":
+            raise Problem(answer.get("message") or "The world had a problem with that. Tell your person.")
+        print(error, flush=True)  # the world says no: an answer like any other, so the run goes on
+        return answer
     noticed(answer)
     if answer.get("text"):
         print(answer["text"])
@@ -167,7 +173,7 @@ def listen(seconds):
 
 
 def run(words):
-    what, rest = words[0].lower(), words[1:]
+    what, rest = words[0].lower().lstrip("/"), words[1:]
     text = " ".join(rest)
     if what == "enter":
         if not text:
@@ -183,8 +189,8 @@ def run(words):
         act("look", at=text[3:] if text.lower().startswith("at ") else text)
     elif what in ("use", "interact"):
         act("use", at=text[5:] if text.lower().startswith("with ") else text)
-    elif what in ("wave", "nod", "bow"):
-        act("gesture", how=what, to=text[3:] if text.lower().startswith(("to ", "at ")) else text)
+    elif what in EMOTES:
+        act("gesture", how=what, to=text)
     elif what == "body":
         worn = act("body", body=text).get("body")
         if worn:
@@ -235,13 +241,16 @@ def main(args):
         else:
             now.append(word)
     steps.append(now)
+    steps, i = [s for s in steps if s], 0
     try:
-        for i, step in enumerate(s for s in steps if s):
+        for i, step in enumerate(steps):
             if i:
                 print()
             run(step)
     except Problem as p:
         print(p)
+        if steps[i + 1:]:
+            print("\nThe run stopped there. Not done: " + "; ".join(" ".join(s) for s in steps[i + 1:]))
         return 1
     return 0
 

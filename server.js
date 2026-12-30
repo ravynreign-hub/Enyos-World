@@ -485,6 +485,12 @@ io.on('connection', (socket) => {
     reply(me && isObj(data) ? people.interact(me, data) : { error: 'join first' });
   }));
 
+  // An emote: { how: "wave", to: a name, or nothing } -> { text } or { error }
+  socket.on('emote', safe('emote', (data, reply) => {
+    if (typeof reply !== 'function') return malformed('emote', 'no callback; ignored');
+    reply(me && isObj(data) ? people.emoteFrom(me, data) : { error: 'join first' });
+  }));
+
   // Choosing a body: { body }
   socket.on('body', safe('body', (data, reply) => {
     if (typeof reply !== 'function') return malformed('body', 'no callback; ignored');
@@ -522,7 +528,7 @@ io.on('connection', (socket) => {
   }));
 
   socket.onAny((event) => {
-    if (!['join', 'rename', 'body', 'interact', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
+    if (!['join', 'rename', 'body', 'interact', 'emote', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
   });
 });
 

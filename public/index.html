@@ -27,6 +27,10 @@
     #hint { display: none; position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 16px; font-size: 14px; color: #f3dcb0; background: rgba(14, 9, 6, 0.75); border: 1px solid #5a3d22; pointer-events: none; z-index: 5; }
     #prompt { display: none; position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); padding: 4px 12px; font-size: 14px; color: #f3dcb0; background: rgba(14, 9, 6, 0.6); pointer-events: none; z-index: 5; }
     #prompt b, #card b { display: inline-block; min-width: 1em; padding: 0 5px; margin-right: 7px; text-align: center; font-weight: normal; color: #1a0f08; background: #e0a24a; }
+    #wheel { display: none; position: fixed; left: 50%; top: 50%; width: 320px; height: 320px; margin: -160px 0 0 -160px; border-radius: 50%; border: 1px solid #5a3d22; background: radial-gradient(circle, rgba(21, 14, 10, 0.95) 0 27%, transparent 27.5%), conic-gradient(from var(--from, 0deg), rgba(224, 162, 74, var(--on, 0)) 0 45deg, transparent 45deg), rgba(21, 14, 10, 0.82); z-index: 7; user-select: none; }
+    #wheel span { position: absolute; transform: translate(-50%, -50%); font-size: 15px; color: #cbb08a; pointer-events: none; }
+    #wheel span.on { color: #fff3da; }
+    #wheel #wheel-middle { left: 50%; top: 50%; font-size: 12px; color: #a88a66; text-align: center; }
     #card { display: none; position: fixed; right: 3%; bottom: 7%; width: min(340px, calc(100vw - 24px)); max-height: 80vh; overflow-y: auto; box-sizing: border-box; padding: 16px 22px; color: #f3dcb0; background: rgba(21, 14, 10, 0.9); border: 1px solid #5a3d22; z-index: 6; }
     #card h2 { margin: 0 0 8px; font-size: 17px; font-weight: normal; color: #f0b860; }
     #card p { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-line; }
@@ -73,7 +77,7 @@
   <div id="overlay">
     <div id="panel">
       <h1>ENYO'S WORLD</h1>
-      <p>WASD to move &middot; mouse to look &middot; Shift to sprint &middot; E to interact &middot; T to talk &middot; Esc for the menu</p>
+      <p>WASD to move &middot; mouse to look &middot; Shift to sprint &middot; Space to jump &middot; E to interact &middot; hold Q for emotes &middot; T to talk &middot; Esc for the menu</p>
       <input id="name" maxlength="24" placeholder="Your name" autocomplete="off" />
       <p id="name-note" style="display: none; color: #f0b860"></p>
       <br />
@@ -82,8 +86,9 @@
   </div>
   <div id="crosshair"></div>
   <div id="prompt"><b>E</b><span></span></div>
+  <div id="wheel"><span id="wheel-middle">let go<br />to cancel</span></div>
   <div id="card"><h2></h2><p></p><div id="card-choices"></div></div>
-  <div id="hint">Click to look around &middot; WASD to move &middot; E to interact &middot; T to talk &middot; Esc for the menu</div>
+  <div id="hint">Click to look around &middot; WASD to move &middot; Space to jump &middot; E to interact &middot; hold Q for emotes &middot; T to talk &middot; Esc for the menu</div>
   <div id="bodies"><div>
     <p>Choose a body</p>
     <button data-body="woman"><img alt="" />Woman</button><button data-body="man"><img alt="" />Man</button>
@@ -100,10 +105,10 @@
     <button id="menu-full"><span>Full screen</span><span>F</span></button>
     <button id="menu-body"><span>Change body</span></button>
     <button id="menu-name"><span>Change name</span></button>
-    <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>Interact</dt><dd>E</dd><dt>This menu</dt><dd>Esc</dd></dl>
+    <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>Jump</dt><dd>Space</dd><dt>Interact</dt><dd>E</dd><dt>Emotes</dt><dd>hold Q, or /wave</dd><dt>This menu</dt><dd>Esc</dd></dl>
   </div></div>
   <div id="hud"><div id="status">connecting&hellip;</div><div id="list"></div><div id="esc-note">Esc (controls)</div></div>
-  <div id="chat"><div id="chat-log"></div><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something (Enter to send, Esc to cancel)" /></div>
+  <div id="chat"><div id="chat-log"></div><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something, or /wave (Enter to send, Esc to cancel)" /></div>
 
   <script type="module">
     import * as THREE from 'three';
@@ -690,6 +695,7 @@
       document.getElementById('menu-body').style.display = mine && mine.look && mine.look !== 'made' ? 'none' : 'flex'; // a figure of your own is yours to keep
       for (const k in keys) keys[k] = false;
       closeCard();
+      closeWheel(false);
       menu.style.display = 'flex';
       menuSince = performance.now();
     }
@@ -720,7 +726,7 @@
     choose('menu-name', () => { nameNote.style.display = 'none'; nameInput.value = wanted; askName(); nameInput.select(); });
 
     const keys = {};
-    window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); // don't keep walking after tabbing out
+    window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; closeWheel(false); }); // don't keep walking after tabbing out
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !e.repeat && joined) {
         if (isOpen(overlay)) cancelName.click();
@@ -734,11 +740,13 @@
       if (isOpen(menu) && (e.code === 'KeyT' || e.code === 'KeyE') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
       if (e.code === 'KeyT' && joined && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
       if (e.code === 'KeyE' && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { pressE(); return; }
+      if (e.code === 'KeyQ' && !e.repeat && myId && !typing && !asking() && !isOpen(menu) && !e.ctrlKey && !e.metaKey && !e.altKey) { openWheel(); return; }
+      if (e.code === 'Space' && document.pointerLockElement) e.preventDefault();
       const nth = card && /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
       if (nth) { pick(card.choices[nth[1] - 1]); return; }
       keys[e.code] = true;
     });
-    document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+    document.addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyQ') closeWheel(true); });
 
     // ---------- chat ----------
     const chatLog = document.getElementById('chat-log');
@@ -761,7 +769,8 @@
       e.stopPropagation(); // keep typed letters from moving the player
       if (e.key === 'Enter') {
         const text = chatInput.value.trim();
-        if (text && myId) socket.emit('say', { text });
+        if (text.startsWith('/')) slash(text);
+        else if (text && myId) socket.emit('say', { text });
         closeChat();
       } else if (e.key === 'Escape') {
         closeChat();
@@ -1048,18 +1057,86 @@
       if (choice.act) ask({ at, act: choice.act }, ({ text }) => addNote(text));
     }
 
+    // ---------- emotes: /wave in the chat, or hold Q, point with the mouse and let go
+    const EMOTES = [['wave', 'Wave'], ['nod', 'Nod'], ['shake', 'Shake head'], ['bow', 'Bow'], ['clap', 'Clap'], ['cheer', 'Cheer'], ['point', 'Point'], ['dance', 'Dance']];
+    function emote(how, to) {
+      if (!myId) return;
+      sendPlace();
+      socket.timeout(5000).emit('emote', { how, to }, (late, answer) => addNote(late ? 'No answer from the world. Try again in a moment.' : answer.error || answer.text));
+    }
+    function slash(text) {
+      const [, how, to] = /^\/\s*(\S*)\s*(.*)$/.exec(text), word = how.toLowerCase();
+      if (word === 'jump') hop();
+      else if (EMOTES.some(([name]) => name === word)) emote(word, to);
+      else addNote(`${word && word !== 'help' ? `There is no /${word}. ` : ''}You can: ${EMOTES.map(([name]) => `/${name}`).join(' ')} /jump. Add a name if it is meant for someone: /wave Crow`);
+    }
+    const wheelEl = document.getElementById('wheel');
+    let wheel = null; // { x, y: how far the mouse has gone from the middle, on: which one is chosen, or -1 }
+    EMOTES.forEach(([, label], i) => { // the first one at the top, then clockwise
+      const s = document.createElement('span'), a = (i * Math.PI) / 4;
+      s.textContent = label;
+      s.style.left = `${50 + 36 * Math.sin(a)}%`;
+      s.style.top = `${50 - 36 * Math.cos(a)}%`;
+      wheelEl.appendChild(s);
+    });
+    function showWheel() {
+      wheel.on = Math.hypot(wheel.x, wheel.y) < 30 ? -1 : Math.round(Math.atan2(wheel.x, -wheel.y) / (Math.PI / 4) + 8) % 8;
+      wheelEl.style.setProperty('--on', wheel.on < 0 ? 0 : 0.45);
+      wheelEl.style.setProperty('--from', `${wheel.on * 45 - 22.5}deg`);
+      wheelEl.querySelectorAll('span:not([id])').forEach((s, i) => s.classList.toggle('on', i === wheel.on));
+    }
+    function openWheel() {
+      closeCard();
+      wheel = { x: 0, y: 0, on: -1 };
+      controls.pointerSpeed = 0; // the mouse chooses now, and the view stays where it is
+      wheelEl.style.display = 'block';
+      showWheel();
+    }
+    function closeWheel(use) {
+      if (!wheel) return;
+      const { on } = wheel;
+      wheel = null;
+      controls.pointerSpeed = 1;
+      wheelEl.style.display = 'none';
+      if (use && on >= 0) emote(EMOTES[on][0]);
+    }
+    document.addEventListener('mousemove', (e) => {
+      if (!wheel) return;
+      if (document.pointerLockElement) {
+        wheel.x += e.movementX; wheel.y += e.movementY;
+        const far = Math.hypot(wheel.x, wheel.y), k = far > 110 ? 110 / far : 1; // so that turning back is quick
+        wheel.x *= k; wheel.y *= k;
+      } else { wheel.x = e.clientX - innerWidth / 2; wheel.y = e.clientY - innerHeight / 2; }
+      showWheel();
+    });
+    document.addEventListener('mousedown', (e) => { if (wheel) { e.preventDefault(); e.stopPropagation(); closeWheel(true); } }, true);
+
+    // ---------- jumping. Others are told that you jump, and draw it themselves.
+    const HOP = 0.62, height = (t) => (t < HOP ? 0.6 * (1 - (2 * t / HOP - 1) ** 2) : 0);
+    let hopping = null; // seconds since you left the floor
+    function hop() {
+      if (hopping !== null || !myId) return;
+      hopping = 0;
+      if (ownBody) ownBody.userData.doing = { how: 'jump', t: 0 };
+      socket.emit('emote', { how: 'jump' }, () => {});
+    }
+
     // The candles, as the world has them; the light fades up and down.
     let lit = true, glow = 1;
     socket.on('candles', (now) => { lit = now.lit; });
     socket.on('notice', ({ text }) => addNote(text));
     socket.on('gesture', ({ id, how }) => {
+      if (id === myId && how === 'jump') return; // already in the air
       const g = (id === myId ? ownBody : remotes.get(id)?.group)?.userData;
-      if (g && g.gesture) g.doing = { how, t: 0 };
+      if (g) g.doing = { how, t: 0 };
     });
-    function gesturing({ userData: g }, dt) { // after stride, which it is drawn over
-      if (!g.doing) return;
-      g.doing.t += dt;
-      if (!g.gesture(g.doing.how, g.doing.t)) g.doing = null;
+    function gesturing(group, dt) { // after stride, which it is drawn over
+      const g = group.userData, { doing } = g;
+      if (!doing) return;
+      doing.t += dt;
+      if (doing.how === 'jump') group.position.y = height(doing.t);
+      const on = g.gesture ? g.gesture(doing.how, doing.t) : doing.t < HOP;
+      if (!on) g.doing = null;
     }
 
     // ---------- networking ----------
@@ -1217,7 +1294,9 @@
         const k = d > 1e-4 ? minD / d : 0;
         if (k) { p.x *= k; p.z *= k; } else { p.z = minD; }
       }
-      p.y = EYE_HEIGHT;
+      if (hopping !== null) { hopping += dt; if (hopping >= HOP) hopping = null; }
+      else if (keys.Space && controls.isLocked && !typing) hop();
+      p.y = EYE_HEIGHT + (hopping === null ? 0 : height(hopping));
 
       // Smoothly interpolate remote avatars toward their latest known position.
       const t = 1 - Math.exp(-12 * dt);
@@ -1267,7 +1346,7 @@
         gesturing(ownBody, dt);
       }
       if (card && Math.hypot(p.x - card.x, p.z - card.z) > 0.8) closeCard(); // walked on
-      const ahead = myId && !card && !typing && !asking() && !isOpen(menu) ? inFront() : null;
+      const ahead = myId && !card && !wheel && !typing && !asking() && !isOpen(menu) ? inFront() : null;
       promptEl.style.display = ahead ? 'block' : 'none';
       if (ahead && promptEl.lastChild.textContent !== ahead.label) promptEl.lastChild.textContent = ahead.label;
       const eye = camera.position;

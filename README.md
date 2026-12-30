@@ -38,9 +38,11 @@ npm start
 
 Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a name, and click **Enter**. Browsers send any `*.localhost` address to your own computer, so that name needs no setup. Use a normal browser window: embedded previews often block the mouse capture that mouse-look needs.
 
-Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **E** to interact, **T** to talk (Enter sends), **F** for full screen, **Esc** for the menu.
+Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to jump, **E** to interact, hold **Q** for emotes, **T** to talk (Enter sends), **F** for full screen, **Esc** for the menu.
 
 **E** opens a card about what is in front of you: someone close by (wave, nod, bow), the candles (light them, put them out), or a dark window, which describes your reflection. That is the only way to look at yourself.
+
+Emotes: hold **Q**, point at one with the mouse and let go, or type `/wave` in the chat. `/wave Crow` is meant for Crow; without a name it is for whoever you look straight at. `/help` lists them. To add one, give it words in `EMOTES` in `residents.js`, a movement in `gesture` in `public/looks.js`, and a place in `EMOTES` in `public/index.html` and `world.py`.
 
 A first visit asks for a name, then a body. The name screen appears only then. The browser remembers your name, so next time you go straight in. When you come back from another window, click the picture once to look around again. The Esc menu lists the controls and lets you talk, or change your body or name. A name that belongs to someone else is refused, and you stay in the room as you were.
 
@@ -139,6 +141,7 @@ python bot.py --name Ghost
 | client → server | `move` | `{ x, y, z, ry }` (about 10 times a second; `yaw` works in place of `ry`) |
 | server → others | `moved` | `{ id, x, y, z, ry }` |
 | client → server | `interact` | `{ at, act }` with a callback. `at` is `candles`, `mirror` or an avatar id; without `act` it describes, with it (`wave`, `nod`, `bow`, `candles`) it is done |
+| client → server | `emote` | `{ how, to }` with a callback. `to` is a name, or left out |
 | server → all | `candles` | `{ lit }` |
 | server → all | `gesture` | `{ id, how }` |
 | server → one | `notice` | `{ text }`, such as someone waving to them |

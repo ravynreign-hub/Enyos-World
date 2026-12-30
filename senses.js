@@ -162,7 +162,7 @@ const down = (me) => 'Worn flagstones, fitted close together.'
 
 // Yourself, in the dark window you stand before; or '' if you are not standing before one.
 const mirror = (me, others = []) => ['north', 'east', 'south'].map((wall) => reflection(me, wall, others, true)).find(Boolean) || '';
-const NO_MIRROR = 'You can only see yourself in something that gives your reflection back. The dark windows do: go north windows, then use window.';
+const noMirror = (me) => `You can only see yourself in something that gives your reflection back. The dark windows do, north, east and south. First: go ${darkWall(me)} windows. Then: use window`;
 
 // Someone from close by, without where they stand.
 const close = (o) => (figure(o) || {}).near || `A simple rounded figure, ${COLOR_WORDS[o.color] || 'colored'}, with a small pale mark where a face would be.`;
@@ -176,6 +176,13 @@ function look(me, o) {
     : `A ${COLOR_WORDS[o.color] || 'colored'} figure.`}`;
 }
 
+// The dark window someone would mean: the one they stand before, or else the one they face, or else the nearest.
+function darkWall(me) {
+  const off = { north: HALF + me.z, south: HALF - me.z, east: HALF - me.x }, faced = compass(me.ry);
+  const nearest = Object.keys(off).reduce((a, b) => (off[b] < off[a] ? b : a));
+  return off[nearest] > 5 && off[faced] ? faced : nearest;
+}
+
 // Things in the room that can be named. Everyone who has been here a moment knows where these are.
 function thing(word, me) {
   const w = word.toLowerCase().replace(/^(?:the|at|to|toward|towards)\s+/, '').trim();
@@ -186,8 +193,7 @@ function thing(word, me) {
     return { name: `${wall[1]} windows`, wall: wall[1], x: side.at(c)[0], z: side.at(c)[1], goal: side.stand(c) };
   }
   if (me && /^(?:(?:my|your) )?(?:own )?(?:reflection|mirror|dark (?:windows?|glass))$/.test(w)) {
-    const off = { north: HALF + me.z, south: HALF - me.z, east: HALF - me.x };
-    return thing(Object.keys(off).reduce((a, b) => (off[b] < off[a] ? b : a)), me);
+    return thing(darkWall(me), me);
   }
   if (/^(?:windows?|stained glass|sunset|sun)$/.test(w)) return thing('west windows');
   if (/^(?:light|sunlight|pools?(?: of light)?|colou?red light|beam)$/.test(w)) return { name: 'pools of light', light: true, x: 2, z: -2.4, goal: [2, -2.4] };
@@ -229,4 +235,4 @@ function who(me, others) {
   return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
 }
 
-module.exports = { who, room, REACH, mirror, NO_MIRROR, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+module.exports = { who, room, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };

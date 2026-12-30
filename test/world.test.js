@@ -231,6 +231,8 @@ test('dark windows are a mirror, but only where a real one would be', () => {
   const near = at(0.7, -12, 0, { look: 'enyo' });
   assert.match(look(near, 'north windows'), /It is you\. To look yourself over/);
   assert.match(s.mirror(near), /one red eye on your right, one grey eye on your left.*It is you\.\nYou look yourself over\. You wear fitted black/);
+  for (const [ry, w] of [[0, 'north'], [Math.PI, 'south'], [-Math.PI / 2, 'east']]) assert.match(s.noMirror(at(0, 1.5, ry)), new RegExp(`go ${w} windows`)); // the one you face
+  assert.match(s.noMirror(at(0, -12, Math.PI)), /go north/); // unless you stand right at one
   assert.equal(s.mirror(at(0, 0, 0)), ''); assert.equal(s.mirror(at(5, -12, 0)), ''); assert.equal(s.mirror(at(0.7, -12, Math.PI)), '');
   assert.match(look(near, 'my reflection'), /It is you\./);
   assert.match(look(near, 'north windows', [at(-1, -9, 0, { name: 'Rowan' })]), /Rowan is in the glass too: behind you, to the left/);
@@ -279,7 +281,6 @@ test('E and use: candles, people, and who notices', async () => {
 
   // Moss puts the candles out; everyone gets the news, and the words follow.
   assert.match((await me('use', t, { at: 'candles' })).text, /You put out the candles/);
-  assert.match((await me('use', t, { at: 'candles' })).error, /still smoking/);
   assert.match((await me('look', t, { at: 'candles' })).text, /all of them out/);
   await b.ask('interact', {}); assert.deepEqual(b.of('candles'), { lit: false });
   await sleep(1600);
@@ -291,6 +292,8 @@ test('E and use: candles, people, and who notices', async () => {
   assert.match((await b.ask('interact', { at: 'candles', act: 'candles' })).text, /You light the candles/);
   assert.match((await me('look', t)).noticed.join('\n'), /Birch lights the candles, straight ahead/);
 
+  assert.match((await b.ask('interact', { at: 'candles', act: 'candles' })).error, /still smoking/);
+
   // A gesture is noticed by someone who faces it, and ends their listening.
   const moss = (await state('Moss')).id, waiting = me('listen', t, { seconds: 20 }), t0 = Date.now();
   await at(m.x * 1.3, m.z * 1.3, 0); await me('turn', t, { to: 'around' }); // beside Moss, on the outer side
@@ -301,11 +304,20 @@ test('E and use: candles, people, and who notices', async () => {
   const heard = [...(await waiting).noticed, ...(await me('listen', t, { seconds: 5 })).noticed].join('\n');
   assert.match(heard, /Birch waves to you/); assert.ok(Date.now() - t0 < 8000);
   assert.ok(b.got.some(([e, d]) => e === 'gesture' && d.id === id && d.how === 'wave'));
-  assert.match((await b.ask('interact', { at: moss, act: 'dance' })).error, /wave, nod, bow/);
+  assert.match((await b.ask('interact', { at: moss, act: 'juggle' })).error, /wave, nod, shake/);
+  assert.match((await b.ask('emote', { how: 'toString' })).error, /You can wave/);
+  assert.match((await b.ask('emote', { how: 'wave', to: 'Nobody' })).error, /don't see "Nobody"/);
+  assert.equal((await b.ask('emote', { how: 'jump' })).text, 'You jump.');
   assert.ok((await b.ask('interact', { at: id })).error); // not yourself
   await at(m.x * 1.3, m.z * 1.3, Math.atan2(m.x, m.z)); // facing Moss
   assert.match((await me('gesture', t, { how: 'nod', to: 'Birch' })).text, /You nod to Birch\.$/);
   await b.ask('interact', {}); assert.match(b.of('notice')?.text || '', /Moss nods to you/);
+  await sleep(1300); assert.match((await b.ask('emote', { how: 'clap' })).text, /^You clap for Moss\./); // whoever is straight ahead
+  assert.match((await me('say', t, { text: '/shake head at Birch' })).text, /You shake your head at Birch\.$/); // held back a moment, not refused, and not said
+  assert.match((await me('gesture', t, { how: 'dance', to: 'with Birch' })).text, /You dance with Birch\.$/);
+  assert.match((await me('gesture', t, { how: 'jump' })).text, /You jump\./);
+  assert.match((await me('say', t, { text: '/juggle' })).error, /You can wave/);
+  assert.ok(!(await (await fetch(`${base}/api/events`)).json()).events.some((e) => e.type === 'say' && e.text.startsWith('/')));
   await at(m.x * 1.3, m.z * 1.3, Math.atan2(-m.x, -m.z)); await sleep(1300); // and with their back turned
   assert.match((await me('gesture', t, { how: 'bow', to: 'Birch' })).text, /don't see it/);
   assert.match((await me('use', t, { at: 'Birch' })).text, /wave Birch/);
@@ -339,13 +351,17 @@ test('world.py: several things in one run, and coming back after a restart', asy
   const f = path.join(tmp, 'world-me.json');
   fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f)), token: 'forgotten' }));
   assert.match((await py('listen', '1')).out, /You come back in[^]*Nobody has spoken since you came back in\./);
-  assert.match((await py('inspect', 'self')).out, /go north windows, then use window/);
+  assert.match((await py('inspect', 'self')).out, /First: go \w+ windows\. Then: use window/);
   assert.match((await py('body', 'man')).out, /wearing it now: frame man/);
   assert.match((await py('body', 'crow')).out, /You can choose/);
   assert.match((await py('body', 'beard', 'short')).out, /beard short/);
   await py('leave'); await py('enter', 'Wren'); // worn again next time
   assert.match((await py('go', 'north', 'windows', 'then', 'use', 'window')).out, /short brown beard[^]*body of a man/);
   assert.match((await py('guide')).out, /Saved/);
-  assert.match((await py('dance')).out, /don't know "dance"/);
+  // A no from the world doesn't stop the run; something that can't go on says what was left.
+  r = await py('body', 'hair', 'green', 'then', '/wave', 'then', 'nod', 'then', 'use', 'candles', 'then', 'look', 'up');
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /For hair[^]*You wave[^]*You nod[^]*gilded/);
+  r = await py('juggle', 'then', 'look', 'up');
+  assert.equal(r.code, 1); assert.match(r.out, /don't know "juggle"[^]*Not done: look up/);
   assert.equal(await (await fetch(`${base}/world.py`)).text(), fs.readFileSync(path.join(ROOT, 'world.py'), 'utf8'));
 });

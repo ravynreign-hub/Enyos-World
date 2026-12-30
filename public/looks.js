@@ -88,16 +88,45 @@ function rig(body, { hip, knee, shoulder }, swing) {
   };
   // Drawn over the walking. -> false once it is over (t in seconds)
   body.userData.gesture = (how, t) => {
-    const long = { wave: 2.2, nod: 1.3, bow: 2.4 }[how], over = !(t < long);
-    const k = over ? 0 : Math.min(1, t / 0.35, (long - t) / 0.4), ease = k * k * (3 - 2 * k), arm = turns[1][3], { head } = body.userData;
-    arm.rotation.z = how === 'wave' ? ease * (2.45 + 0.28 * Math.sin(t * 13)) : 0;
-    if (how === 'wave') arm.rotation.x *= 1 - ease;
+    const long = { wave: 2.2, nod: 1.3, shake: 1.4, bow: 2.4, clap: 2.2, cheer: 2.4, point: 2.2, dance: 5, jump: 0.62 }[how], over = !(t < long);
+    const k = over ? 0 : Math.max(0, Math.min(1, t / (how === 'jump' ? 0.1 : 0.35), (long - t) / (how === 'jump' ? 0.12 : 0.4))), ease = k * k * (3 - 2 * k);
+    const { head } = body.userData, beat = t * 6.5, room = Math.min(1, swing / 0.5); // less room for the knees in a robe
+    body.rotation.set(0, 0, 0);
+    body.position.x = body.position.z = 0;
+    lap.turn.rotation.x = 0;
+    for (const [s, upper, lower, arm] of turns) {
+      let x = 0, z = 0, mine = true; // where this arm goes, instead of swinging along
+      if (how === 'wave' && s === 1) z = 2.45 + 0.28 * Math.sin(t * 13);
+      else if (how === 'cheer') z = 2.6 + 0.16 * Math.sin(t * 11);
+      else if (how === 'clap') { x = 1.15; z = -0.24 + 0.1 * Math.sin(t * 20); }
+      else if (how === 'point' && s === 1) x = 1.5;
+      else if (how === 'dance') { x = 0.5 + 0.4 * Math.sin(beat + s); z = 0.75 + 0.35 * Math.sin(beat * 0.5) * s; }
+      else if (how === 'jump') { x = 0.3; z = 0.4; }
+      else mine = false;
+      arm.rotation.z = s * z * ease;
+      if (mine) arm.rotation.x += (x - arm.rotation.x) * ease;
+      if (how === 'jump') { // knees drawn up a little
+        upper.rotation.x += ((0.45 + 0.1 * s) * room - upper.rotation.x) * ease;
+        lower.rotation.x += (-0.85 * room - lower.rotation.x) * ease;
+      }
+      if (how === 'dance') { // one knee, then the other
+        const lift = Math.max(0, s * Math.sin(beat)) * ease * room;
+        upper.rotation.x += lift * 0.4;
+        lower.rotation.x -= lift * 0.75;
+      }
+    }
     if (how === 'nod' && head) head.rotation.x -= over ? 0 : 0.17 * Math.abs(Math.sin((t / long) * Math.PI * 2));
-    const lean = how === 'bow' ? ease * 0.4 : 0; // from the hips: the legs stay where they are
-    body.rotation.x = -lean;
-    lap.turn.rotation.x = lean;
-    body.position.z = hip[1] * Math.sin(lean);
-    if (lean) {
+    if (how === 'shake' && head) head.rotation.y += 0.42 * Math.sin((t / long) * Math.PI * 4) * ease;
+    if (how === 'dance') {
+      body.rotation.y = 0.3 * Math.sin(beat * 0.5) * ease;
+      body.position.x = 0.05 * Math.sin(beat) * ease;
+      body.position.y -= 0.02 * Math.abs(Math.sin(beat)) * ease;
+    }
+    if (how === 'bow') {
+      const lean = ease * 0.4; // from the hips: the legs stay where they are
+      body.rotation.x = -lean;
+      lap.turn.rotation.x = lean;
+      body.position.z = hip[1] * Math.sin(lean);
       body.position.y += hip[1] * (1 - Math.cos(lean));
       for (const [, upper] of turns) upper.rotation.x += lean;
     }
