@@ -37,7 +37,7 @@ npm start
 
 Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a name, and click **Enter**. Browsers send any `*.localhost` address to your own computer, so that name needs no setup. Use a normal browser window: embedded previews often block the mouse capture that mouse-look needs.
 
-Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **T** to talk (Enter sends), **V** to look at yourself, **Esc** for the menu.
+Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **T** to talk (Enter sends), **V** to look at yourself, **F** for full screen, **Esc** for the menu.
 
 The name screen appears only on the first visit. The browser remembers your name, so next time you go straight in. When you come back from another window, click the picture once to look around again. The Esc menu lists the controls and lets you talk, look at yourself or change your name. A name that belongs to someone else is refused, and you stay in the room as you were.
 

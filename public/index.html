@@ -64,6 +64,7 @@
     <button id="menu-back"><span>Back to the room</span></button>
     <button id="menu-talk"><span>Talk</span><span>T</span></button>
     <button id="menu-self"><span>Look at yourself</span><span>V</span></button>
+    <button id="menu-full"><span>Full screen</span><span>F</span></button>
     <button id="menu-name"><span>Change name</span></button>
     <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>This menu</dt><dd>Esc</dd></dl>
   </div></div>
@@ -631,6 +632,19 @@
       enterBtn.textContent = joined ? 'Change name' : 'Enter';
       nameInput.focus();
     }
+    // Full screen. Esc would normally leave it at once; browsers that can (Chrome, Edge) hand Esc to the page instead, so
+    // that it opens the menu, and holding it down leaves.
+    const fullBtn = document.getElementById('menu-full');
+    if (!document.fullscreenEnabled) fullBtn.style.display = 'none';
+    async function fullScreen() {
+      try {
+        if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        await navigator.keyboard?.lock?.(['Escape']);
+        if (joined && !typing && !isOpen(menu) && !isOpen(overlay) && !document.pointerLockElement) takeMouse();
+      } catch { /* the browser said no: stay as we are */ }
+    }
+    document.addEventListener('fullscreenchange', () => { fullBtn.firstChild.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
     let menuSince = 0;
     function openMenu() {
       if (!joined || isOpen(overlay) || isOpen(menu)) return;
@@ -661,6 +675,7 @@
     choose('menu-back', () => takeMouse());
     choose('menu-talk', () => { takeMouse(); openChat(); });
     choose('menu-self', () => { if (myId) toggleSelf(); takeMouse(); });
+    choose('menu-full', () => { takeMouse(); fullScreen(); });
     choose('menu-name', () => { nameNote.style.display = 'none'; nameInput.value = wanted; askName(); nameInput.select(); });
 
     const keys = {};
@@ -668,10 +683,11 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !e.repeat && joined) {
         if (isOpen(overlay)) cancelName.click();
-        else if (!isOpen(menu)) openMenu();
-        else if (performance.now() - menuSince > 300) closeMenu(); // not the same Esc that just opened it
+        else if (!isOpen(menu)) { openMenu(); if (document.pointerLockElement) controls.unlock(); }
+        else if (performance.now() - menuSince > 300) { closeMenu(); if (document.fullscreenElement) takeMouse(); } // not the same Esc that just opened it
         return;
       }
+      if (e.code === 'KeyF' && !e.repeat && joined && !isOpen(overlay) && !e.ctrlKey && !e.metaKey && !e.altKey) { closeMenu(); fullScreen(); return; }
       if (isOpen(menu) && (e.code === 'KeyT' || e.code === 'KeyV') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
       if (e.code === 'KeyT' && joined && !typing && overlay.style.display === 'none' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
       if (e.code === 'KeyV' && !e.repeat && myId && !typing && overlay.style.display === 'none' && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleSelf(); return; }
