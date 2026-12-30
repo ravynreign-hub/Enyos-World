@@ -454,6 +454,14 @@ io.on('connection', (socket) => {
     });
   }));
 
+  // Before a browser changes its name: may it have this one? The name is theirs from here on; they leave and join again under it.
+  socket.on('rename', safe('rename', (data, reply) => {
+    if (typeof reply !== 'function') return malformed('rename', 'no callback; ignored');
+    if (!me || !isObj(data)) return reply({ error: 'join first' });
+    const guest = admit(data.name, 'Wanderer', data.key);
+    reply(guest.error ? { error: guest.error } : { name: guest.name });
+  }));
+
   // Position update: { x, y, z, ry } (yaw also accepted). y is feet height, ry/yaw is facing in radians.
   socket.on('move', safe('move', (data) => {
     if (!me) return malformed('move', 'move before join; ignored');
@@ -485,7 +493,7 @@ io.on('connection', (socket) => {
   }));
 
   socket.onAny((event) => {
-    if (!['join', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
+    if (!['join', 'rename', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
   });
 });
 

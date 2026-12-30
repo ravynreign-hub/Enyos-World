@@ -26,8 +26,14 @@
     #chat-input { display: none; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 6px 9px; font: inherit; color: #f3dcb0; background: rgba(13, 9, 8, 0.9); border: 1px solid #8a5a2a; outline: none; }
     #hint { display: none; position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 16px; font-size: 14px; color: #f3dcb0; background: rgba(14, 9, 6, 0.75); border: 1px solid #5a3d22; pointer-events: none; z-index: 5; }
     #self-hint { display: none; position: fixed; left: 50%; top: 14px; transform: translateX(-50%); padding: 8px 16px; font-size: 14px; color: #f3dcb0; background: rgba(14, 9, 6, 0.75); border: 1px solid #5a3d22; pointer-events: none; z-index: 5; }
-    #rename { display: none; margin-top: 4px; padding: 0; font: inherit; color: #a88a66; background: none; border: none; text-decoration: underline; cursor: pointer; }
-    #rename:hover { color: #f0b860; }
+    #esc-note { margin-top: 4px; color: #a88a66; }
+    #cancel-name { display: none; padding: 8px 18px; margin-left: 8px; font: inherit; color: #a88a66; background: none; border: 1px solid #5a3d22; cursor: pointer; }
+    #menu { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: rgba(12, 8, 6, 0.55); z-index: 9; }
+    #menu > div { width: 270px; max-height: calc(100vh - 40px); overflow-y: auto; box-sizing: border-box; padding: 22px 26px; border: 1px solid #5a3d22; background: rgba(21, 14, 10, 0.94); box-shadow: 0 0 60px rgba(255, 160, 60, 0.15); }
+    #menu button { display: flex; justify-content: space-between; width: 100%; margin-bottom: 8px; padding: 9px 12px; font: inherit; color: #f3dcb0; background: rgba(90, 61, 34, 0.35); border: 1px solid #5a3d22; cursor: pointer; }
+    #menu button:hover, #menu button:focus-visible { background: #e0a24a; color: #1a0f08; outline: none; }
+    #menu dl { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 4px; margin: 14px 0 0; font-size: 13px; color: #a88a66; }
+    #menu dd { margin: 0; text-align: right; }
     #crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: #f0b860; border-radius: 50%; opacity: 0.6; z-index: 5; }
   </style>
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
@@ -44,17 +50,24 @@
   <div id="overlay">
     <div id="panel">
       <h1>ENYO'S WORLD</h1>
-      <p>WASD to move &middot; mouse to look &middot; Shift to sprint &middot; T to talk &middot; V to see yourself &middot; Esc to release</p>
+      <p>WASD to move &middot; mouse to look &middot; Shift to sprint &middot; T to talk &middot; V to see yourself &middot; Esc for the menu</p>
       <input id="name" maxlength="24" placeholder="Your name" autocomplete="off" />
       <p id="name-note" style="display: none; color: #f0b860"></p>
       <br />
-      <button id="enter">Enter</button>
+      <button id="enter">Enter</button><button id="cancel-name">Cancel</button>
     </div>
   </div>
   <div id="crosshair"></div>
   <div id="self-hint">Looking at yourself &middot; move the mouse to turn around &middot; V to go back</div>
-  <div id="hint">Click to look around &middot; T to talk &middot; V to see yourself</div>
-  <div id="hud"><div id="status">connecting&hellip;</div><div id="list"></div><button id="rename">change name</button></div>
+  <div id="hint">Click to look around &middot; WASD to move &middot; T to talk &middot; V to see yourself &middot; Esc for the menu</div>
+  <div id="menu"><div>
+    <button id="menu-back"><span>Back to the room</span></button>
+    <button id="menu-talk"><span>Talk</span><span>T</span></button>
+    <button id="menu-self"><span>Look at yourself</span><span>V</span></button>
+    <button id="menu-name"><span>Change name</span></button>
+    <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>This menu</dt><dd>Esc</dd></dl>
+  </div></div>
+  <div id="hud"><div id="status">connecting&hellip;</div><div id="list"></div><div id="esc-note">Esc (controls)</div></div>
   <div id="chat"><div id="chat-log"></div><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something (Enter to send, Esc to cancel)" /></div>
 
   <script type="module">
@@ -538,41 +551,99 @@
     function enter() {
       const name = nameInput.value.trim();
       if (!name) { nameInput.focus(); return; }
-      const renamed = joined && name !== localStorage.getItem('gothic-name');
-      wanted = name;
       nameNote.style.display = 'none';
-      if (!joined) join();
-      else if (renamed) { socket.emit('leave'); socket.disconnect().connect(); } // comes back in under the new name
+      if (joined && name !== localStorage.getItem('gothic-name')) { changeName(name); return; }
+      if (!joined) { wanted = name; join(); }
       overlay.style.display = 'none';
-      showHint(); // stays up if the browser won't give us the mouse
-      controls.lock();
+      takeMouse();
+    }
+    // Asks the world first, so that you stay in the room as you are if the name is taken.
+    let asking = false;
+    function changeName(name) {
+      if (asking) return;
+      if (!myId) { sayNote('Not connected right now. Try again in a moment.'); return; }
+      asking = true;
+      socket.timeout(5000).emit('rename', { name, key }, (late, answer) => {
+        asking = false;
+        if (late) { sayNote('No answer from the world. Try again in a moment.'); return; }
+        if (answer.error) { sayNote(`Name taken: ${answer.error}. Please choose another.`); nameInput.select(); return; }
+        wanted = answer.name;
+        socket.emit('leave');
+        socket.disconnect().connect(); // comes back in under the new name
+        overlay.style.display = 'none';
+        takeMouse();
+      });
+    }
+    function sayNote(text) {
+      nameNote.textContent = text;
+      nameNote.style.display = 'block';
     }
     enterBtn.addEventListener('click', enter);
     nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
-    // The name screen is only for a first visit, or for changing the name. Letting go of the mouse (Esc, or going to
-    // another window) just shows a small hint; one click takes the mouse again.
+    const cancelName = document.getElementById('cancel-name');
+    cancelName.addEventListener('click', () => { overlay.style.display = 'none'; openMenu(); });
+    // The name screen is only for a first visit, or for changing the name. Esc opens the menu. Going to another window
+    // opens nothing; one click takes the mouse again.
+    const menu = document.getElementById('menu');
     const hint = document.getElementById('hint');
-    const rename = document.getElementById('rename');
+    const isOpen = (el) => el.style.display === 'flex';
+    // The keys are shown once, on coming in, until the first key or click.
+    let hinted = false;
     function showHint() {
-      // Ask the browser itself: controls.isLocked is still the old value while the lock and unlock events run.
-      const held = document.pointerLockElement === document.body;
-      hint.style.display = joined && !held && overlay.style.display === 'none' ? 'block' : 'none';
-      rename.style.display = joined ? 'block' : 'none';
-      rename.textContent = held ? 'change name (press Esc first)' : 'change name';
+      if (!hinted) hint.style.display = 'block';
+      hinted = true;
     }
+    for (const what of ['keydown', 'mousedown']) document.addEventListener(what, () => { hint.style.display = 'none'; }, true);
+
     function askName() {
+      closeMenu();
       overlay.style.display = 'flex';
+      cancelName.style.display = joined ? 'inline-block' : 'none';
+      enterBtn.textContent = joined ? 'Change name' : 'Enter';
       nameInput.focus();
-      showHint();
     }
-    controls.addEventListener('lock', showHint);
-    controls.addEventListener('unlock', () => { closeChat(); showHint(); });
-    renderer.domElement.addEventListener('click', () => { if (joined && !controls.isLocked) controls.lock(); });
-    rename.addEventListener('click', askName);
+    let menuSince = 0;
+    function openMenu() {
+      if (!joined || isOpen(overlay) || isOpen(menu)) return;
+      for (const k in keys) keys[k] = false;
+      menu.style.display = 'flex';
+      menuSince = performance.now();
+    }
+    function closeMenu() { menu.style.display = 'none'; }
+    // Right after Esc a browser refuses to give the mouse back for about a second, so a refused request is tried once more.
+    let mouseRetry = null, mayRetry = false;
+    function takeMouse(again = true) {
+      clearTimeout(mouseRetry);
+      mayRetry = again;
+      controls.lock();
+    }
+    document.addEventListener('pointerlockerror', () => {
+      if (!mayRetry) return;
+      mayRetry = false;
+      mouseRetry = setTimeout(() => { if (joined && !isOpen(menu) && !isOpen(overlay) && document.hasFocus()) takeMouse(false); }, 1300);
+    });
+    controls.addEventListener('unlock', () => {
+      closeChat();
+      setTimeout(() => { if (document.hasFocus()) openMenu(); }, 100); // no focus: they went to another window
+    });
+    renderer.domElement.addEventListener('click', () => { if (joined && !controls.isLocked) takeMouse(); });
+    menu.addEventListener('click', (e) => { if (e.target === menu) { closeMenu(); takeMouse(); } });
+    const choose = (id, then) => document.getElementById(id).addEventListener('click', (e) => { e.currentTarget.blur(); closeMenu(); then(); });
+    choose('menu-back', () => takeMouse());
+    choose('menu-talk', () => { takeMouse(); openChat(); });
+    choose('menu-self', () => { if (myId) toggleSelf(); takeMouse(); });
+    choose('menu-name', () => { nameNote.style.display = 'none'; nameInput.value = wanted; askName(); nameInput.select(); });
 
     const keys = {};
     window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); // don't keep walking after tabbing out
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !e.repeat && joined) {
+        if (isOpen(overlay)) cancelName.click();
+        else if (!isOpen(menu)) openMenu();
+        else if (performance.now() - menuSince > 300) closeMenu(); // not the same Esc that just opened it
+        return;
+      }
+      if (isOpen(menu) && (e.code === 'KeyT' || e.code === 'KeyV') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
       if (e.code === 'KeyT' && joined && !typing && overlay.style.display === 'none' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
       if (e.code === 'KeyV' && !e.repeat && myId && !typing && overlay.style.display === 'none' && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleSelf(); return; }
       keys[e.code] = true;
@@ -709,7 +780,6 @@
         camera.quaternion.setFromEuler(new THREE.Euler(-0.08, ry + Math.PI + 0.35, 0, 'YXZ')); // starting from the front
       }
       selfHint.style.display = selfView ? 'block' : 'none';
-      showHint();
     }
     function placeOutside() {
       const p = selfView.body.position, middle = new THREE.Vector3(p.x, 1.1, p.z);
@@ -754,16 +824,14 @@
     socket.on('refused', ({ error }) => {
       joined = false;
       controls.unlock();
-      nameNote.textContent = `You can't come in as ${wanted}: ${error}. Please choose another name.`;
-      nameNote.style.display = 'block';
+      sayNote(`You can't come in as ${wanted}: ${error}. Please choose another name.`);
       askName();
       nameInput.select();
     });
     socket.on('replaced', () => {
       joined = false;
       controls.unlock();
-      nameNote.textContent = 'You came in again from another tab, so this one has left. Press Enter to come back here.';
-      nameNote.style.display = 'block';
+      sayNote('You came in again from another tab, so this one has left. Press Enter to come back here.');
       askName();
     });
 
@@ -774,6 +842,7 @@
       wanted = name;
       nameInput.value = name;
       localStorage.setItem('gothic-name', name);
+      showHint();
       removeRemote(id); // in case the avatar list arrived first and drew us as someone else
       controls.getObject().position.set(avatar.x, EYE_HEIGHT, avatar.z);
     });
@@ -914,7 +983,6 @@
     if (localStorage.getItem('gothic-name')) {
       overlay.style.display = 'none';
       join();
-      showHint();
     } else {
       askName();
     }

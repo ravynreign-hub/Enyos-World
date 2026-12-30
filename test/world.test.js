@@ -204,7 +204,11 @@ async function browser(name, key) {
   await send(`42${JSON.stringify(['join', { name, type: 'browser', key }])}`);
   const read = async () => { for (const p of (await (await fetch(at)).text()).split('\x1e')) if (p.startsWith('42')) got.push(JSON.parse(p.slice(2))); };
   await read();
-  return { got, read, of: (event) => got.find(([e]) => e === event)?.[1] };
+  const rename = async (to) => { // -> the world's answer
+    await send(`421${JSON.stringify(['rename', { name: to, key }])}`);
+    for (let i = 0; i < 5; i++) for (const p of (await (await fetch(at)).text()).split('\x1e')) if (p.startsWith('431')) return JSON.parse(p.slice(3))[0];
+  };
+  return { got, read, rename, of: (event) => got.find(([e]) => e === event)?.[1] };
 }
 
 test('every figure has its words, and every kept look exists', () => {
@@ -220,6 +224,11 @@ test('a browser is let in, refused, or replaced by its own newer tab', async () 
   assert.equal(one.of('welcome')?.name, 'Linden', JSON.stringify(one.got));
   const other = await browser('L1nden', KEY.b);
   assert.ok(other.of('refused')?.error); assert.equal(other.of('welcome'), undefined);
+  // Changing to a taken name is refused, and they stay in the room as they were.
+  assert.match((await one.rename('Rowan')).error, /./);
+  assert.ok((await (await fetch(`${base}/api/state`)).json()).avatars.some((a) => a.name === 'Linden'));
+  assert.equal((await one.rename('Aspen')).name, 'Aspen');
+  assert.equal((await one.rename('Linden')).name, 'Linden');
   const two = await browser('Linden', key);
   assert.equal(two.of('welcome')?.name, 'Linden');
   await one.read();
