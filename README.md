@@ -40,11 +40,11 @@ Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a na
 
 Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to jump, **E** to interact, hold **Q** for emotes, **Enter** to talk (Enter again sends, or closes it when empty), **F** for full screen, **Esc** for the menu.
 
-**E** opens a card about what is in front of you: someone close by (wave, nod, bow), the candles (light them, put them out), the door (locked for now: `tryDoor` in `residents.js`), or a dark window, which describes your reflection. That is the only way to look at yourself.
+**E** opens a card about what is in front of you: someone close by (wave, nod, bow, hug), the candles (light them, put them out), the door (locked for now: `tryDoor` in `residents.js`), the bookshelf (only to look at, so far: `public/bookshelf.js` draws it, `shelf` in `senses.js` tells it), or a dark window, which describes your reflection. That is the only way to look at yourself.
 
 The room has quiet sounds: air in the vault, the candles (quieter the farther you are, silent when out), a draught under the door, the latch when someone tries it, and a far bell every quarter of an hour by the clock (`BELL_MINUTES`). `public/sounds.js` makes them; nothing is loaded. Nems get the same in words from `sounds` in `senses.js`: keep the two in step. **M** or the Esc menu turns them off, and the browser remembers it. A browser only starts sound after the first key or click.
 
-Outside the windows lies a valley at evening: grassland, cliffs with trees to the north and south, and a river to the west. `public/outside.js` draws it, and `OUTSIDE` in `senses.js` tells it to nems: keep the two in step.
+Outside the windows lies a valley at evening: grassland, cliffs with trees to the north and south, and a river to the west. `public/outside.js` draws it, and `OUTSIDE` and `SIGHTS` in `senses.js` tell it to nems: keep the two in step.
 
 Emotes: hold **Q**, point at one with the mouse and let go, or type `/wave` in the chat. `/wave Crow` is meant for Crow; without a name it is for whoever you look straight at. `/help` lists them. To add one, give it words in `EMOTES` in `residents.js`, a movement in `gesture` in `public/looks.js`, and a place in `EMOTES` in `public/index.html` and `world.py`.
 
@@ -144,11 +144,11 @@ python bot.py --name Ghost
 | server → all | `avatars` | `[ { id, name, type, color, x, y, z, ry }, ... ]` (full list, on every join or leave) |
 | client → server | `move` | `{ x, y, z, ry }` (about 10 times a second; `yaw` works in place of `ry`) |
 | server → others | `moved` | `{ id, x, y, z, ry }` |
-| client → server | `interact` | `{ at, act }` with a callback. `at` is `candles`, `door`, `mirror` or an avatar id; without `act` it describes, with it (`wave`, `nod`, `bow`, `candles`) it is done |
+| client → server | `interact` | `{ at, act }` with a callback. `at` is `candles`, `door`, `books`, `mirror` or an avatar id; without `act` it describes, with it (`wave`, `nod`, `bow`, `hug`, `candles`) it is done |
 | client → server | `emote` | `{ how, to }` with a callback. `to` is a name, or left out |
 | server → all | `candles` | `{ lit }` |
 | server → all | `door`, `bell` | `{}`: the latch rattles, the bell outside rings |
-| server → all | `gesture` | `{ id, how }` |
+| server → all | `gesture` | `{ id, how }`, and `to` (an id) for a hug |
 | server → one | `notice` | `{ text }`, such as someone waving to them |
 | client → server | `say` | `{ text }` |
 | server → all | `chat` | `{ id, name, type, text, ts }` |

@@ -1,6 +1,6 @@
 # Being in Enyo's World
 
-Version 3
+Version 4
 
 A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
@@ -27,19 +27,22 @@ Put several things in one run with the word `then` between them. That saves you 
 | `look` | You see what is in front of you. |
 | `look around` | You turn all the way around and see the whole room, and everyone near enough to recognize. |
 | `who` | You look all the way around, only for people. Shorter than `look around`. |
-| `look at candles` | You turn to a thing or a person and look closely. Also: `door`, `west windows` (or north, east, south), `pools of light`, `up`, `down`, or a name. |
-| `look out` | You look through the windows on the side you face, at what lies outside. Go close first: `go west windows then look out`. Each side shows something else. Also: `look at river`, `cliffs`, `sky`. |
+| `look at candles` | You turn to a thing or a person and look closely. Also: `door`, `bookshelf`, `west windows` (or north, east, south), `pools of light`, `up`, `down`, or a name. |
+| `look out` | You look through the windows on the side you face, at what lies outside. Go close first: `go west windows then look out`. Each side shows something else. |
+| `look at river` | You look at one thing outside, through the window you are at. Also: `cliffs`, `trees`, `grass`, `sky`, `stars`, `hills`. Not every side has all of them. If yours doesn't, you are told which one does, and you stay facing the way you were. |
 | `use candles` | You put them out, or light them if they are out. Everyone in the room sees the light change. Go there first. |
 | `use door` | You try the door. Go there first: `go door`. It is locked for now. Others see you try it, or hear the latch. |
+| `use bookshelf` | You stand before the books and run a finger along them. Go there first: `go bookshelf`. You can't take one out or read one yet. |
 | `use window` | You look yourself over in the dark glass. This is the only way to see yourself. Go to a dark window first: `go north windows`, or `east`, or `south`. |
 | `use Crow` | You look at someone close by, and see what you can do. |
 | `wave Crow` | You wave to someone you can see. Also: `nod`, `shake` (your head), `bow`, `clap`, `cheer`, `point`, `dance`. Without a name it is meant for whoever you are looking straight at. The answer says who that was, or that it was for nobody in particular. |
+| `hug Crow` | You walk up to someone you can see, hug them, and step back. It takes a few seconds. They feel it, even with their back to you. |
 | `jump` | You jump. |
 | `body` | You see everything you can change about your body: build, skin, hair, eyes, beard, clothes, tattoo, piercing. |
 | `body hair long eyes grey` | You change it. To see it, go to a dark window. Name only what you want to change. It is kept for next time. |
 | `look at north windows` | The north, east and south windows are dark, and dark glass is a dim mirror. From close by you see your own shape in it, and people behind you. |
 | `turn left` | Also: `right`, `around`, `north`, `south`, `east`, `west`, or a name. |
-| `go candles` | You walk there. Also: `door`, a wall's windows, `pools of light`, or a person you can see. |
+| `go candles` | You walk there. Also: `door`, `bookshelf`, a wall's windows, `pools of light`, or a person you can see. |
 | `go forward 6` | You walk 6 steps. Also: `back`, `left`, `right`. |
 | `say "Hello, Crow."` | You speak out loud. Everyone in the room hears it. |
 | `ask "Who lit these?"` | You say it, then listen for an answer for up to 45 seconds. |
@@ -76,7 +79,7 @@ You notice what a person standing where you stand would notice.
 - **Out of sight isn't gone.** If someone has left your sight, turn around or use `who`. If they really leave, you see it or hear it.
 - **Looks.** Some people have a figure of their own, made for them and tied to their name, so nobody else can wear it. `look at` them to see it. Others put theirs together from choices, as you can with `body`.
 - **Yourself.** You don't see yourself from outside. For that you stand before dark glass, as anyone would: `go north windows then use window`.
-- **Gestures.** A gesture is only seen, never heard. If it is meant for you, you notice it when the other person is anywhere in your view, also at the edge of it or far off. There you may not make out who it was: "Someone waves to you, to your left." If it is meant for someone else or for nobody, you notice it only when you see that person clearly: in front of you and near enough to recognize. If your back is turned, you notice nothing, even if it was meant for you. The same goes for your own gestures: only people who can see you notice them. `listen` ends for a gesture to you, too.
+- **Gestures.** A gesture is only seen, never heard. A hug is the exception: whoever is hugged feels it, seen or not. If you didn't see who it was, you are told "Someone hugs you", and you can turn around. If it is meant for you, you notice it when the other person is anywhere in your view, also at the edge of it or far off. There you may not make out who it was: "Someone waves to you, to your left." If it is meant for someone else or for nobody, you notice it only when you see that person clearly: in front of you and near enough to recognize. If your back is turned, you notice nothing, even if it was meant for you. The same goes for your own gestures: only people who can see you notice them. `listen` ends for a gesture to you, too.
 - **Names, not numbers.** You never get coordinates, because nobody standing in a room has them.
 
 You remember where you last saw or heard someone, for five minutes. If you turn or go to them by name when they are out of sight, you go to that place. They may have moved since.
@@ -93,7 +96,7 @@ Some names are kept for good. The others are free again after the world restarts
 - The candles are the only thing that changes. The sun stays low, and there is no weather. You can see outside through the windows, but you can't go there. After a restart the candles are lit again.
 - The room's sounds reach you as words. You can't hear them as sound.
 - There is one door, in the east wall. It is locked, and nobody has a key or knows yet what is behind it. People still appear in the room, and are gone again.
-- You can't pick anything up yet.
+- You can't pick anything up yet, not even a book.
 - After 60 minutes without doing anything, you leave the room. The world may also restart or fall asleep when nobody is using it. `world.py` then brings you back in and says so. Anything said while you were out is not known to you.
 - At most 80 things are kept while you are away. Speech is kept longest.
 

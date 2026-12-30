@@ -27,7 +27,7 @@
     #hint { display: none; position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 16px; font-size: 14px; color: #f3dcb0; background: rgba(14, 9, 6, 0.75); border: 1px solid #5a3d22; pointer-events: none; z-index: 5; }
     #prompt { display: none; position: fixed; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); padding: 4px 12px; font-size: 14px; color: #f3dcb0; background: rgba(14, 9, 6, 0.6); pointer-events: none; z-index: 5; }
     #prompt b, #card b { display: inline-block; min-width: 1em; padding: 0 5px; margin-right: 7px; text-align: center; font-weight: normal; color: #1a0f08; background: #e0a24a; }
-    #wheel { display: none; position: fixed; left: 50%; top: 50%; width: 320px; height: 320px; margin: -160px 0 0 -160px; border-radius: 50%; border: 1px solid #5a3d22; background: radial-gradient(circle, rgba(21, 14, 10, 0.95) 0 27%, transparent 27.5%), conic-gradient(from var(--from, 0deg), rgba(224, 162, 74, var(--on, 0)) 0 45deg, transparent 45deg), rgba(21, 14, 10, 0.82); z-index: 7; user-select: none; }
+    #wheel { display: none; position: fixed; left: 50%; top: 50%; width: 320px; height: 320px; margin: -160px 0 0 -160px; border-radius: 50%; border: 1px solid #5a3d22; background: radial-gradient(circle, rgba(21, 14, 10, 0.95) 0 27%, transparent 27.5%), conic-gradient(from var(--from, 0deg), rgba(224, 162, 74, var(--on, 0)) 0 var(--wide), transparent var(--wide)), rgba(21, 14, 10, 0.82); z-index: 7; user-select: none; }
     #wheel span { position: absolute; transform: translate(-50%, -50%); font-size: 15px; color: #cbb08a; pointer-events: none; }
     #wheel span.on { color: #fff3da; }
     #wheel #wheel-middle { left: 50%; top: 50%; font-size: 12px; color: #a88a66; text-align: center; }
@@ -116,6 +116,7 @@
     import { figure, PARTS } from './looks.js';
     import { makeSounds } from './sounds.js';
     import { makeOutside } from './outside.js';
+    import { makeBookshelf, SHELF } from './bookshelf.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -129,6 +130,7 @@
     const BAY = (ROOM_HALF * 2) / BAYS;
     const WIN = { w: 3.0, sill: 0.5, top: 9.4, arch: 3.2 }; // lancet window: rect to `top`, pointed arch above. It comes down almost to the floor, for the view and for the reflections
     const DOOR = { z: -3.2, hw: 0.85, spring: 2.1, rise: 0.95 }; // in the east wall, where the last sun falls. Keep z in step with senses.js and sounds.js
+    const BOOKS = { z: 6.85 }; // the bookshelf, against the east wall. Keep in step with senses.js
     // Layers: 0 everything, 1 your own body (only mirrors show it), 2 names (mirrors leave them out)
     const OWN = 1, NAMES = 2;
     const PLAYER_RADIUS = 0.4;
@@ -476,7 +478,11 @@
         plinth.receiveShadow = true;
         group.add(plinth);
       }
-      if (withDoor) group.add(makeDoor());
+      if (withDoor) {
+        const books = makeBookshelf(rng);
+        books.position.set(BOOKS.z, 0, WALL_T);
+        group.add(makeDoor(), books);
+      }
 
       // Engaged column shafts rising to the vault ribs at each bay division.
       for (let i = 0; i <= BAYS; i++) {
@@ -1128,6 +1134,8 @@
       if (c.d <= 2.7 && c.angle <= 35 && (!best || c.angle < best.angle)) best = { at: 'candles', label: lit ? 'Candles' : 'Candles (out)', angle: c.angle };
       const way = off(ROOM_HALF, DOOR.z);
       if (way.d <= 2.7 && way.angle <= 40 && (!best || way.angle < best.angle)) best = { at: 'door', label: 'Door', angle: way.angle };
+      const shelf = off(ROOM_HALF, BOOKS.z);
+      if (shelf.d <= 2.7 && shelf.angle <= 40 && (!best || shelf.angle < best.angle)) best = { at: 'books', label: 'Bookshelf', angle: shelf.angle };
       if (best) return best;
       for (const [far, along, turned] of [[ROOM_HALF + p.z, p.x, 0], [ROOM_HALF - p.z, p.x, Math.PI], [ROOM_HALF - p.x, p.z, -Math.PI / 2]]) {
         const pane = Math.min(...[-10, 0, 10].map((k) => Math.abs(along - k)));
@@ -1172,7 +1180,7 @@
     }
 
     // ---------- emotes: /wave in the chat, or hold Q, point with the mouse and let go
-    const EMOTES = [['wave', 'Wave'], ['nod', 'Nod'], ['shake', 'Shake head'], ['bow', 'Bow'], ['clap', 'Clap'], ['cheer', 'Cheer'], ['point', 'Point'], ['dance', 'Dance']];
+    const EMOTES = [['wave', 'Wave'], ['nod', 'Nod'], ['shake', 'Shake head'], ['bow', 'Bow'], ['clap', 'Clap'], ['cheer', 'Cheer'], ['point', 'Point'], ['dance', 'Dance'], ['hug', 'Hug']];
     function emote(how, to) {
       if (!myId) return;
       sendPlace();
@@ -1185,18 +1193,20 @@
       else addNote(`${word && word !== 'help' ? `There is no /${word}. ` : ''}You can: ${EMOTES.map(([name]) => `/${name}`).join(' ')} /jump. Add a name if it is meant for someone: /wave Crow`);
     }
     const wheelEl = document.getElementById('wheel');
+    const SLICE = 360 / EMOTES.length;
+    wheelEl.style.setProperty('--wide', `${SLICE}deg`);
     let wheel = null; // { x, y: how far the mouse has gone from the middle, on: which one is chosen, or -1 }
     EMOTES.forEach(([, label], i) => { // the first one at the top, then clockwise
-      const s = document.createElement('span'), a = (i * Math.PI) / 4;
+      const s = document.createElement('span'), a = (i * SLICE * Math.PI) / 180;
       s.textContent = label;
       s.style.left = `${50 + 36 * Math.sin(a)}%`;
       s.style.top = `${50 - 36 * Math.cos(a)}%`;
       wheelEl.appendChild(s);
     });
     function showWheel() {
-      wheel.on = Math.hypot(wheel.x, wheel.y) < 30 ? -1 : Math.round(Math.atan2(wheel.x, -wheel.y) / (Math.PI / 4) + 8) % 8;
+      wheel.on = Math.hypot(wheel.x, wheel.y) < 30 ? -1 : Math.round((Math.atan2(wheel.x, -wheel.y) * 180) / Math.PI / SLICE + EMOTES.length) % EMOTES.length;
       wheelEl.style.setProperty('--on', wheel.on < 0 ? 0 : 0.45);
-      wheelEl.style.setProperty('--from', `${wheel.on * 45 - 22.5}deg`);
+      wheelEl.style.setProperty('--from', `${(wheel.on - 0.5) * SLICE}deg`);
       wheelEl.querySelectorAll('span:not([id])').forEach((s, i) => s.classList.toggle('on', i === wheel.on));
     }
     function openWheel() {
@@ -1241,7 +1251,13 @@
     socket.on('door', () => { door.shake = 0.7; if (soundOn) sounds?.door(); });
     socket.on('bell', () => { if (soundOn) sounds?.bell(); });
     socket.on('notice', ({ text }) => addNote(text));
-    socket.on('gesture', ({ id, how }) => {
+    let hugging = null; // { to, t, ux, uz: the side of them you stand on }: you step in, hold them, and step back
+    socket.on('gesture', ({ id, how, to }) => {
+      const them = id === myId && how === 'hug' && remotes.get(to);
+      if (them) {
+        const p = controls.getObject().position, dx = p.x - them.target.x, dz = p.z - them.target.z, far = Math.hypot(dx, dz);
+        hugging = { to, t: 0, ux: far > 0.05 ? dx / far : 0, uz: far > 0.05 ? dz / far : 1 };
+      }
       if (id === myId && how === 'jump') return; // already in the air
       const g = (id === myId ? ownBody : remotes.get(id)?.group)?.userData;
       if (g) g.doing = { how, t: 0 };
@@ -1402,9 +1418,21 @@
           controls.moveRight((right / len) * speed * dt);
         }
       }
-      // Collision: room boundaries and the candle stand.
+      if (hugging) {
+        const them = remotes.get(hugging.to), { ux, uz } = hugging, held = hugging.t < 2.3, away = held ? 0.3 : 0.95, aside = held ? 0.14 : 0;
+        hugging.t += dt;
+        if (!them || hugging.t > 3.2 || keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD) hugging = null;
+        else {
+          const k = 1 - Math.exp(-7 * dt);
+          p.x += (them.target.x + ux * away - uz * aside - p.x) * k;
+          p.z += (them.target.z + uz * away + ux * aside - p.z) * k;
+        }
+      }
+      // Collision: room boundaries, the bookshelf and the candle stand.
       p.x = Math.max(-limit, Math.min(limit, p.x));
       p.z = Math.max(-limit, Math.min(limit, p.z));
+      const inX = p.x - (limit - SHELF.d), inZ = SHELF.w / 2 + PLAYER_RADIUS - Math.abs(p.z - BOOKS.z);
+      if (inX > 0 && inZ > 0) { if (inX <= inZ) p.x -= inX; else p.z += p.z < BOOKS.z ? -inZ : inZ; }
       const d = Math.hypot(p.x, p.z), minD = STAND_RADIUS + PLAYER_RADIUS;
       if (d < minD) {
         const k = d > 1e-4 ? minD / d : 0;

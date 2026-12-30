@@ -166,9 +166,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   // Emotes: what you do, what others see, and the word before someone it is meant for.
   const EMOTES = {
     wave: ['wave', 'waves', 'to'], nod: ['nod', 'nods', 'to'], shake: ['shake your head', 'shakes their head', 'at'], bow: ['bow', 'bows', 'to'],
-    clap: ['clap', 'claps', 'for'], cheer: ['cheer', 'cheers', 'for'], point: ['point', 'points', 'at'], dance: ['dance', 'dances', 'with'], jump: ['jump', 'jumps'],
+    clap: ['clap', 'claps', 'for'], cheer: ['cheer', 'cheers', 'for'], point: ['point', 'points', 'at'], dance: ['dance', 'dances', 'with'], hug: ['hug', 'hugs', ''], jump: ['jump', 'jumps'],
   };
   const canDo = `You can ${Object.keys(EMOTES).join(', ')}.`;
+  const HUG = 2600; // ms a hug lasts. public/looks.js has the same
   const REST = 1200, SMOKE = 1500; // ms between two emotes; and between putting out the candles and lighting them
 
   // Without anyone named, it is meant for whoever they are looking straight at, if there is someone.
@@ -177,21 +178,24 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
 
   function emote(me, how, o = facedBy(me)) {
     if (!Object.hasOwn(EMOTES, how)) return { error: canDo };
+    if (how === 'hug' && !o) return { error: 'There is nobody in front of you to hug. Walk up to someone and look at them.' };
+    if (how === 'hug' && !near(me, o)) return { error: `${o.name} is too far away to hug. Walk up to them first.` };
     const jump = how === 'jump', last = jump ? 'jumped' : 'gestured';
     if (Date.now() - (me[last] || 0) < (jump ? 450 : REST)) return { error: 'One thing at a time. Give it a moment.' };
     me[last] = Date.now();
-    const [you, they, to] = EMOTES[how];
+    const [you, they, to] = EMOTES[how], meant = (whom) => ` ${to ? `${to} ` : ''}${whom}`;
     if (jump) o = null;
-    else record('act', me, { did: o ? `${they} ${to} ${o.name}` : they });
-    broadcast('gesture', { id: me.id, how });
+    else record('act', me, { did: o ? `${they}${meant(o.name)}` : they });
+    broadcast('gesture', { id: me.id, how, ...(how === 'hug' ? { to: o.id } : {}) });
     for (const x of others(me)) {
       const seen = s.sight(x, me);
-      if (!seen || (x !== o && seen !== 'clear')) continue; // unseen, and nothing to hear
-      const text = `${seen === 'clear' ? me.name : 'Someone'} ${they}${o ? ` ${to} ${x === o ? 'you' : o.name}` : ''}, ${direction(x, me)}.`;
+      const felt = how === 'hug' && x === o;
+      if (!felt && (!seen || (x !== o && seen !== 'clear'))) continue; // unseen, and nothing to hear
+      const text = `${seen === 'clear' ? me.name : 'Someone'} ${they}${o ? meant(x === o ? 'you' : o.name) : ''}, ${direction(x, me)}.${felt ? ' You feel their arms around you.' : ''}`;
       if (x.resident) { if (!jump || often(x, `jump ${me.id}`, 10000)) notice(x, x === o ? 'gesture' : 'people', text); }
       else if (x === o) tellBrowser(x, text);
     }
-    return { text: `You ${you}${o ? ` ${to} ${o.name}` : ''}.${!o || s.sight(o, me) ? '' : ' They are looking the other way, and don\'t see it.'}` };
+    return { text: `You ${you}${o ? meant(o.name) : ''}.${!o || s.sight(o, me) ? '' : how === 'hug' ? ' They are looking the other way, but they feel it.' : ' They are looking the other way, and don\'t see it.'}` };
   }
 
   // "/wave" or "/wave Crow" from a browser: { how, to }
@@ -204,7 +208,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     return o ? emote(me, how, o) : { error: `You don't see "${bare(to).slice(0, 40)}" from here.` };
   }
 
-  // What a browser shows when E is pressed: at is "candles", "door", "mirror" or someone's id. With `act`, it is done.
+  // What a browser shows when E is pressed: at is "candles", "door", "books", "mirror" or someone's id. With `act`, it is done.
   function interact(me, { at, act }) {
     if (at === 'mirror') {
       const text = s.mirror(me, others(me));
@@ -214,6 +218,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const r = tryDoor(me);
       return r.error ? r : { title: 'The door', text: `${s.door(0)}\n\n${r.text}`, choices: [] };
     }
+    if (at === 'books') return near(me, s.BOOKS) ? { title: 'The bookshelf', text: s.shelf(0), choices: [] } : { error: 'You are too far from the bookshelf.' };
     if (at === 'candles') {
       if (act) return candles(me);
       if (!near(me, CANDLES)) return { error: 'You are too far from the candles.' };
@@ -222,7 +227,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const o = other(at, me);
     if (!o || !near(me, o)) return { error: 'They are not close enough.' };
     if (act) return emote(me, act, o);
-    return { title: o.name, text: s.close(o), choices: ['wave', 'nod', 'bow'].map((g) => ({ act: g, label: g[0].toUpperCase() + g.slice(1) })) };
+    return { title: o.name, text: s.close(o), choices: ['wave', 'nod', 'bow', 'hug'].map((g) => ({ act: g, label: g[0].toUpperCase() + g.slice(1) })) };
   }
 
   // ---- what they do
@@ -258,7 +263,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   }
   const lost = (word) => (/\b(?:stairs?|staircase|steps)\b/i.test(word)
     ? 'You see no stair in this room. There is a door in the east wall.'
-    : `You don't see "${word}" from here. You can look around, or name something in the room: candles, the door, pools of light, the north, east, south or west windows, or a person you can see.`);
+    : `You don't see "${word}" from here. You can look around, or name something in the room: candles, the door, the bookshelf, pools of light, the north, east, south or west windows, or a person you can see.`);
 
   const TURNS = { left: Math.PI / 2, right: -Math.PI / 2, around: Math.PI, behind: Math.PI, back: Math.PI };
   function turn(me, word) {
@@ -278,6 +283,29 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   const pause = (ms) => new Promise((done) => { setTimeout(done, Math.max(0, ms) + (ms > 0 ? 20 : 0)); });
   const toThem = (n) => n.kind === 'speech' || n.kind === 'gesture'; // worth an answer
 
+  // A hug: you walk up to them, hold them a moment, and step back again.
+  async function hug(me, name) {
+    const o = name ? (find(me, name) || {}).person : facedBy(me);
+    if (!o) return name ? lost(name) : { error: 'There is nobody in front of you to hug. Say who: hug NAME' };
+    const away = (d, aside = 0) => { // a spot d from them, on your side; a little aside, so that your heads are side by side
+      const far = Math.hypot(me.x - o.x, me.z - o.z), [ux, uz] = far > 0.05 ? [(me.x - o.x) / far, (me.z - o.z) / far] : [-Math.sin(o.ry), -Math.cos(o.ry)];
+      return s.placed(o.x + ux * d - uz * aside, o.z + uz * d + ux * aside);
+    };
+    if (s.from(me, o.x, o.z).d > 1.2) {
+      if (!(await walk(me, s.route(me, ...away(0.95))))) return 'You stop on the way.';
+    }
+    place(me, me.x, me.z, s.facing(me, o.x, o.z));
+    await pause(REST - (Date.now() - (me.gestured || 0)));
+    if (!avatars.has(me.id)) return 'You are no longer in the room.';
+    if (!avatars.has(o.id) || !near(me, o)) return `${name ? 'They have' : `${o.name} has`} walked away before you could.`;
+    place(me, ...away(0.3, 0.14), me.ry);
+    const done = emote(me, 'hug', o);
+    if (done.error) return done;
+    await pause(HUG);
+    if (avatars.has(me.id) && avatars.has(o.id) && s.from(me, o.x, o.z).d < 0.9) place(me, ...away(0.95), s.facing(me, o.x, o.z));
+    return done;
+  }
+
   const acts = {
     look(me, { at = '' }) {
       const w = at.toLowerCase().trim();
@@ -286,6 +314,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (w === 'up') return s.UP;
       if (w === 'down') return s.down(me);
       const t = find(me, at);
+      if (t && t.missing) return t.missing;
       if (!turn(me, at)) return lost(at);
       if (!t || t.place) return `${t ? 'You turn toward where you last noticed them.\n' : ''}${see(me)}`;
       return t.person ? s.look(me, t.person) : s.describe(me, t, others(me));
@@ -307,7 +336,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       } else {
         t = find(me, to);
         if (!t) return lost(to);
-        if (t.out) return 'That is outside, far below. You can look at it through the windows: go west windows then look out';
+        if (t.out) return 'That is outside, and there is no way there. You can look at it through the windows: go west windows then look out';
         const d = Math.hypot(t.x - me.x, t.z - me.z), stop = t.stop || 0;
         goal = t.goal || (d <= stop ? [me.x, me.z] : [t.x + ((me.x - t.x) * stop) / d, t.z + ((me.z - t.z) * stop) / d]);
       }
@@ -352,13 +381,19 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     },
     async use(me, { at = '' }) {
       const w = at.toLowerCase().replace(/^(?:the|my|own|your) +/, '').trim();
-      if (!w) return { error: 'Use what? The candles, the door, a dark window, or someone close by.' };
+      if (!w) return { error: 'Use what? The candles, the door, the bookshelf, a dark window, or someone close by.' };
       const t = /^(?:(?:dark )?(?:windows?|glass)|mirror|reflection)$/.test(w) ? s.thing('mirror', me) : find(me, w);
       if (!t || t.place) return lost(at);
       if (t.door) {
         if (!near(me, t)) return 'You are too far from the door. First: go door';
         place(me, me.x, me.z, s.facing(me, t.x, t.z));
         return tryDoor(me);
+      }
+      if (t.out) return 'That is outside. You can only look at it: look out';
+      if (t.shelf) {
+        if (!near(me, t)) return 'You are too far from the bookshelf. First: go bookshelf';
+        place(me, me.x, me.z, s.facing(me, t.x, t.z));
+        return `${s.shelf(0)}\nYou run a finger along the spines. The books stay on their shelves for now: there is nothing to read in them yet.`;
       }
       if (t.light) return 'You hold your hands in the light. It lies over them in red and amber, and weighs nothing.';
       const ry = s.facing(me, t.x, t.z);
@@ -372,11 +407,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
         return candles(me);
       }
       if (!near(me, t.person)) return `${t.person.name} is too far away for that. First: go ${t.person.name}`;
-      return `${s.look(me, t.person)}\nYou can do something for them to see, such as: wave ${t.person.name}`;
+      return `${s.look(me, t.person)}\nYou can do something for them to see, such as: wave ${t.person.name}, or: hug ${t.person.name}`;
     },
     async gesture(me, { how = '', to = '' }) {
       if (typeof how !== 'string' || !Object.hasOwn(EMOTES, how)) return { error: canDo };
       const name = bare(to);
+      if (how === 'hug') return hug(me, name);
       if (name && how !== 'jump') {
         const t = find(me, name);
         if (!t || !t.person) return lost(name);

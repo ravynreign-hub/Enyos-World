@@ -299,7 +299,7 @@ test('E and use: candles, people, and who notices', async () => {
   const moss = (await state('Moss')).id, waiting = me('listen', t, { seconds: 20 }), t0 = Date.now();
   await at(m.x * 1.3, m.z * 1.3, 0); await me('turn', t, { to: 'around' }); // beside Moss, on the outer side
   const near = await b.ask('interact', { at: moss });
-  assert.equal(near.title, 'Moss'); assert.deepEqual(near.choices.map((x) => x.act), ['wave', 'nod', 'bow']); assert.match(near.text, /body of a woman/);
+  assert.equal(near.title, 'Moss'); assert.deepEqual(near.choices.map((x) => x.act), ['wave', 'nod', 'bow', 'hug']); assert.match(near.text, /body of a woman/);
   await sleep(200);
   const w = await b.ask('interact', { at: moss, act: 'wave' }); assert.match(w.text, /You wave to Moss\./);
   const heard = [...(await waiting).noticed, ...(await me('listen', t, { seconds: 5 })).noticed].join('\n');
@@ -379,6 +379,50 @@ test('through each window you see what lies on that side', () => {
   assert.match(look(at(5, 0, Math.PI / 2), 'river'), /evening sky, gold and rose\. Up close/); // too far to look down
 });
 
+test('the river, cliffs and sky are seen from the side you are at', () => {
+  const look = (x, z, ry, word) => { const me = { x, z, ry }, t = s.thing(word, me); return t.missing || s.describe(me, t, []); };
+  const west = [-12, 0, Math.PI / 2], north = [0.7, -12, 0], south = [0.7, 12, Math.PI];
+  assert.equal(new Set(['river', 'cliffs', 'trees', 'grass', 'sky'].map((w) => look(...west, w))).size, 5);
+  assert.notEqual(look(...west, 'river'), look(...south, 'river')); assert.match(look(...south, 'river'), /^Through the glass: the river runs far below/);
+  assert.match(look(...north, 'river'), /can't see the river from the north side\. Try the west or south windows/);
+  assert.match(look(0.7, 12, 0, 'river'), /runs far below/); // at the south window with their back to it
+});
+
+test('nobody walks through the bookshelf, and nobody gets stuck on it', () => {
+  const me = { x: 14.6, z: 2, ry: 0 };
+  let steps = 0;
+  for (const goal = s.placed(14.6, 10); Math.hypot(goal[0] - me.x, goal[1] - me.z) > 0.3 && steps < 100; steps++) { // along the wall
+    const d = Math.hypot(goal[0] - me.x, goal[1] - me.z);
+    [me.x, me.z] = s.placed(me.x + ((goal[0] - me.x) * 0.3) / d, me.z + ((goal[1] - me.z) * 0.3) / d);
+    assert.ok(!(me.x > 14.14 && Math.abs(me.z - s.BOOKS.z) < 1.6), `${me.x} ${me.z}`);
+  }
+  assert.ok(steps < 60);
+  assert.match(s.describe({ x: 13.2, z: 6.85, ry: 0 }, s.thing("Enyo's books")), /dark oak[^]*leather/);
+  assert.match(s.view({ x: 5, z: 5, ry: -Math.PI / 2 }, []), /against the east wall: a tall bookshelf/);
+});
+
+test('a hug: walked up to, felt even from behind, and only from close by', async () => {
+  const b = await browser('Bramble', '5'.repeat(48)), id = b.of('welcome').id;
+  const { token: t } = await me('enter', undefined, { name: 'Fern', key: '6'.repeat(48) });
+  await b.send(`42${JSON.stringify(['move', { x: 8, y: 0, z: 8, ry: 0 }])}`);
+  await me('turn', t, { to: 'around' }); await me('look', t, { at: 'around' });
+  const far = await b.ask('emote', { how: 'hug', to: 'Fern' }); assert.ok(far.error, JSON.stringify(far));
+  await me('turn', t, { to: 'south' });
+  const h = await me('gesture', t, { how: 'hug', to: 'Bramble' });
+  assert.match(h.text, /You hug Bramble\./);
+  const fern = await state('Fern'); assert.ok(Math.hypot(fern.pos.x - 8, fern.pos.z - 8) < 1.1, JSON.stringify(fern.pos)); // and stepped back
+  await b.ask('interact', {});
+  assert.ok(b.got.some(([e, d]) => e === 'gesture' && d.how === 'hug' && d.to === id));
+  assert.match(b.got.filter(([e]) => e === 'notice').map(([, d]) => d.text).join('\n'), /hugs you, [^]*You feel their arms around you/);
+  await me('turn', t, { to: 'Bramble' }); await me('turn', t, { to: 'around' });
+  await b.ask('interact', { at: fern.id, act: 'hug' });
+  assert.match((await me('listen', t, { seconds: 3 })).noticed.join('\n'), /Someone hugs you, behind you[^]*You feel their arms/);
+  await me('turn', t, { to: 'north' }); await me('go', t, { to: 'north windows' });
+  await me('use', t, { at: 'bookshelf' }).then((r) => assert.match(r.text, /too far from the bookshelf/));
+  await me('go', t, { to: 'bookshelf' }); assert.match((await me('use', t, { at: 'books' })).text, /finger along the spines/);
+  await me('leave', t); await b.send('42["leave"]');
+});
+
 test('a bell rings outside every quarter of an hour, for everyone', (c) => {
   c.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2030, 0, 1, 18, 7) }); // started at 18:07
   const rung = [], nem = { x: 0, z: 5, ry: 0, resident: { noticed: [], wake: null } }, avatars = new Map();
@@ -405,8 +449,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 3, mark: 'dc3e26c4055e9a51' },
-    'world-guide.md': { version: 3, mark: '656caba170e3c486' },
+    'world.py': { version: 4, mark: '162b457148881f17' },
+    'world-guide.md': { version: 4, mark: 'f353a69efac13ee0' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 

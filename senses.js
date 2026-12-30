@@ -12,6 +12,7 @@ const STAND = { x: 0, z: 0, radius: 0.65 };
 const BODY = 0.4;
 const REACH = 2.8;          // near enough to do something with the candles, or with someone
 const DOOR = { x: HALF, z: -3.2, goal: [13, -3.2] }; // in the east wall, between two windows
+const BOOKS = { x: HALF, z: 6.85, goal: [13.2, 6.85], half: 1.25, deep: 0.47 }; // the bookshelf, against the east wall. public/index.html has the same
 const room = { lit: true }; // what can change in here: the candles
 
 // What is said about someone's figure. -> { near, far, self, glass } or undefined
@@ -104,6 +105,10 @@ const door = (d) => (d <= 4.5
   ? 'A door of dark oak, set deep in the stone under a pointed arch and a little taller than a person. Two long iron hinges reach across the planks between rows of nails. It has a heavy iron ring for a handle, and a keyhole under it. It is closed.'
   : `A pointed door of dark wood, small in the great wall. It is closed.`);
 
+const shelf = (d) => (d <= 4.5
+  ? 'A bookshelf of dark oak, much taller than a person, in two halves of five shelves each. It is full of old books bound in leather: brown, wine red, moss green, deep blue. Some have thin gold bands across their spines. A few lie flat in small piles, and here and there one leans over a gap. The titles are too worn to read.'
+  : 'A tall, dark bookshelf, its shelves full of books.');
+
 // What the room sounds like from here, when nobody speaks. The same as public/sounds.js plays for browsers.
 function sounds(me) {
   const c = from(me, STAND.x, STAND.z), d = from(me, DOOR.x, DOOR.z), out = ['Air moves high up in the vault, almost too low to hear.'];
@@ -119,6 +124,16 @@ const OUTSIDE = {
   north: 'Through the dim glass you see a high cliff across the grassland, covered in trees and already in dusk. Above it the sky is deep blue.',
   south: 'Through the dim glass you see a high cliff, covered in trees and already in dusk. The river runs far below, near its foot.',
   east: 'Through the dim glass you see grassland going dark, and a line of trees on low hills far off. Over them stand the first stars.',
+};
+// What can be made out from each side, by name.
+const SIGHTS = {
+  river: { west: 'The river comes from the left, bends through the grass and winds away west until it meets the sky. It is as gold as the light on it.', south: 'The river runs far below, near the foot of the cliff. It holds a little of the sky\'s light.' },
+  cliffs: { west: 'The cliffs stand on both sides of the valley, steep grey rock with a ledge halfway up. Trees grow on the ledges and along the top. Far off they fade into the haze.', north: 'The cliff rises straight across the grassland, higher than this gallery. Trees crowd its ledge and its top. The rock is already grey with dusk.', south: 'The cliff rises beyond the river, higher than this gallery, with trees on its ledge and along its top. The rock is already grey with dusk.' },
+  trees: { west: 'Dark firs and rounder trees grow thick on the cliffs. A few stand alone in the grass, far below.', north: 'Dark firs and rounder trees grow thick along the ledge and the top of the cliff.', south: 'Dark firs and rounder trees grow thick along the ledge and the top of the cliff.', east: 'The trees stand close together on the low hills, one dark line against the sky.' },
+  grassland: { west: 'The grass lies far below, green going to gold, open all the way down the valley.', north: 'The grass lies far below, dim and green, and ends at the foot of the cliff.', south: 'A strip of dim grass lies far below, this side of the river.', east: 'The grass goes dark toward the hills.' },
+  sky: { west: 'The sky is gold low down, around the sun, then rose, then deep blue. Thin clouds lie across it, lit from below.', north: 'The sky above the cliff is deep blue, a little warmer toward the west.', south: 'The sky above the cliff is deep blue, a little warmer toward the west.', east: 'The sky is dark blue here, away from the sun, and the first stars are out.' },
+  stars: { east: 'A few first stars, small and white, in the dark blue over the hills.' },
+  hills: { east: 'Low hills, far off, with a dark line of trees on them.' },
 };
 const outside = (wall, d) => (d <= 6 ? OUTSIDE[wall] : wall === 'west' ? 'Behind the glass is the evening sky, gold and rose. Up close you could see what lies below it.'
   : 'Behind the glass it is dusk. Up close you could see more.');
@@ -173,6 +188,8 @@ function view(me, others, turning = false) {
   }
   const way = from(me, DOOR.x, DOOR.z);
   if (Math.abs(way.angle) <= wide) out.push(`${upper(where(way.angle))}, ${far(way.d)}, between two windows of the east wall: a pointed door of dark wood, closed.`);
+  const books = from(me, BOOKS.x, BOOKS.z);
+  if (Math.abs(books.angle) <= wide) out.push(`${upper(where(books.angle))}, ${far(books.d)}, against the east wall: a tall bookshelf of dark oak, full of books.`);
   // The pools of light lie on the floor from a third of the way in, all the way to the east wall.
   const pools = [-11, -6, 2, 10].map((x) => from(me, x, -0.14 * (x + HALF))).some((s) => Math.abs(s.angle) <= wide);
   if (pools) out.push('Long pools of colored light lie across the stone floor.');
@@ -214,6 +231,7 @@ function thing(word, me) {
   const w = word.toLowerCase().replace(/^(?:the|at|to|toward|towards)\s+/, '').trim();
   if (/^(?:candles?|candle ?stand|candlelight|stand|flames?|middle|cent(?:er|re))$/.test(w)) return { name: 'candles', x: STAND.x, z: STAND.z, stop: 1.5 };
   if (/^(?:(?:closed|locked|wooden|oak|old|dark|pointed) )*(?:doors?|doorway|door ?handle|handle|latch|iron ring|keyhole|exit|way out)$/.test(w)) return { name: 'door', door: true, ...DOOR };
+  if (/^(?:(?:tall|dark|oak|old|my|your|enyo's) )*(?:book ?(?:shelf|shelves|case)|shelf|shelves|books?|library)$/.test(w)) return { name: 'bookshelf', shelf: true, ...BOOKS };
   const wall = /^(north|south|east|west)(?:ern)?(?: (?:wall|windows?|side))?$/.exec(w);
   if (wall) { // the window of that wall which is closest to them
     const side = WALLS[wall[1]], c = me ? nearest(wall[1] === 'north' || wall[1] === 'south' ? me.x : me.z) : 0;
@@ -223,8 +241,16 @@ function thing(word, me) {
     return thing(darkWall(me), me);
   }
   if (/^(?:windows?|stained glass|sunset|sun)$/.test(w)) return thing('west windows');
-  if (me && /^(?:out|outside|outdoors|view|out (?:of )?(?:the )?windows?)$/.test(w)) return { ...thing(`${compass(me.ry)} windows`, me), out: true }; // the side they face
-  if (/^(?:river|valley|grass(?:land)?|cliffs?|trees?|sky|landscape|scenery|clouds?)$/.test(w)) return { ...thing('west windows', me), out: true };
+  if (me && /^(?:out|outside|outdoors|view|valley|landscape|scenery|out (?:of )?(?:the )?windows?)$/.test(w)) return { ...thing(`${compass(me.ry)} windows`, me), out: true }; // the side they face
+  const far = /^(?:(river|water)|(cliffs?|rocks?)|(trees?|woods?|forest|firs?)|(grass(?:land)?|fields?|meadow)|(sky|clouds?)|(stars?)|(hills?))$/.exec(w);
+  if (me && far) { // seen through the window they are at, or else the one they face
+    const what = Object.keys(SIGHTS)[far.slice(1).findIndex(Boolean)], from = Object.keys(SIGHTS[what]);
+    const off = { north: HALF + me.z, south: HALF - me.z, west: HALF + me.x, east: HALF - me.x }, faced = compass(me.ry);
+    const close = Object.keys(off).filter((k) => off[k] <= 5).sort((a, b) => off[a] - off[b]);
+    const wall = close.includes(faced) || !close.length ? faced : close[0];
+    if (from.includes(wall)) return { ...thing(`${wall} windows`, me), out: true, sight: what };
+    return { ...thing(`${from[0]} windows`, me), out: true, missing: `You can't see ${what === 'sky' ? 'it' : `the ${what}`} from the ${wall} side. Try the ${from.join(' or ')} windows: go ${from[0]} windows then look at ${what}` };
+  }
   if (/^(?:light|sunlight|pools?(?: of light)?|colou?red light|beam)$/.test(w)) return { name: 'pools of light', light: true, x: 2, z: -2.4, goal: [2, -2.4] };
   return null;
 }
@@ -233,18 +259,20 @@ function describe(me, t, others = []) {
   const { d } = from(me, t.x, t.z);
   if (t.name === 'candles') return candles(d);
   if (t.door) return door(d);
+  if (t.shelf) return shelf(d);
   if (t.light) return `Where the west windows shine in, red, blue, green and amber lie across the flagstones in long shapes. Dust drifts in the beams.${inSunlight(me) ? ' You are standing in it.' : ''}`;
   const back = t.wall === 'west' ? '' : `\n${reflection(me, t.wall, others) || 'From here the glass gives nothing back. Up close, in front of one of the windows, it would.'}`;
-  if (t.out) return outside(t.wall, d);
+  if (t.out) return t.sight && d <= 6 ? `Through the glass: ${lower(SIGHTS[t.sight][t.wall])}` : outside(t.wall, d);
   return `${upper(windows(t.wall, 3, d))}. ${outside(t.wall, d)}${back}`;
 }
 
-// Out of the candle stand and inside the walls.
+// Out of the candle stand and the bookshelf, and inside the walls.
 function placed(x, z) {
   const lim = HALF - BODY, least = STAND.radius + BODY;
   x = Math.min(lim, Math.max(-lim, x));
   z = Math.min(lim, Math.max(-lim, z));
   const d = Math.hypot(x, z);
+  if (Math.abs(z - BOOKS.z) < BOOKS.half + BODY) x = Math.min(x, HALF - BOOKS.deep - BODY);
   if (d < least) [x, z] = d > 1e-4 ? [(x * least) / d, (z * least) / d] : [0, least];
   return [x, z];
 }
@@ -266,4 +294,4 @@ function who(me, others) {
   return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
 }
 
-module.exports = { who, room, OUTSIDE, DOOR, door, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+module.exports = { who, room, OUTSIDE, DOOR, door, BOOKS, shelf, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };

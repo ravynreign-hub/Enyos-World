@@ -88,7 +88,7 @@ function rig(body, { hip, knee, shoulder }, swing) {
   };
   // Drawn over the walking. -> false once it is over (t in seconds)
   body.userData.gesture = (how, t) => {
-    const long = { wave: 2.2, nod: 1.3, shake: 1.4, bow: 2.4, clap: 2.2, cheer: 2.4, point: 2.2, dance: 5, jump: 0.62 }[how], over = !(t < long);
+    const long = { wave: 2.2, nod: 1.3, shake: 1.4, bow: 2.4, clap: 2.2, cheer: 2.4, point: 2.2, dance: 5, hug: 2.6, jump: 0.62 }[how], over = !(t < long);
     const k = over ? 0 : Math.max(0, Math.min(1, t / (how === 'jump' ? 0.1 : 0.35), (long - t) / (how === 'jump' ? 0.12 : 0.4))), ease = k * k * (3 - 2 * k);
     const { head } = body.userData, beat = t * 6.5, room = Math.min(1, swing / 0.5); // less room for the knees in a robe
     body.rotation.set(0, 0, 0);
@@ -101,6 +101,7 @@ function rig(body, { hip, knee, shoulder }, swing) {
       else if (how === 'clap') { x = 1.15; z = -0.24 + 0.1 * Math.sin(t * 20); }
       else if (how === 'point' && s === 1) x = 1.5;
       else if (how === 'dance') { x = 0.5 + 0.4 * Math.sin(beat + s); z = 0.75 + 0.35 * Math.sin(beat * 0.5) * s; }
+      else if (how === 'hug') { x = 1.32 + 0.1 * s; z = 0.5 - 0.82 * Math.min(1, t / 0.7); } // opened, then closed around them
       else if (how === 'jump') { x = 0.3; z = 0.4; }
       else mine = false;
       arm.rotation.z = s * z * ease;
@@ -117,6 +118,7 @@ function rig(body, { hip, knee, shoulder }, swing) {
     }
     if (how === 'nod' && head) head.rotation.x -= over ? 0 : 0.17 * Math.abs(Math.sin((t / long) * Math.PI * 2));
     if (how === 'shake' && head) head.rotation.y += 0.42 * Math.sin((t / long) * Math.PI * 4) * ease;
+    if (how === 'hug' && head) head.rotation.z = over ? 0 : -0.16 * ease;
     if (how === 'dance') {
       body.rotation.y = 0.3 * Math.sin(beat * 0.5) * ease;
       body.position.x = 0.05 * Math.sin(beat) * ease;
