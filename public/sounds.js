@@ -50,29 +50,48 @@ export function makeSounds(ctx, to = ctx.destination) {
   }
 
   // Air, high in the vault. It has no place of its own.
-  chain(loop(17, 0.006, soft(0.03)), filter('lowpass', 240), swaying(0.7, [[23, 0.2], [37, 0.15]]), master);
-  chain(loop(13, 0.012, soft(0.4)), filter('bandpass', 430, 3), swaying(0.12, [[29, 0.06], [43, 0.05]]), master);
+  chain(loop(17, 0.008, soft(0.05)), filter('lowpass', 320), swaying(0.7, [[23, 0.2], [37, 0.15]]), master);
+  chain(loop(13, 0.012, soft(0.4)), filter('bandpass', 430, 3), swaying(0.45, [[29, 0.2], [43, 0.15]]), master);
 
-  // The candles: a low flutter, and now and then a wick that crackles.
-  const burning = gain(1), candles = at(CANDLES, 1.2, 1.4);
-  chain(loop(23, 0.03, (raw) => {
-    let v = 0, low = 0, want = 0.5, breath = 0.5;
-    for (let i = 0; i < raw.length; i++) {
-      if (i % Math.round(sr / 9) === 0) want = 0.25 + Math.random() ** 2;
-      breath += (want - breath) * (12 / sr);
-      v += ((Math.random() * 2 - 1) - v) * 0.06;
-      low += (v - low) * 0.008;
-      raw[i] = (v - low) * breath;
+  // The candles: small crackles and pops, and the quick, uneven lapping of flames. Between them it is silent: a steady
+  // noise here sounds like wind.
+  const burning = gain(1), candles = at(CANDLES, 1.2, 1.4), wait = (perSecond) => Math.round((-Math.log(1 - Math.random()) / perSecond) * sr);
+  chain(burning, candles, master);
+  chain(loop(23, 0.011, (raw) => { // crackles, often a few close together
+    let i = wait(1.5);
+    while (i < raw.length) {
+      for (let n = Math.random() < 0.35 ? 2 + Math.floor(Math.random() * 5) : 1; n > 0 && i < raw.length; n--) {
+        const loud = 0.12 + 0.88 * Math.random() ** 3, long = sr * (0.0004 + 0.0022 * Math.random() ** 2), tone = (2 * Math.PI * (700 + 2600 * Math.random())) / sr;
+        let last = 0;
+        for (let k = 0; k < long * 7 && i + k < raw.length; k++) { // a sharp tick, with a little of the wood's own tone
+          const v = Math.random() * 2 - 1;
+          raw[i + k] += loud * Math.exp(-k / long) * (0.55 * (v - last) + 0.6 * Math.sin(tone * k));
+          last = v;
+        }
+        i += Math.round(sr * (0.012 + 0.07 * Math.random()));
+      }
+      i += wait(2.2);
     }
-    for (let i = 0; i < raw.length; i += Math.round(-Math.log(1 - Math.random()) * sr * 0.8)) {
-      const loud = 0.08 + 0.3 * Math.random() ** 3, long = sr * (0.0008 + Math.random() * 0.003);
-      for (let k = 0; k < long * 6 && i + k < raw.length; k++) raw[i + k] += (Math.random() * 2 - 1) * loud * Math.exp(-k / long);
-      i++;
+  }), burning);
+  chain(loop(19, 0.009, (raw) => { // lapping: short soft puffs, some close together, then a rest
+    let i = 0;
+    while (i < raw.length) {
+      for (let n = 1 + Math.floor(Math.random() * 6); n > 0 && i < raw.length; n--) {
+        const loud = 0.2 + 0.8 * Math.random() ** 2, long = sr * (0.018 + 0.025 * Math.random());
+        let v = 0, low = 0;
+        for (let k = 0; k < long * 6 && i + k < raw.length; k++) {
+          v += ((Math.random() * 2 - 1) - v) * 0.07;
+          low += (v - low) * 0.015;
+          raw[i + k] += (v - low) * loud * Math.min(1, k / (sr * 0.006)) * Math.exp(-k / long);
+        }
+        i += Math.round(sr * (0.06 + 0.1 * Math.random()));
+      }
+      i += Math.round(sr * (0.15 + 0.9 * Math.random()));
     }
-  }), burning, candles, master);
+  }), burning);
 
   // A thin draught under the door.
-  chain(loop(19, 0.32, soft(0.6)), filter('bandpass', 700, 2.2), swaying(0.5, [[11, 0.25], [17, 0.2]]), at([DOOR[0], 0.1, DOOR[2]], 0.8, 2), master);
+  chain(loop(19, 0.9, soft(0.6)), filter('bandpass', 900, 3), swaying(0.5, [[11, 0.25], [17, 0.2]]), at([DOOR[0], 0.1, DOOR[2]], 0.8, 2), master);
 
   const knock = (when, tone, loud, long, into) => { // a short burst of filtered noise
     const n = Math.round(sr * long * 6), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0), s = ctx.createBufferSource();
