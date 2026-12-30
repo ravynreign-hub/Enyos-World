@@ -24,6 +24,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `who` | You look all the way around, only for people. Shorter than `look around`. |
 | `look at candles` | You turn to a thing or a person and look closely. Also: `west windows` (or north, east, south), `pools of light`, `up`, `down`, or a name. |
 | `look at me` | You look at yourself. `inspect self` does the same. |
+| `look at my reflection` | The north, east and south windows are dark, and dark glass is a dim mirror. `go north windows` first: from a few steps away you see your face, and people behind you. |
 | `turn left` | Also: `right`, `around`, `north`, `south`, `east`, `west`, or a name. |
 | `go candles` | You walk there. Also: a wall's windows, `pools of light`, or a person you can see. |
 | `go forward 6` | You walk 6 steps. Also: `back`, `left`, `right`. |

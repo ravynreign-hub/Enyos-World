@@ -16,11 +16,15 @@ const COLOR_WORDS = {
 };
 
 const WALLS = {
-  west: { at: (c) => [-HALF, c], stand: [-12, 0] },
-  north: { at: (c) => [c, -HALF], stand: [0, -12] },
-  east: { at: (c) => [HALF, c], stand: [12, 0] },
-  south: { at: (c) => [c, HALF], stand: [0, 12] },
+  // stand: before the pane at c, a little to one side of the stone bar that splits it
+  west: { at: (c) => [-HALF, c], stand: (c) => [-12, c] },
+  north: { at: (c) => [c, -HALF], stand: (c) => [c + 0.7, -12] },
+  east: { at: (c) => [HALF, c], stand: (c) => [12, c + 0.7] },
+  south: { at: (c) => [c, HALF], stand: (c) => [c + 0.7, 12] },
 };
+const PANES = [-10, 0, 10]; // the middle of each window, along its wall
+const nearest = (v) => PANES.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+const GLASS = 0.5;          // the panes sit this deep in the wall
 const NUMBER = ['no', 'one', 'two', 'three'];
 const COMPASS = { north: 0, west: Math.PI / 2, south: Math.PI, east: -Math.PI / 2 };
 
@@ -83,7 +87,31 @@ function windows(wall, n, d) {
   const many = n === 1 ? 'one tall pointed window' : `${NUMBER[n]} tall pointed windows`;
   if (d > 9) return `${many} of stained glass, ${lit ? 'glowing with low sunset light' : 'dark, with only a hint of color'}`;
   return `${many} of stained glass, each split by a stone bar: a flower-like ring of petals around gold, with muted reds, blues, greens and ambers. `
-    + (lit ? 'The sunset behind makes them glow' : 'No sun is behind them, so the colors are dim');
+    + (lit ? 'The sunset behind makes them glow' : 'No sun is behind them, so the colors are dim. They come down almost to the floor, and the dark glass shines a little');
+}
+
+// Dark glass is a dim mirror. What it shows `me`, worked out as for a real one: themselves only when they stand before a
+// pane, and other people only where the line by way of the glass falls on a pane.
+function reflection(me, wall, others) {
+  if (wall === 'west') return '';
+  const flat = wall === 'north' || wall === 'south', sign = wall === 'north' || wall === 'west' ? 1 : -1;
+  const spot = (o) => ({ along: flat ? o.x : o.z, off: HALF + GLASS + sign * (flat ? o.z : o.x) });
+  const point = (along, deep) => (flat ? [along, -sign * (HALF + GLASS + deep)] : [-sign * (HALF + GLASS + deep), along]);
+  const on = (along) => Math.abs(along - nearest(along)) <= 1.4;
+  const seen = (along, deep) => Math.abs(from(me, ...point(along, deep)).angle) <= CLEAR;
+  const mine = spot(me), out = [];
+  if (on(mine.along) && seen(mine.along, mine.off)) {
+    if (mine.off <= 5) out.push(`The dark glass gives back a shape, dim and tinted: ${(LOOKS[me.look] || {}).glass || `a simple rounded figure, ${COLOR_WORDS[me.color] || 'colored'}, with a small pale mark where a face would be.`} It is you.`);
+    else if (mine.off <= 10) out.push('Deep in the dark glass stands a small, dim shape: you, too far off to make out a face.');
+  }
+  for (const o of others) {
+    const their = spot(o), total = Math.hypot(their.along - mine.along, their.off + mine.off);
+    const cross = mine.along + ((their.along - mine.along) * mine.off) / (mine.off + their.off);
+    if (total > 20 || !on(cross) || !seen(their.along, their.off)) continue;
+    if (their.off > mine.off && Math.abs(their.along - mine.along) < 0.3) continue; // hidden behind your own shape
+    out.push(`${total <= KNOW ? o.name : 'Someone, too dim to make out who,'} is in the glass too: ${where(from(me, o.x, o.z).angle)}.`);
+  }
+  return out.join('\n');
 }
 
 function person(me, o, turning) {
@@ -104,7 +132,8 @@ function view(me, others, turning = false) {
     const seen = [-10, 0, 10].map((k) => from(me, ...w.at(k))).filter((s) => Math.abs(s.angle) <= wide);
     if (!seen.length) continue;
     const near = seen.reduce((a, b) => (b.d < a.d ? b : a));
-    out.push(`In the ${name} wall, ${where(near.angle)}: ${windows(name, seen.length, near.d)}.`);
+    const own = turning ? '' : reflection(me, name, []);
+    out.push(`In the ${name} wall, ${where(near.angle)}: ${windows(name, seen.length, near.d)}.${own ? ' A dim shape stands in the dark glass: your own.' : ''}`);
   }
   // The pools of light lie on the floor from a third of the way in, all the way to the east wall.
   const pools = [-6, 2, 10].map((x) => from(me, x, -0.14 * (x + HALF))).some((s) => Math.abs(s.angle) <= wide);
@@ -135,22 +164,29 @@ function look(me, o) {
 }
 
 // Things in the room that can be named. Everyone who has been here a moment knows where these are.
-function thing(word) {
+function thing(word, me) {
   const w = word.toLowerCase().replace(/^(?:the|at|to|toward|towards)\s+/, '').trim();
   if (/^(?:candles?|candle ?stand|candlelight|stand|flames?|middle|cent(?:er|re))$/.test(w)) return { name: 'candles', x: STAND.x, z: STAND.z, stop: 1.5 };
   const wall = /^(north|south|east|west)(?:ern)?(?: (?:wall|windows?|side))?$/.exec(w);
-  if (wall) return { name: `${wall[1]} windows`, wall: wall[1], x: WALLS[wall[1]].at(0)[0], z: WALLS[wall[1]].at(0)[1], goal: WALLS[wall[1]].stand };
+  if (wall) { // the window of that wall which is closest to them
+    const side = WALLS[wall[1]], c = me ? nearest(wall[1] === 'north' || wall[1] === 'south' ? me.x : me.z) : 0;
+    return { name: `${wall[1]} windows`, wall: wall[1], x: side.at(c)[0], z: side.at(c)[1], goal: side.stand(c) };
+  }
+  if (me && /^(?:(?:my|your) )?(?:own )?(?:reflection|mirror|dark (?:windows?|glass))$/.test(w)) {
+    const off = { north: HALF + me.z, south: HALF - me.z, east: HALF - me.x };
+    return thing(Object.keys(off).reduce((a, b) => (off[b] < off[a] ? b : a)), me);
+  }
   if (/^(?:windows?|stained glass|sunset|sun)$/.test(w)) return thing('west windows');
   if (/^(?:light|sunlight|pools?(?: of light)?|colou?red light|beam)$/.test(w)) return { name: 'pools of light', light: true, x: 2, z: -2.4, goal: [2, -2.4] };
   return null;
 }
 
-function describe(me, t) {
+function describe(me, t, others = []) {
   const { d } = from(me, t.x, t.z);
   if (t.name === 'candles') return candles(d);
   if (t.light) return `Where the west windows shine in, red, blue, green and amber lie across the flagstones in long shapes. Dust drifts in the beams.${inSunlight(me) ? ' You are standing in it.' : ''}`;
-  const s = windows(t.wall, 3, d);
-  return `${upper(s)}.`;
+  const back = t.wall === 'west' ? '' : `\n${reflection(me, t.wall, others) || 'From here the glass gives nothing back. Up close, in front of one of the windows, it would.'}`;
+  return `${upper(windows(t.wall, 3, d))}.${back}`;
 }
 
 // Out of the candle stand and inside the walls.

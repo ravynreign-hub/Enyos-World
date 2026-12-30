@@ -171,7 +171,7 @@ test('a name belongs to whoever used it first', async () => {
   await me('go', look.token, { to: 'Rowan' });
   await me('look', look.token, { at: 'around' });
   await me('go', look.token, { to: 'Rowan' });
-  assert.match((await me('look', look.token, { at: 'Rowan' })).text, /two great wings/);
+  assert.match((await me('look', look.token, { at: 'Rowan' })).text, /black triskele/);
   assert.match((await me('look', look.token, { at: 'me' })).text, /simple rounded figure, \w+, without/);
   assert.match((await me('look', look.token, { at: 'self' })).text, /Your name, Watcher/);
   await me('leave', look.token);
@@ -211,11 +211,25 @@ async function browser(name, key) {
   return { got, read, rename, of: (event) => got.find(([e]) => e === event)?.[1] };
 }
 
+test('dark windows are a mirror, but only where a real one would be', () => {
+  const s = require('../senses.js'), at = (x, z, ry, more = {}) => ({ x, z, ry, name: 'Me', color: '#27ae60', ...more });
+  const look = (me, word, others = []) => s.describe(me, s.thing(word, me), others);
+  const near = at(0.7, -12, 0, { look: 'enyo' });
+  assert.match(look(near, 'north windows'), /one red eye on your right, one grey eye on your left.*It is you\./);
+  assert.match(look(near, 'my reflection'), /It is you\./);
+  assert.match(look(near, 'north windows', [at(-1, -9, 0, { name: 'Rowan' })]), /Rowan is in the glass too: behind you, to the left/);
+  assert.doesNotMatch(look(near, 'north windows', [at(9, 14, 0, { name: 'Rowan' })]), /in the glass too/);
+  assert.match(look(at(0, 0, 0), 'north windows'), /gives nothing back/);     // too far
+  assert.match(look(at(5, -12, 0), 'north windows'), /gives nothing back/);   // bare stone in front
+  assert.doesNotMatch(look(at(-12, 0, Math.PI / 2), 'west windows'), /glass gives/); // the sun is behind it
+  for (const [w, x, z, ry] of [['south', 10.7, 12, Math.PI], ['east', 12, -9.3, -Math.PI / 2]]) assert.match(look(at(x, z, ry), `${w} windows`), /It is you\./);
+});
+
 test('every figure has its words, and every kept look exists', () => {
   const words = require('../looks.json'), shapes = fs.readFileSync(path.join(ROOT, 'public', 'looks.js'), 'utf8');
   const built = /const LOOKS = \{([^}]*)\}/.exec(shapes)[1].split(',').map((x) => x.trim()).filter(Boolean).sort();
   assert.deepEqual(Object.keys(words).sort(), built);
-  for (const w of Object.values(words)) for (const k of ['near', 'far', 'self']) assert.ok(w[k]);
+  for (const w of Object.values(words)) for (const k of ['near', 'far', 'self', 'glass']) assert.ok(w[k]);
   for (const o of Object.values(require('../owners.json'))) if (o.look) assert.ok(words[o.look]);
 });
 

@@ -132,7 +132,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
 
   // What a word points at: a thing in the room, someone they can see, or where they last saw or heard someone.
   function find(me, word) {
-    const t = s.thing(word);
+    const t = s.thing(word, me);
     if (t) return { ...t, known: true };
     const name = word.toLowerCase().replace(/^(?:to|at|toward|towards)\s+/, '').trim();
     const all = others(me).filter((o) => s.sight(me, o));
@@ -171,7 +171,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const t = find(me, at);
       if (!turn(me, at)) return lost(at);
       if (!t || t.place) return `${t ? 'You turn toward where you last noticed them.\n' : ''}${see(me)}`;
-      return t.person ? s.look(me, t.person) : s.describe(me, t);
+      return t.person ? s.look(me, t.person) : s.describe(me, t, others(me));
     },
     who(me) {
       for (const o of others(me)) if (s.sight(me, o, true) === 'clear') remember(me, o);

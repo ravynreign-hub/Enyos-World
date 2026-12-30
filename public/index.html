@@ -73,6 +73,8 @@
   <script type="module">
     import * as THREE from 'three';
     import { figure } from './looks.js';
+    import { Reflector } from 'three/addons/objects/Reflector.js';
+    import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
     // ---------- constants (keep ROOM_HALF in sync with server.js) ----------
@@ -83,6 +85,9 @@
     const BAYS = 3;              // 3x3 rib-vaulted bays
     const BAY = (ROOM_HALF * 2) / BAYS;
     const WIN = { w: 3.0, sill: 2.4, top: 9.4, arch: 3.2 }; // lancet window: rect to `top`, pointed arch above
+    const LOW_SILL = 0.5;        // the dark windows come down almost to the floor, so that people can see themselves in them
+    // Layers: 0 everything, 1 your own body (only mirrors show it), 2 names (mirrors leave them out)
+    const OWN = 1, NAMES = 2;
     const PLAYER_RADIUS = 0.4;
     const EYE_HEIGHT = 1.6;
     const STAND_RADIUS = 0.65;   // candle stand in the middle of the room
@@ -268,9 +273,9 @@
     }
 
     // Outline of one lancet window centred on cx, counter-clockwise, in wall-local 2D coordinates.
-    function windowOutline(cx, segments = 14) {
+    function windowOutline(cx, base = WIN.sill, segments = 14) {
       const hw = WIN.w / 2;
-      const pts = [new THREE.Vector2(cx - hw, WIN.sill), new THREE.Vector2(cx + hw, WIN.sill), new THREE.Vector2(cx + hw, WIN.top)];
+      const pts = [new THREE.Vector2(cx - hw, base), new THREE.Vector2(cx + hw, base), new THREE.Vector2(cx + hw, WIN.top)];
       for (let i = 1; i < segments; i++) {
         const t = 1 - (2 * i) / segments;
         pts.push(new THREE.Vector2(cx + t * hw, WIN.top + WIN.arch * pointed(t)));
@@ -311,10 +316,23 @@
       { rot: Math.PI / 2, sunlit: true },   // west wall  (x = -15): faces the sunset
       { rot: -Math.PI / 2, sunlit: false }, // east wall  (x = +15)
     ];
+    const DIM_MIRROR = {
+      name: 'DimMirror',
+      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, strength: { value: 0 } },
+      vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; void main() { vUv = textureMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float strength; varying vec4 vUv;
+        void main() {
+          gl_FragColor = vec4(texture2DProj(tDiffuse, vUv).rgb * vec3(0.95, 0.97, 1.05) * strength, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    };
     const wallHeight = WALL_H + VAULT_RISE + 0.5;
     const outer = ROOM_HALF + WALL_T;
 
+    const mirrors = [];
     wallDefs.forEach(({ rot, sunlit }, wi) => {
+      const base = sunlit ? WIN.sill : LOW_SILL, panes = [];
       const group = new THREE.Group();
       group.rotation.y = rot;
       group.position.set(-Math.sin(rot) * outer, 0, -Math.cos(rot) * outer);
@@ -324,7 +342,7 @@
         new THREE.Vector2(-outer, 0), new THREE.Vector2(outer, 0),
         new THREE.Vector2(outer, wallHeight), new THREE.Vector2(-outer, wallHeight),
       ]);
-      bayCenters.forEach((cx) => shape.holes.push(new THREE.Path(windowOutline(cx))));
+      bayCenters.forEach((cx) => shape.holes.push(new THREE.Path(windowOutline(cx, base))));
       const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: WALL_T, bevelEnabled: false }), wallMat);
       wall.castShadow = true;
       wall.receiveShadow = true;
@@ -349,30 +367,31 @@
       }
 
       bayCenters.forEach((cx, bi) => {
-        const outline = windowOutline(cx);
+        const outline = windowOutline(cx, base);
         const tex = glassTex[(wi + bi) % glassTex.length];
 
         // Stained glass pane set into the middle of the wall thickness.
         const glassGeo = new THREE.ShapeGeometry(new THREE.Shape(outline));
         const uv = glassGeo.attributes.uv, pos = glassGeo.attributes.position;
         for (let i = 0; i < uv.count; i++) {
-          uv.setXY(i, (pos.getX(i) - (cx - WIN.w / 2)) / WIN.w, (pos.getY(i) - WIN.sill) / (WIN_APEX - WIN.sill));
+          uv.setXY(i, (pos.getX(i) - (cx - WIN.w / 2)) / WIN.w, (pos.getY(i) - base) / (WIN_APEX - base));
         }
         const glassMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
         glassMat.color.setRGB(...(sunlit ? [1.7, 1.35, 1.0] : [0.2, 0.15, 0.12])); // sunset side glows
         const glass = new THREE.Mesh(glassGeo, glassMat);
         glass.position.z = WALL_T * 0.45;
         group.add(glass);
+        if (!sunlit) panes.push(glassGeo.clone());
 
         // Central stone mullion: throws a dark bar through the sunbeam.
-        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.16, WIN.top + WIN.arch * 0.55 - WIN.sill, WALL_T * 0.5), trimMat);
-        mullion.position.set(cx, (WIN.sill + WIN.top + WIN.arch * 0.55) / 2, WALL_T * 0.45);
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.16, WIN.top + WIN.arch * 0.55 - base, WALL_T * 0.5), trimMat);
+        mullion.position.set(cx, (base + WIN.top + WIN.arch * 0.55) / 2, WALL_T * 0.45);
         mullion.castShadow = true;
         group.add(mullion);
 
         // Sill
         const sill = new THREE.Mesh(new THREE.BoxGeometry(WIN.w + 0.4, 0.18, 0.35), trimMat);
-        sill.position.set(cx, WIN.sill - 0.09, WALL_T + 0.1);
+        sill.position.set(cx, base - 0.09, WALL_T + 0.1);
         sill.castShadow = sill.receiveShadow = true;
         group.add(sill);
 
@@ -385,6 +404,16 @@
           });
         }
       });
+
+      // Dark glass is a dim mirror: a real reflection of the room, laid over the panes.
+      if (panes.length) {
+        const mirror = new Reflector(mergeGeometries(panes), { textureWidth: 1024, textureHeight: 1024, shader: DIM_MIRROR });
+        Object.assign(mirror.material, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        mirror.camera.layers.enable(OWN);
+        mirror.position.z = WALL_T * 0.45 + 0.01;
+        group.add(mirror);
+        mirrors.push({ mirror, nx: Math.sin(rot), nz: Math.cos(rot) });
+      }
     });
 
     // ---------- sunset through the west windows ----------
@@ -744,6 +773,7 @@
     function addRemote(a) {
       const group = makeBody(a);
       const label = makeLabel(a.type === 'bot' ? `${a.name} [bot]` : a.name);
+      label.layers.set(NAMES);
       label.position.y = (group.userData.top || 1.95) + 0.3;
       group.add(label);
       group.position.set(a.x, a.y, a.z);
@@ -761,9 +791,11 @@
 
     // ---------- looking at yourself (V): the view steps out and circles around you; you stand still meanwhile
     let mine = null;     // what the world says you look like
+    let ownBody = null;  // your body, for the mirrors
     let selfView = null; // { body, ry, was: the view to go back to }
     const selfHint = document.getElementById('self-hint');
     const outside = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
+    for (const c of [camera, outside]) c.layers.enable(NAMES);
     function toggleSelf() {
       if (selfView) {
         camera.quaternion.copy(selfView.was);
@@ -838,6 +870,13 @@
     socket.on('welcome', ({ id, name, avatar }) => {
       if (selfView) toggleSelf();
       mine = avatar;
+      if (ownBody) dropBody(ownBody);
+      ownBody = makeBody(mine);
+      ownBody.traverse((o) => {
+        o.layers.set(OWN);
+        if (o.material) o.material.emissiveIntensity *= 2.6; // the candles are behind you there; keep your face readable
+      });
+      scene.add(ownBody);
       myId = id;
       wanted = name;
       nameInput.value = name;
@@ -975,6 +1014,20 @@
       dp.needsUpdate = true;
 
       if (selfView) placeOutside();
+      // Your own body follows you, for the mirrors only. A mirror fades in as you come near, and costs nothing from afar.
+      if (ownBody) {
+        const p = controls.getObject().position;
+        ownBody.visible = !selfView;
+        ownBody.position.set(p.x, 0, p.z);
+        ownBody.rotation.y = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
+        ownBody.userData.live?.(time);
+      }
+      const eye = (selfView ? outside : camera).position;
+      for (const { mirror, nx, nz } of mirrors) {
+        const off = ROOM_HALF + eye.x * nx + eye.z * nz;
+        mirror.visible = off < 11;
+        mirror.material.uniforms.strength.value = 0.85 * Math.min(1, Math.max(0, (11 - off) / 5));
+      }
       renderer.render(scene, selfView ? outside : camera);
     }
     animate();

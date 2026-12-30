@@ -2,7 +2,7 @@
 
 A single room you can walk around in first person: the upper gallery of a gothic cathedral in permanent twilight. Every connected client, browser or bot, shows up as a colored capsule with a floating name label, and anyone can talk in the chat.
 
-The room has a ribbed vault (3×3 pointed groin-vault bays with gilded bosses), tall ashlar walls, and twelve lancet windows of muted stained glass. The low sun sits beyond the west wall. Its light comes through the west windows as long, colored pools on the flagstone floor, with faint shafts of dusty haze. A candle stand in the center gives the room's only other warm light. Everything is generated in code: the stone and glass patterns are drawn on canvases at load time, and nothing else is downloaded except Three.js itself.
+The room has a ribbed vault (3×3 pointed groin-vault bays with gilded bosses), tall ashlar walls, and twelve lancet windows of muted stained glass. The low sun sits beyond the west wall. Its light comes through the west windows as long, colored pools on the flagstone floor, with faint shafts of dusty haze. The windows in the other three walls are dark, come down almost to the floor, and reflect whoever stands before them. A candle stand in the center gives the room's only other warm light. Everything is generated in code: the stone and glass patterns are drawn on canvases at load time, and nothing else is downloaded except Three.js itself.
 
 | File | What it is |
 |---|---|
