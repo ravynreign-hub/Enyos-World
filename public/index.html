@@ -32,6 +32,13 @@
     #menu > div { width: 270px; max-height: calc(100vh - 40px); overflow-y: auto; box-sizing: border-box; padding: 22px 26px; border: 1px solid #5a3d22; background: rgba(21, 14, 10, 0.94); box-shadow: 0 0 60px rgba(255, 160, 60, 0.15); }
     #menu button { display: flex; justify-content: space-between; width: 100%; margin-bottom: 8px; padding: 9px 12px; font: inherit; color: #f3dcb0; background: rgba(90, 61, 34, 0.35); border: 1px solid #5a3d22; cursor: pointer; }
     #menu button:hover, #menu button:focus-visible { background: #e0a24a; color: #1a0f08; outline: none; }
+    #bodies { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: rgba(12, 8, 6, 0.72); z-index: 10; }
+    #bodies > div { text-align: center; padding: 24px 32px; border: 1px solid #5a3d22; background: rgba(21, 14, 10, 0.94); box-shadow: 0 0 60px rgba(255, 160, 60, 0.15); }
+    #bodies p { margin: 0 0 14px; color: #f0b860; font-size: 18px; }
+    #bodies button { margin: 0 6px; padding: 10px; font: inherit; color: #f3dcb0; background: rgba(90, 61, 34, 0.35); border: 1px solid #5a3d22; cursor: pointer; }
+    #bodies button:hover, #bodies button:focus-visible { border-color: #f0b860; outline: none; }
+    #bodies img { display: block; width: 150px; height: 260px; margin-bottom: 8px; }
+    #bodies #body-plain { display: block; margin: 16px auto 0; padding: 4px; color: #a88a66; background: none; border: none; text-decoration: underline; font-size: 13px; }
     #menu dl { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 4px; margin: 14px 0 0; font-size: 13px; color: #a88a66; }
     #menu dd { margin: 0; text-align: right; }
     #crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: #f0b860; border-radius: 50%; opacity: 0.6; z-index: 5; }
@@ -60,11 +67,17 @@
   <div id="crosshair"></div>
   <div id="self-hint">Looking at yourself &middot; move the mouse to turn around &middot; V to go back</div>
   <div id="hint">Click to look around &middot; WASD to move &middot; T to talk &middot; V to see yourself &middot; Esc for the menu</div>
+  <div id="bodies"><div>
+    <p>Choose a body</p>
+    <button data-body="woman"><img alt="" />Woman</button><button data-body="man"><img alt="" />Man</button>
+    <button id="body-plain" data-body="plain">stay a plain shape</button>
+  </div></div>
   <div id="menu"><div>
     <button id="menu-back"><span>Back to the room</span></button>
     <button id="menu-talk"><span>Talk</span><span>T</span></button>
     <button id="menu-self"><span>Look at yourself</span><span>V</span></button>
     <button id="menu-full"><span>Full screen</span><span>F</span></button>
+    <button id="menu-body"><span>Change body</span></button>
     <button id="menu-name"><span>Change name</span></button>
     <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>This menu</dt><dd>Esc</dd></dl>
   </div></div>
@@ -73,7 +86,7 @@
 
   <script type="module">
     import * as THREE from 'three';
-    import { figure } from './looks.js';
+    import { figure, BASIC } from './looks.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -588,13 +601,13 @@
       takeMouse();
     }
     // Asks the world first, so that you stay in the room as you are if the name is taken.
-    let asking = false;
+    let waiting = false;
     function changeName(name) {
-      if (asking) return;
+      if (waiting) return;
       if (!myId) { sayNote('Not connected right now. Try again in a moment.'); return; }
-      asking = true;
+      waiting = true;
       socket.timeout(5000).emit('rename', { name, key }, (late, answer) => {
-        asking = false;
+        waiting = false;
         if (late) { sayNote('No answer from the world. Try again in a moment.'); return; }
         if (answer.error) { sayNote(`Name taken: ${answer.error}. Please choose another.`); nameInput.select(); return; }
         wanted = answer.name;
@@ -616,7 +629,9 @@
     // opens nothing; one click takes the mouse again.
     const menu = document.getElementById('menu');
     const hint = document.getElementById('hint');
+    const bodies = document.getElementById('bodies');
     const isOpen = (el) => el.style.display === 'flex';
+    const asking = () => isOpen(overlay) || isOpen(bodies); // a screen that wants an answer first
     // The keys are shown once, on coming in, until the first key or click.
     let hinted = false;
     function showHint() {
@@ -641,13 +656,14 @@
         if (document.fullscreenElement) { await document.exitFullscreen(); return; }
         await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
         await navigator.keyboard?.lock?.(['Escape']);
-        if (joined && !typing && !isOpen(menu) && !isOpen(overlay) && !document.pointerLockElement) takeMouse();
+        if (joined && !typing && !isOpen(menu) && !asking() && !document.pointerLockElement) takeMouse();
       } catch { /* the browser said no: stay as we are */ }
     }
     document.addEventListener('fullscreenchange', () => { fullBtn.firstChild.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
     let menuSince = 0;
     function openMenu() {
-      if (!joined || isOpen(overlay) || isOpen(menu)) return;
+      if (!joined || asking() || isOpen(menu)) return;
+      document.getElementById('menu-body').style.display = mine && mine.look && !BASIC.includes(mine.look) ? 'none' : 'flex'; // a figure of your own is yours to keep
       for (const k in keys) keys[k] = false;
       menu.style.display = 'flex';
       menuSince = performance.now();
@@ -663,7 +679,7 @@
     document.addEventListener('pointerlockerror', () => {
       if (!mayRetry) return;
       mayRetry = false;
-      mouseRetry = setTimeout(() => { if (joined && !isOpen(menu) && !isOpen(overlay) && document.hasFocus()) takeMouse(false); }, 1300);
+      mouseRetry = setTimeout(() => { if (joined && !isOpen(menu) && !asking() && document.hasFocus()) takeMouse(false); }, 1300);
     });
     controls.addEventListener('unlock', () => {
       closeChat();
@@ -676,6 +692,7 @@
     choose('menu-talk', () => { takeMouse(); openChat(); });
     choose('menu-self', () => { if (myId) toggleSelf(); takeMouse(); });
     choose('menu-full', () => { takeMouse(); fullScreen(); });
+    choose('menu-body', chooseBody);
     choose('menu-name', () => { nameNote.style.display = 'none'; nameInput.value = wanted; askName(); nameInput.select(); });
 
     const keys = {};
@@ -683,14 +700,15 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !e.repeat && joined) {
         if (isOpen(overlay)) cancelName.click();
+        else if (isOpen(bodies)) bodies.style.display = 'none';
         else if (!isOpen(menu)) { openMenu(); if (document.pointerLockElement) controls.unlock(); }
         else if (performance.now() - menuSince > 300) { closeMenu(); if (document.fullscreenElement) takeMouse(); } // not the same Esc that just opened it
         return;
       }
-      if (e.code === 'KeyF' && !e.repeat && joined && !isOpen(overlay) && !e.ctrlKey && !e.metaKey && !e.altKey) { closeMenu(); fullScreen(); return; }
+      if (e.code === 'KeyF' && !e.repeat && joined && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { closeMenu(); fullScreen(); return; }
       if (isOpen(menu) && (e.code === 'KeyT' || e.code === 'KeyV') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
-      if (e.code === 'KeyT' && joined && !typing && overlay.style.display === 'none' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
-      if (e.code === 'KeyV' && !e.repeat && myId && !typing && overlay.style.display === 'none' && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleSelf(); return; }
+      if (e.code === 'KeyT' && joined && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
+      if (e.code === 'KeyV' && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleSelf(); return; }
       keys[e.code] = true;
     });
     document.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -761,7 +779,7 @@
 
     // Someone's body: the figure made for them, or the plain capsule.
     function makeBody(a) {
-      const own = figure(a.look);
+      const own = figure(a.look, a.color);
       if (own) return own;
       const group = new THREE.Group();
       const body = new THREE.Mesh(
@@ -808,6 +826,56 @@
     // ---------- looking at yourself (V): the view steps out and circles around you; you stand still meanwhile
     let mine = null;     // what the world says you look like
     let ownBody = null;  // your body, for the mirrors
+    function wear() {
+      if (ownBody) dropBody(ownBody);
+      ownBody = makeBody(mine);
+      ownBody.traverse((o) => {
+        o.layers.set(OWN);
+        if (o.material) o.material.emissiveIntensity *= 2.6; // the candles are behind you there; keep your face readable
+      });
+      scene.add(ownBody);
+    }
+
+    // ---------- choosing a basic body
+    let pictured = null; // the colour the pictures were made for
+    function chooseBody() {
+      if (pictured !== mine.color) { // a small picture of each, in your own colour
+        const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+        r.setSize(300, 520);
+        const stage = new THREE.Scene(), light = new THREE.DirectionalLight(0xffe0b0, 2.6), c = new THREE.PerspectiveCamera(32, 300 / 520, 0.1, 20);
+        light.position.set(2, 3, -3);
+        stage.add(new THREE.HemisphereLight(0xfff0dd, 0x40302a, 1.7), light);
+        c.position.set(-0.9, 1.05, -3.3);
+        c.lookAt(0, 0.88, 0);
+        for (const kind of BASIC) {
+          const f = figure(kind, mine.color);
+          stage.add(f);
+          r.render(stage, c);
+          bodies.querySelector(`[data-body=${kind}] img`).src = r.domElement.toDataURL();
+          stage.remove(f);
+          dropBody(f);
+        }
+        r.dispose();
+        r.forceContextLoss();
+        pictured = mine.color;
+      }
+      bodies.style.display = 'flex';
+      controls.unlock();
+    }
+    for (const b of bodies.querySelectorAll('button')) b.addEventListener('click', () => {
+      const body = b.dataset.body;
+      b.blur();
+      bodies.style.display = 'none';
+      takeMouse();
+      localStorage.setItem('gothic-body', body);
+      showHint();
+      socket.timeout(5000).emit('body', { body }, (late, answer) => {
+        if (late || answer.error || !mine) return; // sent again with the next join
+        if (selfView) toggleSelf();
+        mine = { ...mine, look: answer.look };
+        wear();
+      });
+    });
     let selfView = null; // { body, ry, was: the view to go back to }
     const selfHint = document.getElementById('self-hint');
     const outside = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
@@ -850,7 +918,7 @@
     let joined = false;
 
     function sendJoin() {
-      socket.emit('join', { name: wanted, type: 'browser', key });
+      socket.emit('join', { name: wanted, type: 'browser', key, body: localStorage.getItem('gothic-body') || undefined });
     }
     function join() {
       joined = true;
@@ -886,18 +954,13 @@
     socket.on('welcome', ({ id, name, avatar }) => {
       if (selfView) toggleSelf();
       mine = avatar;
-      if (ownBody) dropBody(ownBody);
-      ownBody = makeBody(mine);
-      ownBody.traverse((o) => {
-        o.layers.set(OWN);
-        if (o.material) o.material.emissiveIntensity *= 2.6; // the candles are behind you there; keep your face readable
-      });
-      scene.add(ownBody);
+      wear();
+      if (!mine.look && !localStorage.getItem('gothic-body')) chooseBody(); // the first time, if they have no figure of their own
       myId = id;
       wanted = name;
       nameInput.value = name;
       localStorage.setItem('gothic-name', name);
-      showHint();
+      if (!asking()) showHint();
       removeRemote(id); // in case the avatar list arrived first and drew us as someone else
       controls.getObject().position.set(avatar.x, EYE_HEIGHT, avatar.z);
     });
@@ -908,6 +971,7 @@
       for (const a of list) {
         seen.add(a.id);
         if (a.id === myId) continue;
+        if (remotes.has(a.id) && remotes.get(a.id).data.look !== a.look) removeRemote(a.id); // they chose another body
         if (!remotes.has(a.id)) addRemote(a);
         else { const r = remotes.get(a.id); r.target.set(a.x, a.y, a.z); r.targetRy = a.ry; }
       }

@@ -174,6 +174,9 @@ test('a name belongs to whoever used it first', async () => {
   assert.match((await me('look', look.token, { at: 'Rowan' })).text, /black triskele/);
   assert.match((await me('look', look.token, { at: 'me' })).text, /simple rounded figure, \w+, without/);
   assert.match((await me('look', look.token, { at: 'self' })).text, /Your name, Watcher/);
+  assert.equal((await me('body', look.token, { body: 'enyo' })).status, 400); // a figure made for someone can't be chosen
+  assert.match((await me('body', look.token, { body: 'woman' })).text, /body of a woman.*plain \w+ shirt/);
+  assert.equal((await (await fetch(`${base}/api/state`)).json()).avatars.filter((a) => a.name === 'Watcher').length, 1);
   await me('leave', look.token);
 
   // A key is never shown, only its fingerprint; and a fingerprint doesn't open anything.
@@ -274,6 +277,10 @@ test('world.py: several things in one run, and coming back after a restart', asy
   fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f)), token: 'forgotten' }));
   assert.match((await py('listen', '1')).out, /You come back in[^]*Nobody has spoken since you came back in\./);
   assert.match((await py('inspect', 'self')).out, /You look down at yourself/);
+  assert.match((await py('body', 'man')).out, /body of a man/);
+  assert.match((await py('body', 'crow')).out, /You can choose/);
+  await py('leave'); await py('enter', 'Wren'); // worn again next time
+  assert.match((await py('look', 'at', 'me')).out, /body of a man/);
   assert.match((await py('guide')).out, /Saved/);
   assert.match((await py('dance')).out, /don't know "dance"/);
   assert.equal(await (await fetch(`${base}/world.py`)).text(), fs.readFileSync(path.join(ROOT, 'world.py'), 'utf8'));

@@ -388,9 +388,105 @@ function crow() {
   return body;
 }
 
-const LOOKS = { crow, enyo };
+// The two basic bodies anyone may choose. They differ only in build and hair; the shirt has the person's own colour.
+const BUILD = {
+  man: { outline: [[0.0, 0.84], [0.15, 0.845], [0.155, 0.92], [0.147, 1.02], [0.156, 1.14], [0.172, 1.25], [0.172, 1.33], [0.15, 1.39], [0.09, 1.43], [0.056, 1.45]], shoulder: [0.18, 1.345], arm: [0.058, 0.046, 0.034], hip: 0.076, thigh: 0.069, neck: 0.055, head: 1.61, jaw: 0.2, brow: 9 },
+  woman: { outline: [[0.0, 0.84], [0.15, 0.845], [0.155, 0.9], [0.122, 1.02], [0.112, 1.09], [0.126, 1.18], [0.141, 1.27], [0.138, 1.33], [0.118, 1.38], [0.07, 1.42], [0.046, 1.44]], shoulder: [0.155, 1.34], arm: [0.046, 0.037, 0.028], hip: 0.077, thigh: 0.07, neck: 0.041, head: 1.605, jaw: 0.34, brow: 6 },
+};
+function basic(kind, color) {
+  const b = BUILD[kind], body = new THREE.Group();
+  const shirt = cloth(color, { roughness: 0.8, emissiveIntensity: 0.12 });
+  const skin = cloth(0xc99a7c, { roughness: 0.6, emissiveIntensity: 0.14 });
+  const hair = cloth(0x3a271b, { roughness: 0.6, side: THREE.DoubleSide });
+  const trousers = cloth(0x2c2a2c, { roughness: 0.85 });
+  const shoes = cloth(0x191513, { roughness: 0.6 });
+
+  const legs = [], feet = [];
+  for (const s of [-1, 1]) {
+    const x = b.hip * s;
+    legs.push(limb(V(x, 0.9, 0), V(x * 1.08, 0.5, -0.004), b.thigh, 0.058, 16), at(new THREE.SphereGeometry(0.058, 14, 10), x * 1.08, 0.5, -0.004), limb(V(x * 1.08, 0.5, -0.004), V(x * 1.12, 0.09, 0.012), 0.058, 0.046, 16));
+    feet.push(at(new THREE.SphereGeometry(0.05, 16, 12).scale(0.92, 0.85, 2), x * 1.14, 0.045, -0.04));
+  }
+  const hips = new THREE.SphereGeometry(0.138, 20, 14).scale(1, 0.62, 0.7);
+  piece([...legs, at(hips, 0, 0.9, 0)], trousers, body);
+  piece(feet, shoes, body);
+
+  const torso = new THREE.LatheGeometry(new THREE.SplineCurve(b.outline.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(40), 40), tp = torso.attributes.position;
+  for (let i = 0; i < tp.count; i++) tp.setXYZ(i, tp.getX(i) * 1.04, tp.getY(i), tp.getZ(i) * (tp.getY(i) > 1.4 ? 0.85 : 0.72));
+  torso.computeVertexNormals();
+  const cloths = [torso], hands = [], [sx, sy] = b.shoulder, [r1, r2, r3] = b.arm;
+  for (const s of [-1, 1]) {
+    const shoulder = V(sx * s, sy, 0), elbow = V((sx + 0.05) * s, 1.1, 0.02), wrist = V((sx + 0.05) * s, 0.875, -0.045);
+    cloths.push(limb(V(0.05 * s, sy + 0.068, 0.003), V((sx - 0.004) * s, sy + 0.01, 0), 0.032, r1, 14), at(new THREE.SphereGeometry(r1, 16, 12), ...shoulder), limb(shoulder, elbow, r1, r2, 16), at(new THREE.SphereGeometry(r2, 14, 10), ...elbow), limb(elbow, wrist, r2, r3, 16));
+    hands.push(at(new THREE.SphereGeometry(r3, 12, 10).scale(0.62, 1.5, 1), wrist.x - 0.003 * s, wrist.y - 0.036, wrist.z - 0.01));
+    for (let f = 0; f < 4; f++) hands.push(limb(V(wrist.x - 0.003 * s, wrist.y - 0.066, wrist.z - 0.031 + f * 0.0145), V(wrist.x - 0.012 * s, wrist.y - 0.122 + Math.abs(f - 1.4) * 0.007, wrist.z - 0.03 + f * 0.013), 0.0078, 0.006, 7));
+    hands.push(limb(V(wrist.x - 0.005 * s, wrist.y - 0.018, wrist.z - 0.029), V(wrist.x - 0.017 * s, wrist.y - 0.073, wrist.z - 0.054), 0.009, 0.0065, 7));
+  }
+  piece(cloths, shirt, body);
+  piece([...hands, limb(V(0, 1.41, 0.002), V(0, b.head - 0.08, -0.002), b.neck, b.neck * 0.94, 16)], skin, body);
+
+  const head = new THREE.Group();
+  head.position.set(0, b.head, -0.006);
+  body.add(head);
+  const skull = new THREE.SphereGeometry(0.096, 30, 24), sp = skull.attributes.position;
+  for (let i = 0; i < sp.count; i++) {
+    const y = sp.getY(i), k = y < 0 ? 1 - b.jaw * Math.pow(-y / 0.096, 1.8) : 1;
+    sp.setXYZ(i, sp.getX(i) * 0.93 * k, y * 1.23, sp.getZ(i) * (y < 0 ? 0.42 + 0.58 * k : 1));
+  }
+  skull.computeVertexNormals();
+  const ears = [-1, 1].map((s) => at(new THREE.SphereGeometry(0.023, 12, 10).scale(0.35, 1.15, 0.75), 0.092 * s, -0.004, 0.006));
+  piece([skull, ...ears, limb(V(0, 0.012, -0.094), V(0, -0.027, -0.108), 0.005, 0.009, 10), at(new THREE.SphereGeometry(0.0102, 12, 10), 0, -0.029, -0.103)], skin, head);
+  const face = drawn(512, 256, (ctx) => {
+    for (const [x, s] of [[156, -1], [356, 1]]) {
+      ctx.save(); ctx.translate(x, 134); ctx.scale(s * 1.1, 1.1);
+      ctx.beginPath(); ctx.moveTo(-42, 7); ctx.quadraticCurveTo(-6, -30, 42, -3); ctx.quadraticCurveTo(8, 25, -42, 7); ctx.closePath();
+      ctx.fillStyle = '#f0e8e0'; ctx.fill(); ctx.save(); ctx.clip();
+      ctx.fillStyle = '#5b3a22'; ctx.beginPath(); ctx.arc(0, -2, 19, 0, 7); ctx.fill();
+      ctx.fillStyle = '#100b08'; ctx.beginPath(); ctx.arc(0, -2, 8.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-6 * s, -10, 4, 0, 7); ctx.fill(); ctx.restore();
+      ctx.lineCap = 'round'; ctx.strokeStyle = '#241710'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-43, 7); ctx.quadraticCurveTo(-6, -33, 44, -4); ctx.stroke();
+      ctx.strokeStyle = '#33221a'; ctx.lineWidth = b.brow; ctx.beginPath(); ctx.moveTo(-44, -36); ctx.quadraticCurveTo(8, -56, 58, -36); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#8c4c42'; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(216, 246); ctx.quadraticCurveTo(256, 255, 296, 246); ctx.stroke();
+  });
+  head.add(new THREE.Mesh(front(0.0974, 0.86, 1.1, 2.12, [0.93, 1.23, 1]), new THREE.MeshStandardMaterial({ map: face, transparent: true, roughness: 0.5, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0.2, side: THREE.DoubleSide, depthWrite: false })));
+
+  const long = kind === 'woman';
+  const cap = new THREE.SphereGeometry(0.104, 34, 20, 0, Math.PI * 2, 0, Math.PI * (long ? 0.62 : 0.6)), cp = cap.attributes.position;
+  for (let i = 0; i < cp.count; i++) { // open at the face
+    const x = cp.getX(i), z = cp.getZ(i), low = long ? 0.07 - Math.abs(x) * 0.5 : 0.066;
+    if (z < (long ? -0.02 : -0.012) && cp.getY(i) < low) cp.setY(i, low);
+    cp.setXYZ(i, x * 0.96, cp.getY(i) * 1.21, z * 1.02);
+  }
+  cap.computeVertexNormals();
+  const strands = [cap];
+  if (long) { // to the shoulders, behind the ears
+    const g = new THREE.CylinderGeometry(0.1, 0.112, 0.25, 48, 12, true, -Math.PI * 0.52, Math.PI * 1.04), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getX(i), p.getZ(i)), t = 0.5 - p.getY(i) / 0.25, k = 1 + 0.03 * Math.sin(a * 21) * (0.3 + t) - 0.14 * Math.max(0, t - 0.75);
+      p.setXYZ(i, p.getX(i) * k, 0.03 - t * 0.25, p.getZ(i) * k + 0.004);
+    }
+    g.computeVertexNormals();
+    strands.push(g);
+    for (const s of [-1, 1]) strands.push(lock([V(0.006 * s, 0.121, -0.05), V(0.052 * s, 0.098, -0.074), V(0.085 * s, 0.035, -0.052), V(0.1 * s, -0.05, -0.018), V(0.106 * s, -0.14, 0.006), V(0.098 * s, -0.215, 0.008)], 0.021, 0.8));
+  } else for (let i = 0; i < 9; i++) { // short, brushed to one side
+    const u = (i - 4) / 4;
+    strands.push(lock([V(u * 0.066 + 0.012, 0.118 - 0.018 * u * u, 0.0), V(u * 0.07, 0.116 - 0.024 * u * u, -0.058), V(u * 0.074 - 0.014, 0.085 - 0.016 * u * u, -0.086 + 0.026 * u * u)], 0.02, 0.6));
+  }
+  piece(strands, hair, head);
+
+  body.userData.live = (time) => { head.rotation.y = Math.sin(time * 0.32) * 0.045; };
+  body.userData.top = b.head + 0.15;
+  return body;
+}
+const man = (color) => basic('man', color);
+const woman = (color) => basic('woman', color);
+
+const LOOKS = { crow, enyo, man, woman };
+export const BASIC = ['woman', 'man']; // the ones anyone may choose; the others belong to a name
 
 // -> a figure for this look, or null if there is none by that name
-export function figure(look) {
-  return Object.hasOwn(LOOKS, look || '') ? LOOKS[look]() : null;
+export function figure(look, color = '#7f8c8d') {
+  return Object.hasOwn(LOOKS, look || '') ? LOOKS[look](color) : null;
 }

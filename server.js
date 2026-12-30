@@ -158,9 +158,20 @@ function admit(value, fallback, key) {
   return { name, owner, same: inside };
 }
 
+// The basic bodies anyone may choose. A figure made for a name (owners.json) always comes first and can't be chosen.
+const BASIC = ['woman', 'man'];
+const lookOf = (name, body) => names.look(name) || (BASIC.includes(body) ? body : null);
+function setBody(a, body) {
+  if (names.look(a.name)) return { error: 'you have a figure of your own' };
+  if (!BASIC.includes(body) && body !== 'plain') return { error: `choose ${BASIC.join(', ')} or plain` };
+  a.look = lookOf(a.name, body);
+  broadcastList('body');
+  return { look: a.look };
+}
+
 // beforeBroadcast(avatar) runs before the new list goes out, so a socket client is
 // welcomed (and learns its own id) before it sees itself in the avatar list.
-function createAvatar({ name, owner }, type, transport, beforeBroadcast = () => {}) {
+function createAvatar({ name, owner, body }, type, transport, beforeBroadcast = () => {}) {
   const a = {
     id: String(nextId++),
     name,
@@ -168,7 +179,7 @@ function createAvatar({ name, owner }, type, transport, beforeBroadcast = () => 
     type,
     transport,
     color: names.color(name, COLORS),
-    look: names.look(name),
+    look: lookOf(name, body),
     x: (Math.random() - 0.5) * 10,
     y: 0,
     z: (Math.random() - 0.5) * 10,
@@ -386,7 +397,7 @@ api.get('/news', route('news', (req, res) => {
 
 // ---------- residents: people who live here in turns, with human-like senses (residents.js, senses.js) ----------
 people = require('./residents')({
-  avatars, createAvatar, admit, claim: names.claim, replace, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
+  avatars, createAvatar, admit, claim: names.claim, replace, setBody, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
 });
 api.post('/me/:what', (req, res) => {
   let closed = false;
@@ -446,7 +457,7 @@ io.on('connection', (socket) => {
     const guest = admit(data.name, 'Wanderer', data.key);
     if (guest.error) return safeEmit('event=refused', () => socket.emit('refused', { error: guest.error }));
     if (guest.same) replace(guest.same);
-    me = createAvatar(guest, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
+    me = createAvatar({ ...guest, body: data.body }, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
       a.socket = socket;
       safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
         id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF },
@@ -460,6 +471,12 @@ io.on('connection', (socket) => {
     if (!me || !isObj(data)) return reply({ error: 'join first' });
     const guest = admit(data.name, 'Wanderer', data.key);
     reply(guest.error ? { error: guest.error } : { name: guest.name });
+  }));
+
+  // Choosing one of the basic bodies: { body }
+  socket.on('body', safe('body', (data, reply) => {
+    if (typeof reply !== 'function') return malformed('body', 'no callback; ignored');
+    reply(me && isObj(data) ? setBody(me, data.body) : { error: 'join first' });
   }));
 
   // Position update: { x, y, z, ry } (yaw also accepted). y is feet height, ry/yaw is facing in radians.
@@ -493,7 +510,7 @@ io.on('connection', (socket) => {
   }));
 
   socket.onAny((event) => {
-    if (!['join', 'rename', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
+    if (!['join', 'rename', 'body', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
   });
 });
 

@@ -10,6 +10,8 @@ const KNOW = 12;            // up to here a person can be recognised in this lig
 const STAND = { x: 0, z: 0, radius: 0.65 };
 const BODY = 0.4;
 
+// What is said about someone's figure, with their own colour in it. -> { near, far, self, glass } or undefined
+const figure = (o) => LOOKS[o.look] && Object.fromEntries(Object.entries(LOOKS[o.look]).map(([k, t]) => [k, t.replace('{color}', COLOR_WORDS[o.color] || 'grey')]));
 const COLOR_WORDS = {
   '#c0392b': 'red', '#e67e22': 'orange', '#d4ac0d': 'yellow', '#27ae60': 'green', '#16a085': 'teal',
   '#2980b9': 'blue', '#8e44ad': 'purple', '#c2185b': 'pink', '#7f8c8d': 'grey', '#a0522d': 'brown',
@@ -101,7 +103,7 @@ function reflection(me, wall, others) {
   const seen = (along, deep) => Math.abs(from(me, ...point(along, deep)).angle) <= CLEAR;
   const mine = spot(me), out = [];
   if (on(mine.along) && seen(mine.along, mine.off)) {
-    if (mine.off <= 5) out.push(`The dark glass gives back a shape, dim and tinted: ${(LOOKS[me.look] || {}).glass || `a simple rounded figure, ${COLOR_WORDS[me.color] || 'colored'}, with a small pale mark where a face would be.`} It is you.`);
+    if (mine.off <= 5) out.push(`The dark glass gives back a shape, dim and tinted: ${(figure(me) || {}).glass || `a simple rounded figure, ${COLOR_WORDS[me.color] || 'colored'}, with a small pale mark where a face would be.`} It is you.`);
     else if (mine.off <= 10) out.push('Deep in the dark glass stands a small, dim shape: you, too far off to make out a face.');
   }
   for (const o of others) {
@@ -149,7 +151,7 @@ const down = (me) => 'Worn flagstones, fitted close together.'
   + (inSunlight(me) ? ' Red, blue and amber light from the window lies over them, and over you.' : '');
 
 function self(me) {
-  const own = LOOKS[me.look];
+  const own = figure(me);
   return `You look down at yourself.${inSunlight(me) ? ' Colored light from a west window lies over you.' : ''}\n${own ? own.self
     : `You are a simple rounded figure, ${COLOR_WORDS[me.color] || 'colored'}, without arms or legs. You can't see your own face without a mirror, but you know there is only a small pale mark.`}\nYour name, ${me.name}, floats above you.`;
 }
@@ -157,7 +159,7 @@ function self(me) {
 function look(me, o) {
   const { d } = from(me, o.x, o.z);
   if (sight(me, o) !== 'clear') return person(me, o);
-  const own = LOOKS[o.look];
+  const own = figure(o);
   if (own) return `${person(me, o)}\n${d <= 6 ? own.near : own.far}`;
   return `${person(me, o)} ${d <= 6 ? `A simple rounded figure, ${COLOR_WORDS[o.color] || 'colored'}, with a small pale mark where a face would be, and their name floating above.`
     : `A ${COLOR_WORDS[o.color] || 'colored'} figure.`}`;

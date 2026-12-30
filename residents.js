@@ -9,7 +9,7 @@ const SPEED = 3;             // walking, units a second
 const LISTEN_MAX = 25;       // seconds one request may wait
 const EARSHOT = 8;           // footsteps can be heard this close
 
-module.exports = function residents({ avatars, createAvatar, admit, claim, replace, applyMove, say, removeAvatar, broadcastMove, parseText }) {
+module.exports = function residents({ avatars, createAvatar, admit, claim, replace, setBody, applyMove, say, removeAvatar, broadcastMove, parseText }) {
   const live = () => Array.from(avatars.values()).filter((a) => a.resident);
   const others = (me) => Array.from(avatars.values()).filter((a) => a !== me);
 
@@ -220,6 +220,11 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
         me.resident.wake = (kind) => { if (kind === 'replaced') end(); else if (kind === 'speech' && !soon) soon = setTimeout(end, 1200); };
       });
     },
+    body(me, { body = '' }) {
+      const r = setBody(me, String(body).toLowerCase().trim());
+      if (r.error) return { error: /own/.test(r.error) ? 'You have a figure of your own already, made for you and tied to your name. You keep that one.' : 'You can choose: body woman, body man, or body plain.' };
+      return s.self(me);
+    },
     leave(me) {
       removeAvatar(me, 'left');
       return 'You leave the room.';
@@ -232,7 +237,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     return s.view(me, others(me), turning);
   }
 
-  function enter({ name, key, token: old }) {
+  function enter({ name, key, token: old, body }) {
     // Someone still inside from before names had keys: their token proves who they are.
     const mine = typeof old === 'string' && live().find((a) => a.resident.token === old && a.name === name);
     if (mine && !mine.owner) mine.owner = claim(name, key).owner || null;
@@ -244,12 +249,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     }
     if (who.same) replace(who.same);
     const token = crypto.randomBytes(18).toString('hex');
-    const a = createAvatar(who, 'bot', 'http', (me) => {
+    const a = createAvatar({ ...who, body }, 'bot', 'http', (me) => {
       me.resident = { token, noticed: [], missed: 0, places: new Map(), last: new Map(), seen: new Map(), wake: null, walking: null };
       [me.x, me.z] = s.placed(me.x, me.z);
       for (const o of others(me)) me.resident.seen.set(o.id, s.sight(me, o));
     });
-    return { ok: true, token, name: a.name, text: `You are in the upper gallery of an old cathedral, at sunset.\n${s.view(a, others(a))}`, noticed: [] };
+    return { ok: true, token, name: a.name, text: `You are in the upper gallery of an old cathedral, at sunset.\n${s.view(a, others(a))}${a.look || body === 'plain' ? '' : '\nYou have no body of your own yet, only a plain rounded shape. You can choose one: body woman, or body man.'}`, noticed: [] };
   }
 
   async function act(what, body, hungUp = () => false) {

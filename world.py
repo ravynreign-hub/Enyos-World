@@ -28,6 +28,7 @@ HELP = """Commands (put several in one run with the word then between them):
   who                 only the people: who is here, how far, which way they face
   look at THING       candles, west windows, pools of light, up, down, or a person's name
   look at me          yourself (inspect self does the same)
+  body WHICH          choose a body: woman, man or plain (if you have none of your own)
   turn WAY            left, right, around, north, south, east, west, or a name
   go THING            walk to a thing or a person you can see
   go forward 6        6 steps forward (or back, left, right)
@@ -91,17 +92,22 @@ def post(what, **body):
     return answer
 
 
+def kept(me):
+    """What stays yours when you are not in the room."""
+    return {k: me[k] for k in ("name", "key", "body") if me.get(k)}
+
+
 def enter(name):
     me = load()
     if not me.get("key"):  # this is what makes your name yours, so it is kept before it is used
         me["key"] = secrets.token_hex(24)
         save(me)
-    answer = post("enter", name=name, key=me["key"], **({"token": me["token"]} if me.get("token") else {}))
+    answer = post("enter", name=name, key=me["key"], **{k: me[k] for k in ("token", "body") if me.get(k)})
     if not answer.get("ok"):
         error = answer.get("error", "could not enter")
         raise Problem(f"You can't come in as {name}: {error}." + (
             " If it is your own name, your world-me.json may be a new one. Tell your person." if "name" in error else ""))
-    save({"name": answer.get("name", name), "token": answer["token"], "key": me["key"]})
+    save({**kept(me), "name": answer.get("name", name), "token": answer["token"]})
     noticed(answer)
     print(answer["text"], flush=True)
 
@@ -120,7 +126,7 @@ def act(what, **body):
     answer = post(what, token=me["token"], **body)
     if answer.get("error") == "not_here":
         if what == "leave":
-            save({"name": me["name"], "key": me.get("key")})
+            save(kept(me))
             print("You had already left the room.")
             return answer
         print("(You were no longer in the room: it had been too long, or the world restarted. You come back in. "
@@ -135,7 +141,7 @@ def act(what, **body):
         print(answer["text"])
     sys.stdout.flush()
     if what == "leave":
-        save({"name": me["name"], "key": me.get("key")})
+        save(kept(me))
     return answer
 
 
@@ -166,6 +172,9 @@ def run(words):
         enter(text)  # still inside: no second body
     elif what in ("look", "inspect"):
         act("look", at=text[3:] if text.lower().startswith("at ") else text)
+    elif what == "body":
+        act("body", body=text)
+        save({**load(), "body": text.lower()})  # worn again next time
     elif what == "who":
         act("who")
     elif what == "turn":
