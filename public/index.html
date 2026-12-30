@@ -103,6 +103,7 @@
     <button id="menu-back"><span>Back to the room</span></button>
     <button id="menu-talk"><span>Talk</span><span>Enter</span></button>
     <button id="menu-full"><span>Full screen</span><span>F</span></button>
+    <button id="menu-sound"><span>Sound: on</span><span>M</span></button>
     <button id="menu-body"><span>Change body</span></button>
     <button id="menu-name"><span>Change name</span></button>
     <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>Jump</dt><dd>Space</dd><dt>Interact</dt><dd>E</dd><dt>Emotes</dt><dd>hold Q, or /wave</dd><dt>This menu</dt><dd>Esc</dd></dl>
@@ -113,6 +114,7 @@
   <script type="module">
     import * as THREE from 'three';
     import { figure, PARTS } from './looks.js';
+    import { makeSounds } from './sounds.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -125,6 +127,7 @@
     const BAYS = 3;              // 3x3 rib-vaulted bays
     const BAY = (ROOM_HALF * 2) / BAYS;
     const WIN = { w: 3.0, sill: 2.4, top: 9.4, arch: 3.2 }; // lancet window: rect to `top`, pointed arch above
+    const DOOR = { z: -3.2, hw: 0.85, spring: 2.1, rise: 0.95 }; // in the east wall, where the last sun falls. Keep z in step with senses.js and sounds.js
     const LOW_SILL = 0.5;        // the dark windows come down almost to the floor, so that people can see themselves in them
     // Layers: 0 everything, 1 your own body (only mirrors show it), 2 names (mirrors leave them out)
     const OWN = 1, NAMES = 2;
@@ -323,6 +326,28 @@
       pts.push(new THREE.Vector2(cx - hw, WIN.top));
       return pts;
     }
+    // The same pointed shape for the door, `more` wider all around.
+    function doorOutline(more = 0, base = 0) {
+      const hw = DOOR.hw + more, pts = [new THREE.Vector2(DOOR.z - hw, base), new THREE.Vector2(DOOR.z + hw, base)];
+      for (let i = 0; i <= 14; i++) { const t = 1 - i / 7; pts.push(new THREE.Vector2(DOOR.z + t * hw, DOOR.spring + (DOOR.rise + more) * pointed(t))); }
+      return pts;
+    }
+    // Old oak planks, with a keyhole under where the ring hangs.
+    function drawOak(ctx, w, h) {
+      const r = rng(41), planks = 6, pw = w / planks;
+      ctx.fillStyle = '#0e0906';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < planks; i++) {
+        const k = 0.8 + r() * 0.35;
+        ctx.fillStyle = rgb([84, 55, 34], k);
+        ctx.fillRect(i * pw + 1.5, 0, pw - 3, h);
+        for (let n = 0; n < 26; n++) { // grain
+          const x = i * pw + 3 + r() * (pw - 6);
+          ctx.strokeStyle = r() < 0.6 ? 'rgba(20,10,4,0.3)' : 'rgba(170,120,75,0.13)';
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.bezierCurveTo(x + r() * 4 - 2, h * 0.3, x + r() * 4 - 2, h * 0.7, x + r() * 4 - 2, h); ctx.stroke();
+        }
+      }
+    }
     const WIN_APEX = WIN.top + WIN.arch;
     const bayCenters = Array.from({ length: BAYS }, (_, i) => -ROOM_HALF + BAY * (i + 0.5));
 
@@ -370,6 +395,40 @@
     const wallHeight = WALL_H + VAULT_RISE + 0.5;
     const outer = ROOM_HALF + WALL_T;
 
+    // The door: oak planks on iron hinges, under a stone arch. `door.shake` runs down after someone has tried it.
+    const door = { shake: 0, leaf: new THREE.Group(), ring: null };
+    function makeDoor() {
+      const all = new THREE.Group(), { leaf } = door, ironMat = new THREE.MeshStandardMaterial({ color: 0x3a3632, metalness: 0.55, roughness: 0.5 });
+      const frame = new THREE.Shape(doorOutline(0.22));
+      frame.holes.push(new THREE.Path(doorOutline(0, 0.01)));
+      const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(frame, { depth: 0.14, bevelEnabled: false }), trimMat);
+      arch.position.z = WALL_T;
+      const step = new THREE.Mesh(new THREE.BoxGeometry(DOOR.hw * 2, 0.07, 0.6), trimMat);
+      step.position.set(DOOR.z, 0.035, WALL_T - 0.22);
+
+      const geo = new THREE.ShapeGeometry(new THREE.Shape(doorOutline())), uv = geo.attributes.uv, pos = geo.attributes.position;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - DOOR.z) / (DOOR.hw * 2) + 0.5, pos.getY(i) / (DOOR.spring + DOOR.rise));
+      const oak = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: canvasTexture(384, 640, drawOak), roughness: 0.75 }));
+      const iron = [], put = (g, x, y, z = 0.02) => { g.translate(DOOR.z + x, y, z); iron.push(g.index ? g.toNonIndexed() : g); };
+      for (const y of [0.55, 1.95]) { // hinges
+        put(new THREE.BoxGeometry(1.3, 0.09, 0.035), -0.2, y);
+        put(new THREE.TorusGeometry(0.075, 0.02, 6, 14), 0.52, y);
+        put(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 8), -DOOR.hw + 0.03, y, 0.03);
+      }
+      for (const y of [0.25, 0.9, 1.25, 1.6, 2.3]) for (let i = 0; i < 6; i++) put(new THREE.SphereGeometry(0.02, 6, 4), -0.71 + i * 0.284, y, 0.01); // nails
+      put(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 12).rotateX(Math.PI / 2), 0.57, 1.22);
+      put(new THREE.BoxGeometry(0.1, 0.17, 0.02), 0.57, 0.93, 0.01);
+      door.ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.017, 8, 20).translate(0, -0.1, 0), ironMat);
+      door.ring.position.set(DOOR.z + 0.57, 1.22, 0.06);
+      const hole = new THREE.MeshBasicMaterial({ color: 0x050302 });
+      const keyhole = [new THREE.CircleGeometry(0.018, 10).translate(0, 0.025, 0), new THREE.PlaneGeometry(0.016, 0.06)].map((g) => { const m = new THREE.Mesh(g, hole); m.position.set(DOOR.z + 0.57, 0.93, 0.022); return m; });
+      leaf.add(oak, new THREE.Mesh(mergeGeometries(iron), ironMat), door.ring, ...keyhole);
+      leaf.position.z = WALL_T * 0.55;
+      all.add(arch, step, leaf);
+      all.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+      return all;
+    }
+
     const mirrors = [];
     wallDefs.forEach(({ rot, sunlit }, wi) => {
       const base = sunlit ? WIN.sill : LOW_SILL, panes = [];
@@ -383,6 +442,8 @@
         new THREE.Vector2(outer, wallHeight), new THREE.Vector2(-outer, wallHeight),
       ]);
       bayCenters.forEach((cx) => shape.holes.push(new THREE.Path(windowOutline(cx, base))));
+      const withDoor = wi === 3;
+      if (withDoor) shape.holes.push(new THREE.Path(doorOutline(0, 0.01)));
       const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: WALL_T, bevelEnabled: false }), wallMat);
       wall.castShadow = true;
       wall.receiveShadow = true;
@@ -393,10 +454,14 @@
       ledge.position.set(0, WALL_H - 0.15, WALL_T + 0.15);
       ledge.castShadow = ledge.receiveShadow = true;
       group.add(ledge);
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(ROOM_HALF * 2, 0.4, 0.2), trimMat);
-      plinth.position.set(0, 0.2, WALL_T + 0.1);
-      plinth.receiveShadow = true;
-      group.add(plinth);
+      const side = DOOR.hw + 0.22;
+      for (const [a, b] of withDoor ? [[-ROOM_HALF, DOOR.z - side], [DOOR.z + side, ROOM_HALF]] : [[-ROOM_HALF, ROOM_HALF]]) {
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.4, 0.2), trimMat);
+        plinth.position.set((a + b) / 2, 0.2, WALL_T + 0.1);
+        plinth.receiveShadow = true;
+        group.add(plinth);
+      }
+      if (withDoor) group.add(makeDoor());
 
       // Engaged column shafts rising to the vault ribs at each bay division.
       for (let i = 0; i <= BAYS; i++) {
@@ -689,6 +754,29 @@
       } catch { /* the browser said no: stay as we are */ }
     }
     document.addEventListener('fullscreenchange', () => { fullBtn.firstChild.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
+    // Sound begins with the first key or click: browsers allow none before that. M, or the menu, turns it off.
+    let sounds = null, heardLit = null, soundOn = localStorage.getItem('gothic-sound') !== 'off';
+    const soundBtn = document.getElementById('menu-sound');
+    const showSound = () => { soundBtn.firstChild.textContent = `Sound: ${soundOn ? 'on' : 'off'}`; };
+    function wakeSound() {
+      if (!soundOn || !window.AudioContext) return;
+      if (!sounds) {
+        const ctx = new AudioContext();
+        sounds = { ctx, ...makeSounds(ctx) };
+        sounds.on(true);
+      } else if (sounds.ctx.state === 'suspended' && !document.hidden) sounds.ctx.resume();
+    }
+    function switchSound() {
+      soundOn = !soundOn;
+      localStorage.setItem('gothic-sound', soundOn ? 'on' : 'off');
+      showSound();
+      wakeSound();
+      sounds?.on(soundOn);
+    }
+    showSound();
+    soundBtn.addEventListener('click', () => { soundBtn.blur(); switchSound(); });
+    for (const what of ['keydown', 'mousedown']) document.addEventListener(what, wakeSound, true);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) sounds?.ctx.suspend(); else if (sounds) wakeSound(); });
     let menuSince = 0;
     function openMenu() {
       if (!joined || asking() || isOpen(menu)) return;
@@ -737,6 +825,7 @@
         return;
       }
       if (e.code === 'KeyF' && !e.repeat && joined && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { closeMenu(); fullScreen(); return; }
+      if (e.code === 'KeyM' && !e.repeat && joined && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { switchSound(); if (!isOpen(menu)) addNote(`Sound is ${soundOn ? 'on' : 'off'}.`); return; }
       const onButton = /^(?:BUTTON|SELECT|INPUT)$/.test(e.target.tagName); // there, Enter belongs to the button
       const talk = e.key === 'Enter' && !e.repeat && !onButton;
       if (isOpen(menu) && (talk || e.code === 'KeyE') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
@@ -1017,6 +1106,8 @@
       }
       const c = off(0, 0);
       if (c.d <= 2.7 && c.angle <= 35 && (!best || c.angle < best.angle)) best = { at: 'candles', label: lit ? 'Candles' : 'Candles (out)', angle: c.angle };
+      const way = off(ROOM_HALF, DOOR.z);
+      if (way.d <= 2.7 && way.angle <= 40 && (!best || way.angle < best.angle)) best = { at: 'door', label: 'Door', angle: way.angle };
       if (best) return best;
       for (const [far, along, turned] of [[ROOM_HALF + p.z, p.x, 0], [ROOM_HALF - p.z, p.x, Math.PI], [ROOM_HALF - p.x, p.z, -Math.PI / 2]]) {
         const pane = Math.min(...[-10, 0, 10].map((k) => Math.abs(along - k)));
@@ -1127,6 +1218,8 @@
     // The candles, as the world has them; the light fades up and down.
     let lit = true, glow = 1;
     socket.on('candles', (now) => { lit = now.lit; });
+    socket.on('door', () => { door.shake = 0.7; if (soundOn) sounds?.door(); });
+    socket.on('bell', () => { if (soundOn) sounds?.bell(); });
     socket.on('notice', ({ text }) => addNote(text));
     socket.on('gesture', ({ id, how }) => {
       if (id === myId && how === 'jump') return; // already in the air
@@ -1327,6 +1420,17 @@
         f.visible = glow > 0.05;
         f.scale.y = 2.4 + Math.sin(time * 14 + f.userData.phase) * 0.35;
         f.position.x += Math.sin(time * 11 + f.userData.phase) * 0.0004;
+      }
+
+      if (door.shake > 0) { // someone tries the door
+        door.shake = Math.max(0, door.shake - dt);
+        door.leaf.position.z = WALL_T * 0.55 + Math.sin(door.shake * 60) * 0.008 * door.shake;
+        door.ring.rotation.z = Math.sin(door.shake * 9) * 0.6 * door.shake;
+      }
+      if (sounds) {
+        const f = camera.getWorldDirection(new THREE.Vector3());
+        sounds.place(camera.position.toArray(), f.toArray());
+        if (heardLit !== lit) sounds.candles(heardLit = lit);
       }
 
       // Dust drifts slowly down-beam and gently sinks; recycled when it leaves.

@@ -137,7 +137,7 @@ test('a visit: sight, hearing, live chat and staying in', async () => {
   assert.match(r.noticed.join('\n'), /You hear someone arrive|has appeared/);
   assert.match(r.text, /Crow is|Someone is far off/);
   assert.match((await act('say', t, { text: 'Hm.' })).text, /You say: "Hm\."/);
-  assert.match((await act('go', t, { to: 'door' })).text, /no door/);
+  assert.match((await act('go', t, { to: 'stairs' })).text, /no stair[^]*door in the east wall/);
   assert.match((await act('go', t, { to: 'piano' })).text, /north, east, south or west windows/);
 
   await act('leave', t);
@@ -325,6 +325,61 @@ test('E and use: candles, people, and who notices', async () => {
   await me('leave', t); await b.send('42["leave"]');
 });
 
+test('the door is locked, and whoever is there sees or hears it tried', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Bryony', key: '4'.repeat(48) });
+  const { token: u } = await me('enter', undefined, { name: 'Clary', key: '3'.repeat(48) });
+  await me('go', t, { to: 'candles' }); await me('go', u, { to: 'candles' });
+  assert.match((await me('use', t, { at: 'door' })).text, /too far from the door. First: go door/);
+  assert.match((await me('look', t, { at: 'the door' })).text, /pointed door of dark wood/);
+  const went = await me('go', t, { to: 'door' });
+  assert.match(went.text, /Straight ahead, about 3 steps away, between two windows of the east wall: a pointed door/);
+  assert.match((await me('look', t, { at: 'door' })).text, /dark oak[^]*keyhole/);
+  await me('turn', u, { to: 'door' }); await me('go', u, { to: 'forward', steps: 5 }); await me('look', u);
+  assert.match((await me('use', t, { at: 'door' })).text, /It is locked\./);
+  assert.match((await me('look', u)).noticed.join('\n'), /Bryony tries the door, .*It stays shut\./);
+  await me('turn', u, { to: 'west' }); await sleep(1600); await me('look', u);
+  await me('use', t, { at: 'the door' });
+  const heard = (await me('look', u)).noticed.join('\n');
+  assert.match(heard, /You hear an iron latch rattle, behind you/); assert.doesNotMatch(heard, /Bryony/);
+
+  const b = await browser('Sorrel', '2'.repeat(48));
+  await b.send(`42${JSON.stringify(['move', { x: 0, y: 0, z: 6, ry: 0 }])}`);
+  assert.match((await b.ask('interact', { at: 'door' })).error, /too far from the door/);
+  await b.send(`42${JSON.stringify(['move', { x: 13, y: 0, z: -3, ry: -1.57 }])}`); await sleep(1500);
+  const card = await b.ask('interact', { at: 'door' });
+  assert.equal(card.title, 'The door'); assert.match(card.text, /It is locked\.$/); assert.deepEqual(card.choices, []);
+  await b.ask('interact', {}); assert.ok(b.got.some(([e]) => e === 'door'));
+  await b.send('42["leave"]');
+
+  // How it sounds, when nobody speaks: a draught at the door, and no candles from there.
+  const quiet = await me('listen', t, { seconds: 0 });
+  assert.match(quiet.sounds, /draught sighs under the door, straight ahead/); assert.doesNotMatch(quiet.sounds, /candles/);
+  await me('go', u, { to: 'candles' }); assert.match((await me('listen', u, { seconds: 0 })).sounds, /candles are close/);
+  await me('leave', t); await me('leave', u);
+});
+
+test('the candles are heard less from farther off, and not at all when out', () => {
+  const at = (z) => s.sounds({ x: 0, z, ry: 0 });
+  assert.match(at(1.5), /close, straight ahead: the flames flutter/); assert.match(at(5), /flutter faintly/); assert.doesNotMatch(at(12), /candles/);
+  s.room.lit = false;
+  assert.match(at(1.5), /make no sound/); assert.doesNotMatch(at(5), /candles/);
+  s.room.lit = true;
+  // Browsers hear them from the same places.
+  const heard = fs.readFileSync(path.join(ROOT, 'public', 'sounds.js'), 'utf8'), page = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  assert.ok(heard.includes(`DOOR = [${s.DOOR.x}, 1.1, ${s.DOOR.z}]`)); assert.ok(page.includes(`DOOR = { z: ${s.DOOR.z},`));
+});
+
+test('a bell rings outside every 15 minutes, for everyone', (c) => {
+  c.mock.timers.enable({ apis: ['setInterval'] });
+  const rung = [], nem = { x: 0, z: 5, ry: 0, resident: { noticed: [], wake: null } }, avatars = new Map();
+  require('../residents')({ avatars, broadcast: (e) => rung.push(e) });
+  c.mock.timers.tick(15 * 60000); assert.equal(rung.length, 0); // nobody there to hear it
+  avatars.set('1', nem);
+  c.mock.timers.tick(15 * 60000); c.mock.timers.tick(15 * 60000);
+  assert.deepEqual(rung, ['bell', 'bell']);
+  assert.deepEqual(nem.resident.noticed.map((n) => n.text), ['Far away, outside, a bell rings once.']); // told once, however often it rang
+});
+
 test('a wave without a name says who it was for', async () => {
   const { token: t } = await me('enter', undefined, { name: 'Sedge', key: '6'.repeat(48) });
   await me('go', t, { to: 'candles' }); await me('go', t, { to: 'north windows' });
@@ -339,8 +394,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 1, mark: '34155dcdc19f876d' },
-    'world-guide.md': { version: 1, mark: '8ec6f8a524303efb' },
+    'world.py': { version: 2, mark: 'ee0fad1bb01ea8e4' },
+    'world-guide.md': { version: 2, mark: '54b0b8e07244a036' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 

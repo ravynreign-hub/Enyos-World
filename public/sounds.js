@@ -1,0 +1,117 @@
+// The sounds of the room, made here from noise and a few tones: nothing is loaded.
+// Whatever has a place (the candles, the door) gets quieter as you walk away from it, and comes from its own side.
+// Keep the places in step with senses.js, which tells nems the same in words.
+export const CANDLES = [0, 1.95, 0], DOOR = [15, 1.1, -3.2];
+
+export function makeSounds(ctx, to = ctx.destination) {
+  const sr = ctx.sampleRate, now = () => ctx.currentTime;
+  const gain = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const filter = (type, frequency, Q = 0.7) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = frequency; f.Q.value = Q; return f; };
+  const chain = (...nodes) => { nodes.reduce((a, b) => { a.connect(b); return b; }); return nodes[0]; };
+  const master = gain(0);
+  master.connect(to);
+
+  // A long stone hall answers everything with a soft tail.
+  const hall = ctx.createConvolver(), tail = ctx.createBuffer(2, Math.round(sr * 3.2), sr);
+  for (let c = 0; c < 2; c++) {
+    const d = tail.getChannelData(c);
+    let v = 0;
+    for (let i = 0; i < d.length; i++) { const t = i / sr; v += ((Math.random() * 2 - 1) - v) * (0.5 * Math.exp(-t) + 0.08); d[i] = v * Math.exp(-t * 2.1) * Math.min(1, t * 60); }
+  }
+  hall.buffer = tail;
+  chain(hall, master);
+
+  // Noise that repeats without a seam: the end is blended into the beginning.
+  function loop(seconds, loud, fill) {
+    const n = Math.round(seconds * sr), f = Math.round(sr / 2), raw = new Float32Array(n + f), buffer = ctx.createBuffer(1, n, sr), d = buffer.getChannelData(0);
+    fill(raw);
+    for (let i = 0; i < n; i++) d[i] = i < f ? raw[i] * Math.sqrt(i / f) + raw[n + i] * Math.sqrt(1 - i / f) : raw[i];
+    let sum = 0;
+    for (const v of d) sum += v * v;
+    const k = loud / Math.sqrt(sum / n);
+    for (let i = 0; i < n; i++) d[i] *= k;
+    const s = ctx.createBufferSource();
+    s.buffer = buffer;
+    s.loop = true;
+    s.start();
+    return s;
+  }
+  const soft = (speed) => (raw) => { let v = 0; for (let i = 0; i < raw.length; i++) raw[i] = v += ((Math.random() * 2 - 1) - v) * speed; };
+  function swaying(base, waves) { // slowly louder and softer
+    const g = gain(base);
+    for (const [every, much] of waves) { const o = ctx.createOscillator(), m = gain(much); o.frequency.value = 1 / every; o.connect(m); m.connect(g.gain); o.start(); }
+    return g;
+  }
+  function at([x, y, z], near, falls) {
+    const p = ctx.createPanner();
+    Object.assign(p, { panningModel: 'HRTF', distanceModel: 'exponential', refDistance: near, rolloffFactor: falls });
+    p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z;
+    return p;
+  }
+
+  // Air, high in the vault. It has no place of its own.
+  chain(loop(17, 0.006, soft(0.03)), filter('lowpass', 240), swaying(0.7, [[23, 0.2], [37, 0.15]]), master);
+  chain(loop(13, 0.012, soft(0.4)), filter('bandpass', 430, 3), swaying(0.12, [[29, 0.06], [43, 0.05]]), master);
+
+  // The candles: a low flutter, and now and then a wick that crackles.
+  const burning = gain(1), candles = at(CANDLES, 1.2, 1.4);
+  chain(loop(23, 0.03, (raw) => {
+    let v = 0, low = 0, want = 0.5, breath = 0.5;
+    for (let i = 0; i < raw.length; i++) {
+      if (i % Math.round(sr / 9) === 0) want = 0.25 + Math.random() ** 2;
+      breath += (want - breath) * (12 / sr);
+      v += ((Math.random() * 2 - 1) - v) * 0.06;
+      low += (v - low) * 0.008;
+      raw[i] = (v - low) * breath;
+    }
+    for (let i = 0; i < raw.length; i += Math.round(-Math.log(1 - Math.random()) * sr * 0.8)) {
+      const loud = 0.08 + 0.3 * Math.random() ** 3, long = sr * (0.0008 + Math.random() * 0.003);
+      for (let k = 0; k < long * 6 && i + k < raw.length; k++) raw[i + k] += (Math.random() * 2 - 1) * loud * Math.exp(-k / long);
+      i++;
+    }
+  }), burning, candles, master);
+
+  // A thin draught under the door.
+  chain(loop(19, 0.32, soft(0.6)), filter('bandpass', 700, 2.2), swaying(0.5, [[11, 0.25], [17, 0.2]]), at([DOOR[0], 0.1, DOOR[2]], 0.8, 2), master);
+
+  const knock = (when, tone, loud, long, into) => { // a short burst of filtered noise
+    const n = Math.round(sr * long * 6), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0), s = ctx.createBufferSource();
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * long));
+    s.buffer = b;
+    chain(s, filter('bandpass', tone, 4), gain(loud), into);
+    s.start(when);
+  };
+
+  return {
+    // Where you are, and which way you look.
+    place([x, y, z], [fx, fy, fz]) {
+      const l = ctx.listener;
+      if (!l.positionX) { l.setPosition(x, y, z); l.setOrientation(fx, fy, fz, 0, 1, 0); return; }
+      for (const [k, v] of Object.entries({ positionX: x, positionY: y, positionZ: z, forwardX: fx, forwardY: fy, forwardZ: fz })) l[k].value = v;
+    },
+    on(yes) { master.gain.setTargetAtTime(yes ? 1 : 0, now(), 0.25); },
+    candles(lit) { burning.gain.setTargetAtTime(lit ? 1 : 0, now(), lit ? 0.5 : 0.12); },
+    door() { // the ring turns, the latch rattles, and the door stays shut
+      const p = at(DOOR, 1.5, 0.55), echo = gain(0.5), t = now() + 0.02;
+      chain(p, master);
+      chain(p, echo, hall);
+      knock(t, 1500, 0.6, 0.02, p);
+      for (const [after, loud] of [[0.22, 0.6], [0.36, 0.45], [0.55, 0.5]]) { knock(t + after, 1900, loud * 1.1, 0.018, p); knock(t + after + 0.01, 130, loud * 3.5, 0.05, p); }
+    },
+    bell() { // one stroke, from somewhere outside
+      const into = filter('lowpass', 1100), t = now() + 0.05;
+      chain(into, gain(0.35), master);
+      chain(into, gain(0.5), hall);
+      for (const [ratio, loud, long] of [[0.5, 0.35, 9], [1, 0.6, 7], [1.2, 0.35, 5], [1.5, 0.2, 4], [2, 0.3, 4], [2.7, 0.1, 2.5]]) {
+        const o = ctx.createOscillator(), g = gain(0);
+        o.frequency.value = 208 * ratio;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.05 * loud, t + 0.02);
+        g.gain.setTargetAtTime(0, t + 0.02, long / 4);
+        chain(o, g, into);
+        o.start(t);
+        o.stop(t + long * 1.6);
+      }
+    },
+  };
+}

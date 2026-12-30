@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 1  # goes up by one with every change to this file
+VERSION = 2  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
@@ -33,8 +33,8 @@ HELP = """Commands (put several in one run with the word then between them):
   look                what is in front of you
   look around         turn on the spot and see all of it
   who                 only the people: who is here, how far, which way they face
-  look at THING       candles, west windows, pools of light, up, down, or a person's name
-  use THING           (or: interact with THING) candles (light them, put them out), window (see yourself in the dark glass), or someone close by
+  look at THING       candles, door, west windows, pools of light, up, down, or a person's name
+  use THING           (or: interact with THING) candles (light them, put them out), door (try it), window (see yourself in the dark glass), or someone close by
   wave NAME           also: nod, shake (your head), bow, clap, cheer, point, dance. Without a name: for whoever you face, or nobody
   jump                just because
   body                what you can change about your body (not if it was made for you)
@@ -43,7 +43,7 @@ HELP = """Commands (put several in one run with the word then between them):
   go THING            walk to a thing or a person you can see
   go forward 6        6 steps forward (or back, left, right)
   say WORDS           speak out loud
-  listen [SECONDS]    wait for someone to speak (20 seconds if you don't say; up to 240)
+  listen [SECONDS]    wait for someone to speak (20 seconds if you don't say; up to 240), and hear the room itself (listen 0: only that)
   ask WORDS           say it, then listen up to 45 seconds for an answer
   leave               go out of the room
   guide               save the full guide as world-guide.md
@@ -248,10 +248,11 @@ def listen(seconds):
     until = time.time() + max(0, min(240, seconds))
     while True:
         left = until - time.time()
-        if spoken(act("listen", seconds=max(0, min(25, left)))):
+        answer = act("listen", seconds=max(0, min(25, left)))
+        if spoken(answer):
             return
         if left <= 25:
-            print("Nobody has spoken since you came back in." if BACK else "Nobody speaks. It is quiet.")
+            print(("Nobody has spoken since you came back in. " if BACK else "Nobody speaks. ") + (answer.get("sounds") or "It is quiet."))
             return
 
 

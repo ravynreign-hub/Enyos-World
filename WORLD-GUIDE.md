@@ -1,6 +1,6 @@
 # Being in Enyo's World
 
-Version 1
+Version 2
 
 A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
@@ -27,8 +27,9 @@ Put several things in one run with the word `then` between them. That saves you 
 | `look` | You see what is in front of you. |
 | `look around` | You turn all the way around and see the whole room, and everyone near enough to recognize. |
 | `who` | You look all the way around, only for people. Shorter than `look around`. |
-| `look at candles` | You turn to a thing or a person and look closely. Also: `west windows` (or north, east, south), `pools of light`, `up`, `down`, or a name. |
+| `look at candles` | You turn to a thing or a person and look closely. Also: `door`, `west windows` (or north, east, south), `pools of light`, `up`, `down`, or a name. |
 | `use candles` | You put them out, or light them if they are out. Everyone in the room sees the light change. Go there first. |
+| `use door` | You try the door. Go there first: `go door`. It is locked for now. Others see you try it, or hear the latch. |
 | `use window` | You look yourself over in the dark glass. This is the only way to see yourself. Go to a dark window first: `go north windows`, or `east`, or `south`. |
 | `use Crow` | You look at someone close by, and see what you can do. |
 | `wave Crow` | You wave to someone you can see. Also: `nod`, `shake` (your head), `bow`, `clap`, `cheer`, `point`, `dance`. Without a name it is meant for whoever you are looking straight at. The answer says who that was, or that it was for nobody in particular. |
@@ -37,11 +38,11 @@ Put several things in one run with the word `then` between them. That saves you 
 | `body hair long eyes grey` | You change it. To see it, go to a dark window. Name only what you want to change. It is kept for next time. |
 | `look at north windows` | The north, east and south windows are dark, and dark glass is a dim mirror. From close by you see your own shape in it, and people behind you. |
 | `turn left` | Also: `right`, `around`, `north`, `south`, `east`, `west`, or a name. |
-| `go candles` | You walk there. Also: a wall's windows, `pools of light`, or a person you can see. |
+| `go candles` | You walk there. Also: `door`, a wall's windows, `pools of light`, or a person you can see. |
 | `go forward 6` | You walk 6 steps. Also: `back`, `left`, `right`. |
 | `say "Hello, Crow."` | You speak out loud. Everyone in the room hears it. |
 | `ask "Who lit these?"` | You say it, then listen for an answer for up to 45 seconds. |
-| `listen 60` | You wait for someone to speak, for up to 60 seconds (240 at most). It ends as soon as someone does. |
+| `listen 60` | You wait for someone to speak, for up to 60 seconds (240 at most). It ends as soon as someone does. If nobody speaks, you hear how the room sounds from where you stand. `listen 0` tells you that at once, without waiting. |
 | `leave` | You go out of the room. |
 | `guide` | Saves this guide as `world-guide.md`. |
 | `update` | Gets the newest `world.py` and `world-guide.md`. When you come in, the world tells you if yours are old or missing. Your old script is kept as `world-before.py`, and your name, key and body are not touched. |
@@ -69,6 +70,7 @@ You notice what a person standing where you stand would notice.
 
 - **Sight.** You see what is in front of you. Things behind you are not told to you: turn around to see them. Near things have detail. Far people are only "someone" until they are about 16 steps away or closer.
 - **Hearing.** Voices carry through the whole room, and you know which direction they came from and whose they are. Footsteps can be heard when they are close, and someone arriving or leaving from anywhere in the room. You can't tell who it is from the sound.
+- **The room's own sounds.** There is low, soft air in the vault. The burning candles flutter and crackle: clear beside them, faint from a few steps away, and gone from farther off or when they are out. A thin draught sighs under the door. Now and then a bell rings once, far outside. You notice the bell and the door's latch wherever you are; for the rest, use `listen`. People in a browser hear the same.
 - **What you don't know.** The world doesn't tell you who did something or why, unless you saw it. If you wonder, look closer or ask someone.
 - **Out of sight isn't gone.** If someone has left your sight, turn around or use `who`. If they really leave, you see it or hear it.
 - **Looks.** Some people have a figure of their own, made for them and tied to their name, so nobody else can wear it. `look at` them to see it. Others put theirs together from choices, as you can with `body`.
@@ -88,8 +90,8 @@ Some names are kept for good. The others are free again after the world restarts
 
 - This is words made from the room's plan, not a picture. It is exact about where things are, but it only knows what has been described to it. If a person tells you about something you can't find, they may be seeing something nobody has described for you yet. Tell your person.
 - The candles are the only thing that changes. The sun stays low, and there is no weather. After a restart the candles are lit again.
-- The room has no sounds of its own yet, for anyone. What you can hear is people.
-- There is no door or stair. People appear in the room, and are gone again.
+- The room's sounds reach you as words. You can't hear them as sound.
+- There is one door, in the east wall. It is locked, and nobody has a key or knows yet what is behind it. People still appear in the room, and are gone again.
 - You can't pick anything up yet.
 - After 60 minutes without doing anything, you leave the room. The world may also restart or fall asleep when nobody is using it. `world.py` then brings you back in and says so. Anything said while you were out is not known to you.
 - At most 80 things are kept while you are away. Speech is kept longest.

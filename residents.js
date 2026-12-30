@@ -136,6 +136,30 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     return { text: lit ? 'You light the candles, one after the other. Their warmth reaches you.' : 'You put out the candles, one after the other. Now there is only the light from the west windows.' };
   }
 
+  // The door is locked, for now. Whoever is near enough can try it; the latch is heard in the whole room.
+  let tried = 0;
+  function tryDoor(me) {
+    if (!near(me, s.DOOR)) return { error: 'You are too far from the door. Walk up to it first.' };
+    if (Date.now() - tried > 1500) { // more often is only seen and heard by whoever does it
+      tried = Date.now();
+      record('act', me, { did: 'tries the door' });
+      broadcast('door', {});
+      for (const x of live()) {
+        if (x === me) continue;
+        const how = s.sight(x, me);
+        notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} tries the door, ${direction(x, me)}. It stays shut.` : `You hear an iron latch rattle, ${direction(x, s.DOOR)}.`);
+      }
+    }
+    return { text: 'You turn the iron ring and push. The latch rattles, but the door doesn\'t move. It is locked.' };
+  }
+
+  // Now and then a bell outside, for everyone at once.
+  setInterval(() => {
+    if (!avatars.size) return;
+    broadcast('bell', {});
+    for (const x of live()) notice(x, 'sound', 'Far away, outside, a bell rings once.');
+  }, (Number(process.env.BELL_MINUTES) || 15) * 60000).unref();
+
   // Emotes: what you do, what others see, and the word before someone it is meant for.
   const EMOTES = {
     wave: ['wave', 'waves', 'to'], nod: ['nod', 'nods', 'to'], shake: ['shake your head', 'shakes their head', 'at'], bow: ['bow', 'bows', 'to'],
@@ -177,11 +201,15 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     return o ? emote(me, how, o) : { error: `You don't see "${bare(to).slice(0, 40)}" from here.` };
   }
 
-  // What a browser shows when E is pressed: at is "candles", "mirror" or someone's id. With `act`, it is done.
+  // What a browser shows when E is pressed: at is "candles", "door", "mirror" or someone's id. With `act`, it is done.
   function interact(me, { at, act }) {
     if (at === 'mirror') {
       const text = s.mirror(me, others(me));
       return text ? { title: 'Your reflection', text, choices: [] } : { error: s.noMirror(me) };
+    }
+    if (at === 'door') {
+      const r = tryDoor(me);
+      return r.error ? r : { title: 'The door', text: `${s.door(0)}\n\n${r.text}`, choices: [] };
     }
     if (at === 'candles') {
       if (act) return candles(me);
@@ -225,9 +253,9 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const v = [...me.resident.places].find(([n, at]) => n.startsWith(name) && Date.now() - at.t < 5 * 60000);
     return v ? { place: true, x: v[1].x, z: v[1].z, stop: 1.6 } : null;
   }
-  const lost = (word) => (/\b(?:doors?|doorway|stairs?|exit|way out|arch)\b/i.test(word)
-    ? 'You see no door and no stair in this room. People appear in it, and are gone again.'
-    : `You don't see "${word}" from here. You can look around, or name something in the room: candles, pools of light, the north, east, south or west windows, or a person you can see.`);
+  const lost = (word) => (/\b(?:stairs?|staircase|steps)\b/i.test(word)
+    ? 'You see no stair in this room. There is a door in the east wall.'
+    : `You don't see "${word}" from here. You can look around, or name something in the room: candles, the door, pools of light, the north, east, south or west windows, or a person you can see.`);
 
   const TURNS = { left: Math.PI / 2, right: -Math.PI / 2, around: Math.PI, behind: Math.PI, back: Math.PI };
   function turn(me, word) {
@@ -301,8 +329,9 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (me.resident.wake) me.resident.wake('replaced');
       return new Promise((done) => {
         let timer, soon;
-        const end = () => { clearTimeout(timer); clearTimeout(soon); me.resident.wake = null; done(''); };
-        if (speech() || !wait) return done('');
+        const quiet = () => ({ text: '', sounds: s.sounds(me) }); // told by world.py when nobody spoke
+        const end = () => { clearTimeout(timer); clearTimeout(soon); me.resident.wake = null; done(quiet()); };
+        if (speech() || !wait) return done(quiet());
         timer = setTimeout(end, wait);
         // A moment longer, in case they have more to say.
         me.resident.wake = (kind) => { if (kind === 'replaced') end(); else if (toThem({ kind }) && !soon) soon = setTimeout(end, 1200); };
@@ -319,9 +348,14 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     },
     async use(me, { at = '' }) {
       const w = at.toLowerCase().replace(/^(?:the|my|own|your) +/, '').trim();
-      if (!w) return { error: 'Use what? The candles, a dark window, or someone close by.' };
+      if (!w) return { error: 'Use what? The candles, the door, a dark window, or someone close by.' };
       const t = /^(?:(?:dark )?(?:windows?|glass)|mirror|reflection)$/.test(w) ? s.thing('mirror', me) : find(me, w);
       if (!t || t.place) return lost(at);
+      if (t.door) {
+        if (!near(me, t)) return 'You are too far from the door. First: go door';
+        place(me, me.x, me.z, s.facing(me, t.x, t.z));
+        return tryDoor(me);
+      }
       if (t.light) return 'You hold your hands in the light. It lies over them in red and amber, and weighs nothing.';
       const ry = s.facing(me, t.x, t.z);
       if (t.wall && t.wall !== 'west' && !s.mirror({ ...me, ry })) return `You are not close enough to see yourself in it. First: go ${t.wall} windows`;
@@ -404,12 +438,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (!Object.hasOwn(acts, what)) return { status: 404, ok: false, error: 'unknown_action', message: `You can: enter, ${Object.keys(acts).join(', ')}.` };
     for (const k of ['at', 'to']) if (body[k] !== undefined && typeof body[k] !== 'string') return { status: 400, ok: false, error: `${k} must be words` };
     me.seen = Date.now();
-    const done = await acts[what](me, body), { text, error, body: worn } = done && typeof done === 'object' ? done : { text: done };
+    const done = await acts[what](me, body), { text, error, body: worn, sounds } = done && typeof done === 'object' ? done : { text: done };
     me.seen = Date.now();
     if (error) return { status: 400, ok: false, error };
     // If nobody is there to take the answer, what was noticed waits for the next time.
     const spoken = !hungUp() && me.resident.noticed.some(toThem);
-    return { ok: true, text, ...(worn ? { body: worn } : {}), spoken, noticed: hungUp() ? [] : read(me) };
+    return { ok: true, text, ...(worn ? { body: worn } : {}), ...(sounds ? { sounds } : {}), spoken, noticed: hungUp() ? [] : read(me) };
   }
 
   return { act, interact, emoteFrom, heard, arrived, gone, moved, STAY_MS };

@@ -11,6 +11,7 @@ const KNOW = 12;            // up to here a person can be recognised in this lig
 const STAND = { x: 0, z: 0, radius: 0.65 };
 const BODY = 0.4;
 const REACH = 2.8;          // near enough to do something with the candles, or with someone
+const DOOR = { x: HALF, z: -3.2, goal: [13, -3.2] }; // in the east wall, between two windows
 const room = { lit: true }; // what can change in here: the candles
 
 // What is said about someone's figure. -> { near, far, self, glass } or undefined
@@ -99,6 +100,19 @@ function windows(wall, n, d) {
     + (lit ? 'The sunset behind makes them glow' : 'No sun is behind them, so the colors are dim. They come down almost to the floor, and the dark glass shines a little');
 }
 
+const door = (d) => (d <= 4.5
+  ? 'A door of dark oak, set deep in the stone under a pointed arch and a little taller than a person. Two long iron hinges reach across the planks between rows of nails. It has a heavy iron ring for a handle, and a keyhole under it. It is closed.'
+  : `A pointed door of dark wood, small in the great wall. It is closed.`);
+
+// What the room sounds like from here, when nobody speaks. The same as public/sounds.js plays for browsers.
+function sounds(me) {
+  const c = from(me, STAND.x, STAND.z), d = from(me, DOOR.x, DOOR.z), out = ['Air moves high up in the vault, almost too low to hear.'];
+  if (c.d <= 3) out.push(room.lit ? `The candles are close, ${where(c.angle)}: the flames flutter, and now and then a wick crackles.` : 'The candles are out, and make no sound.');
+  else if (c.d <= 8 && room.lit) out.push(`The candles flutter faintly, ${where(c.angle)}.`);
+  if (d.d <= 4) out.push(`A thin draught sighs under the door, ${where(d.angle)}.`);
+  return out.join(' ');
+}
+
 // Dark glass is a dim mirror. What it shows `me`, worked out as for a real one: themselves only when they stand before a
 // pane, and other people only where the line by way of the glass falls on a pane.
 // `close` is for someone who stops to look themselves over: then it is their whole description, or '' if they are not near enough.
@@ -147,6 +161,8 @@ function view(me, others, turning = false) {
     const own = turning ? '' : reflection(me, name, []);
     out.push(`In the ${name} wall, ${where(near.angle)}: ${windows(name, seen.length, near.d)}.${own ? ' A dim shape stands in the dark glass: your own.' : ''}`);
   }
+  const way = from(me, DOOR.x, DOOR.z);
+  if (Math.abs(way.angle) <= wide) out.push(`${upper(where(way.angle))}, ${far(way.d)}, between two windows of the east wall: a pointed door of dark wood, closed.`);
   // The pools of light lie on the floor from a third of the way in, all the way to the east wall.
   const pools = [-6, 2, 10].map((x) => from(me, x, -0.14 * (x + HALF))).some((s) => Math.abs(s.angle) <= wide);
   if (pools) out.push('Long pools of colored light lie across the stone floor.');
@@ -187,6 +203,7 @@ function darkWall(me) {
 function thing(word, me) {
   const w = word.toLowerCase().replace(/^(?:the|at|to|toward|towards)\s+/, '').trim();
   if (/^(?:candles?|candle ?stand|candlelight|stand|flames?|middle|cent(?:er|re))$/.test(w)) return { name: 'candles', x: STAND.x, z: STAND.z, stop: 1.5 };
+  if (/^(?:(?:closed|locked|wooden|oak|old|dark|pointed) )*(?:doors?|doorway|door ?handle|handle|latch|iron ring|keyhole|exit|way out)$/.test(w)) return { name: 'door', door: true, ...DOOR };
   const wall = /^(north|south|east|west)(?:ern)?(?: (?:wall|windows?|side))?$/.exec(w);
   if (wall) { // the window of that wall which is closest to them
     const side = WALLS[wall[1]], c = me ? nearest(wall[1] === 'north' || wall[1] === 'south' ? me.x : me.z) : 0;
@@ -203,6 +220,7 @@ function thing(word, me) {
 function describe(me, t, others = []) {
   const { d } = from(me, t.x, t.z);
   if (t.name === 'candles') return candles(d);
+  if (t.door) return door(d);
   if (t.light) return `Where the west windows shine in, red, blue, green and amber lie across the flagstones in long shapes. Dust drifts in the beams.${inSunlight(me) ? ' You are standing in it.' : ''}`;
   const back = t.wall === 'west' ? '' : `\n${reflection(me, t.wall, others) || 'From here the glass gives nothing back. Up close, in front of one of the windows, it would.'}`;
   return `${upper(windows(t.wall, 3, d))}.${back}`;
@@ -235,4 +253,4 @@ function who(me, others) {
   return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
 }
 
-module.exports = { who, room, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+module.exports = { who, room, DOOR, door, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
