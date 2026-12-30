@@ -89,6 +89,11 @@ function feather(length, width, root, tip) {
   return g;
 }
 
+// A piece of a sphere's front, for faces, veils and beards. The picture on it runs from the figure's right to its left, as someone facing it sees it.
+function front(radius, wide, top, bottom, stretch) {
+  return new THREE.SphereGeometry(radius, 24, 12, Math.PI * 1.5 - wide, wide * 2, top, bottom - top).scale(...stretch);
+}
+
 function enyo() {
   const body = new THREE.Group();
   const black = cloth(0x17141c, { roughness: 0.45, side: THREE.DoubleSide });
@@ -176,13 +181,7 @@ function enyo() {
       ctx.restore();
     }
   });
-  // A piece of a sphere's front, for the face and the veil. x runs from her right to her left, as someone facing her sees it.
-  const front = (radius, wide, top, bottom) => {
-    const g = new THREE.SphereGeometry(radius, 24, 12, Math.PI * 1.5 - wide, wide * 2, top, bottom - top);
-    g.scale(0.95, 1.2, 1);
-    return g;
-  };
-  const eyes = new THREE.Mesh(front(0.1015, 0.86, 1.12, 1.78), new THREE.MeshStandardMaterial({ map: face, transparent: true, roughness: 0.4, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+  const eyes = new THREE.Mesh(front(0.1015, 0.86, 1.12, 1.78, [0.95, 1.2, 1]), new THREE.MeshStandardMaterial({ map: face, transparent: true, roughness: 0.4, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
   head.add(eyes);
 
   // The veil, from below her eyes to her collarbones, with a silver lace edge.
@@ -287,7 +286,176 @@ function enyo() {
   return body;
 }
 
-const LOOKS = { enyo };
+function crow() {
+  const body = new THREE.Group();
+  const shirt = cloth(0x1c1c22, { roughness: 0.75 });
+  const seam = cloth(0x0c0c10, { roughness: 0.8 });
+  const skin = cloth(0xd8a488, { roughness: 0.6, emissiveIntensity: 0.14 });
+  const hair = cloth(0x211814, { roughness: 0.5, side: THREE.DoubleSide });
+  const shaved = cloth(0x75645b, { roughness: 0.9, emissiveIntensity: 0.12 });
+  const beard = cloth(0x33241b, { roughness: 0.85, side: THREE.DoubleSide });
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc6c8ce, metalness: 0.6, roughness: 0.3, emissive: 0x8a8e98, emissiveIntensity: 0.3 });
+  const trousers = cloth(0x2b2724, { roughness: 0.85 });
+  const leather = cloth(0x1f1610, { roughness: 0.55 });
+  const wave = (i, k) => Math.sin(i * 12.9 + k * 4.1); // an uneven but always equal scatter
+
+  // ---- legs and boots
+  const legs = [], boots = [];
+  for (const s of [-1, 1]) {
+    legs.push(limb(V(0.095 * s, 0.9, 0), V(0.108 * s, 0.5, -0.005), 0.092, 0.068, 16), at(new THREE.SphereGeometry(0.068, 14, 10), 0.108 * s, 0.5, -0.005), limb(V(0.108 * s, 0.5, -0.005), V(0.115 * s, 0.2, 0.012), 0.068, 0.058, 16));
+    boots.push(limb(V(0.115 * s, 0.3, 0.008), V(0.115 * s, 0.06, 0.012), 0.066, 0.056, 16), at(new THREE.TorusGeometry(0.064, 0.009, 7, 20).rotateX(Math.PI / 2), 0.115 * s, 0.3, 0.008));
+    const foot = new THREE.SphereGeometry(0.06, 16, 12);
+    foot.scale(0.95, 0.85, 1.9);
+    boots.push(at(foot, 0.12 * s, 0.05, -0.045), at(new THREE.BoxGeometry(0.105, 0.022, 0.215), 0.12 * s, 0.011, -0.042));
+  }
+  const hips = new THREE.SphereGeometry(0.152, 20, 14);
+  hips.scale(1.03, 0.62, 0.72);
+  piece([...legs, at(hips, 0, 0.9, 0)], trousers, body);
+  piece(boots, leather, body);
+
+  // ---- a black henley over broad shoulders
+  const outline = [[0.0, 0.84], [0.172, 0.845], [0.176, 0.9], [0.168, 1.0], [0.178, 1.12], [0.198, 1.24], [0.2, 1.32], [0.178, 1.39], [0.11, 1.435], [0.066, 1.455]];
+  const torso = new THREE.LatheGeometry(new THREE.SplineCurve(outline.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(40), 40), tp = torso.attributes.position;
+  for (let i = 0; i < tp.count; i++) {
+    const y = tp.getY(i), a = Math.atan2(tp.getZ(i), tp.getX(i)), k = 1 + 0.012 * Math.sin(a * 7 + y * 16) * Math.max(0, 1.2 - y) * 3;
+    tp.setXYZ(i, tp.getX(i) * 1.04 * k, y, tp.getZ(i) * (y > 1.4 ? 0.8 : 0.67) * k);
+  }
+  torso.computeVertexNormals();
+  const sleeves = [], arms = [], trims = [at(new THREE.TorusGeometry(0.067, 0.007, 7, 26).rotateX(Math.PI / 2).scale(1.04, 1, 0.86), 0, 1.452, 0)];
+  const joints = {};
+  for (const s of [-1, 1]) {
+    const shoulder = V(0.205 * s, 1.34, 0), elbow = V(0.272 * s, 1.1, 0.02), wrist = V(0.268 * s, 0.875, -0.055), cuff = shoulder.clone().lerp(elbow, 0.78);
+    joints[s] = { shoulder, elbow, wrist };
+    sleeves.push(limb(V(0.06 * s, 1.425, 0.004), V(0.2 * s, 1.352, 0), 0.036, 0.072, 16), at(new THREE.SphereGeometry(0.071, 16, 12), ...shoulder), limb(shoulder, cuff, 0.07, 0.063, 16));
+    const down = elbow.clone().sub(shoulder).normalize(), hem = new THREE.TorusGeometry(0.062, 0.005, 6, 22).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), down));
+    trims.push(at(hem, ...cuff));
+    arms.push(limb(cuff, elbow, 0.054, 0.049, 14), at(new THREE.SphereGeometry(0.049, 14, 10), ...elbow), limb(elbow, wrist, 0.049, 0.031, 14));
+    const palm = new THREE.SphereGeometry(0.036, 12, 10);
+    palm.scale(0.6, 1.25, 1);
+    arms.push(at(palm, wrist.x - 0.004 * s, wrist.y - 0.042, wrist.z - 0.012));
+    for (let f = 0; f < 4; f++) arms.push(limb(V(wrist.x - 0.004 * s, wrist.y - 0.07, wrist.z - 0.037 + f * 0.017), V(wrist.x - 0.014 * s, wrist.y - 0.127 + Math.abs(f - 1.4) * 0.007, wrist.z - 0.034 + f * 0.015), 0.0095, 0.0075, 7));
+    arms.push(limb(V(wrist.x - 0.006 * s, wrist.y - 0.02, wrist.z - 0.035), V(wrist.x - 0.02 * s, wrist.y - 0.078, wrist.z - 0.064), 0.011, 0.008, 7));
+  }
+  // The short open placket at the throat.
+  trims.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 1.452, -0.056), V(0, 1.432, -0.094), V(0, 1.405, -0.116), V(0, 1.37, -0.13), V(0, 1.325, -0.138)]), 20, 0.006, 6));
+  piece([torso, ...sleeves], shirt, body);
+  piece(trims, seam, body);
+  piece([at(new THREE.SphereGeometry(0.0062, 8, 6), 0.0, 1.408, -0.119), at(new THREE.SphereGeometry(0.0062, 8, 6), 0.0, 1.36, -0.137)], steel, body);
+  const neck = limb(V(0, 1.42, 0.004), V(0, 1.545, -0.004), 0.06, 0.055, 16);
+  piece([...arms, neck], skin, body);
+
+  // ---- the tattoo on the left arm: grey interlaced lines, from under the sleeve to the wrist
+  const ink = drawn(256, 512, (ctx, w, h) => {
+    const line = (width, style) => {
+      ctx.lineWidth = width; ctx.strokeStyle = style; ctx.lineJoin = 'round';
+      for (let x = -64; x <= w + 64; x += 64) for (const f of [1, -1]) {
+        ctx.beginPath();
+        for (let y = 0; y <= h; y += 64) ctx.lineTo(x + ((y / 64) % 2) * 64 * f, y);
+        ctx.stroke();
+      }
+    };
+    ctx.fillStyle = 'rgba(52, 52, 60, 0.3)'; ctx.fillRect(0, 0, w, h);
+    line(20, 'rgba(34, 35, 43, 0.85)'); line(7, 'rgba(196, 160, 142, 0.75)');
+    ctx.fillStyle = 'rgba(34, 35, 43, 0.85)'; ctx.fillRect(0, 0, w, 12); ctx.fillRect(0, h - 14, w, 14);
+  });
+  const inked = new THREE.MeshStandardMaterial({ map: ink, transparent: true, roughness: 0.6, emissive: 0xffffff, emissiveMap: ink, emissiveIntensity: 0.06, depthWrite: false });
+  { const { elbow, wrist } = joints[-1], on = (a, b, t) => a.clone().lerp(b, t); piece([limb(on(elbow, wrist, -0.02), on(elbow, wrist, 0.9), 0.0505, 0.0345, 18)], inked, body); }
+
+  // ---- head
+  const head = new THREE.Group();
+  head.position.set(0, 1.63, -0.008);
+  body.add(head);
+  const skull = new THREE.SphereGeometry(0.1, 30, 24), sp = skull.attributes.position;
+  for (let i = 0; i < sp.count; i++) { // a strong jaw
+    const y = sp.getY(i), k = y < 0 ? 1 - 0.2 * Math.pow(-y / 0.1, 2) : 1;
+    sp.setXYZ(i, sp.getX(i) * 0.97 * k, y * 1.24, sp.getZ(i) * (y < 0 ? 0.4 + 0.6 * k : 1.02));
+  }
+  skull.computeVertexNormals();
+  const nose = [limb(V(0, 0.022, -0.097), V(0, -0.026, -0.117), 0.008, 0.0125, 10), at(new THREE.SphereGeometry(0.0145, 12, 10), 0, -0.029, -0.112), at(new THREE.SphereGeometry(0.0095, 10, 8), 0.0125, -0.032, -0.104), at(new THREE.SphereGeometry(0.0095, 10, 8), -0.0125, -0.032, -0.104)];
+  const ears = [], holes = [], rings = [];
+  for (const s of [-1, 1]) {
+    const ear = new THREE.SphereGeometry(0.026, 14, 12);
+    ear.scale(0.35, 1.15, 0.75); ear.rotateY(0.3 * s);
+    const lobe = new THREE.TorusGeometry(0.0085, 0.0042, 8, 16).rotateY(Math.PI / 2);
+    ears.push(at(ear, 0.101 * s, -0.004, 0.006), at(lobe, 0.1 * s, -0.037, -0.001));
+    holes.push(at(new THREE.CylinderGeometry(0.0062, 0.0062, 0.004, 12).rotateZ(Math.PI / 2), 0.1 * s, -0.037, -0.001));
+  }
+  rings.push(at(new THREE.TorusGeometry(0.0098, 0.0017, 8, 22), 0, -0.047, -0.119), at(new THREE.TorusGeometry(0.0062, 0.0014, 8, 18).rotateY(Math.PI / 2.6), -0.0195, -0.033, -0.108));
+  piece([skull, ...nose, ...ears], skin, head);
+  piece(holes, seam, head);
+  piece(rings, steel, head);
+
+  // The face: grey-green eyes under heavy brows, a line at the corner of each from smiling.
+  const face = drawn(512, 256, (ctx) => {
+    for (const [x, s] of [[166, -1], [346, 1]]) {
+      ctx.save(); ctx.translate(x, 150); ctx.scale(s, 1);
+      ctx.fillStyle = 'rgba(120, 66, 50, 0.28)'; ctx.beginPath(); ctx.ellipse(0, 0, 58, 32, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-40, 6); ctx.quadraticCurveTo(-6, -26, 40, 0); ctx.quadraticCurveTo(6, 22, -40, 6); ctx.closePath();
+      ctx.fillStyle = '#efe6de'; ctx.fill(); ctx.save(); ctx.clip();
+      ctx.fillStyle = '#7f9a8c'; ctx.beginPath(); ctx.arc(0, -2, 17, 0, 7); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#3d4d46'; ctx.stroke();
+      ctx.fillStyle = '#0e0c0b'; ctx.beginPath(); ctx.arc(0, -2, 7.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-6 * s, -9, 4, 0, 7); ctx.fill(); ctx.restore();
+      ctx.lineCap = 'round'; ctx.strokeStyle = '#2a1a14'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-42, 7); ctx.quadraticCurveTo(-6, -29, 42, 0); ctx.stroke();
+      ctx.strokeStyle = 'rgba(110, 58, 44, 0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-34, 16); ctx.quadraticCurveTo(4, 32, 40, 12); ctx.stroke();
+      for (const [a, b, c, d] of [[56, -4, 78, -16], [58, 5, 82, 5], [55, 13, 77, 24]]) { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); }
+      ctx.fillStyle = '#3a271c'; ctx.beginPath(); ctx.moveTo(-50, -34); ctx.quadraticCurveTo(4, -66, 66, -36); ctx.quadraticCurveTo(6, -46, -48, -18); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.strokeStyle = 'rgba(130, 74, 56, 0.4)'; ctx.lineWidth = 3;
+    for (const y of [40, 62]) { ctx.beginPath(); ctx.moveTo(176, y + 6); ctx.quadraticCurveTo(256, y - 8, 336, y + 6); ctx.stroke(); }
+  });
+  const eyes = new THREE.Mesh(front(0.1014, 0.86, 1.0, 1.72, [0.97, 1.24, 1.02]), new THREE.MeshStandardMaterial({ map: face, transparent: true, roughness: 0.5, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+  head.add(eyes);
+  const lips = new THREE.SphereGeometry(0.018, 14, 8);
+  lips.scale(1.35, 0.32, 0.5);
+  piece([at(lips, 0, -0.0655, -0.1005)], cloth(0xb0695a, { roughness: 0.5 }), head);
+
+  // ---- the beard: a full base, with tufts that hang and curl a little
+  const jaw = [front(0.102, 1.4, 1.98, 2.75, [0.98, 1.24, 0.98])];
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 21; i++) {
+    const a = ((i - 10) / 10) * (1.42 - row * 0.12) + wave(i, row) * 0.04, y = -0.04 - row * 0.026 - 0.014 * Math.cos(a), r = 0.0945 - row * 0.011;
+    if (row === 0 && Math.abs(a) < 0.42) continue; // room for the mouth
+    const x = Math.sin(a) * r, z = -Math.cos(a) * r, long = (0.036 + 0.05 * Math.cos(a)) * (1 + 0.18 * wave(i, row + 5));
+    jaw.push(lock([V(x, y, z), V(x * 1.06, y - long * 0.45, z * 1.07 - 0.004), V(x * 0.86 + wave(i, 9) * 0.004, y - long, z * 0.93 - 0.004)], 0.0125, 0.8));
+  }
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { // moustache
+    const x = (0.004 + i * 0.007) * s;
+    jaw.push(lock([V(x, -0.046, -0.107), V(x + 0.012 * s, -0.053 - i * 0.001, -0.108), V(x + 0.022 * s, -0.068 - i * 0.004, -0.098)], 0.0085, 0.8));
+  }
+  piece(jaw, beard, head);
+
+  // ---- hair: shaved at the sides, the rest long, swept back and falling in waves
+  const shell = (radius, down, brow, edge = -0.028, spread = 1) => {
+    const g = new THREE.SphereGeometry(radius, 30, 18, 0, Math.PI * 2, 0, Math.PI * down), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getZ(i) < edge && p.getY(i) < brow) p.setY(i, brow);
+      p.setXYZ(i, p.getX(i) * 0.98 * spread, p.getY(i) * 1.22, p.getZ(i) * 1.03);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  piece([shell(0.1035, 0.57, 0.07, -0.05)], shaved, head);
+  const mane = [shell(0.1085, 0.3, 0.066)];
+  for (let i = 0; i < 15; i++) { // from the hairline, over the top, down the back
+    const u = (i - 7) / 7, x = u * 0.07, out = 0.1 + 0.03 * Math.abs(u), end = 0.4 + 0.05 * wave(i, 1);
+    mane.push(lock([V(x * 0.95, 0.09 - 0.012 * u * u, -0.076 + 0.02 * u * u), V(x * 1.02, 0.134 - 0.022 * u * u, -0.02), V(x * 1.14, 0.106, 0.075), V(u * out, 0, 0.112), V(u * (out + 0.02) + wave(i, 2) * 0.024, -end * 0.4, 0.108 + wave(i, 3) * 0.012), V(u * (out + 0.03) - wave(i, 2) * 0.026, -end * 0.7, 0.128 + wave(i, 4) * 0.01), V(u * (out + 0.035) + wave(i, 2) * 0.022, -end, 0.118)], 0.022, 0.75));
+  }
+  for (let i = 0; i < 6; i++) { // on the right it falls past the face, onto the chest
+    const k = i / 5, z = -0.05 + k * 0.1;
+    mane.push(lock([V(0.045 + 0.02 * k, 0.108, -0.062 + 0.06 * k), V(0.1, 0.062, z), V(0.122 + 0.006 * wave(i, 1), -0.05, z), V(0.13 + 0.016 * wave(i, 2), -0.15, z - 0.018), V(0.13 - 0.024 * wave(i, 2), -0.24, z - 0.05 * (1 - k)), V(0.118 + 0.014 * wave(i, 3), -0.345 - 0.03 * wave(i, 4), z - 0.075 * (1 - k))], 0.018, 0.75));
+  }
+  for (let i = 0; i < 4; i++) { // on the left it is tucked behind the ear, over the shoulder
+    const k = i / 3, z = 0.072 + k * 0.03;
+    mane.push(lock([V(-0.056, 0.108, 0.025 + 0.03 * k), V(-0.092, 0.055, z), V(-0.116, -0.05, z), V(-0.13 + 0.018 * wave(i, 2), -0.15, z - 0.012), V(-0.142 - 0.022 * wave(i, 2), -0.24, z - 0.03), V(-0.135 + 0.014 * wave(i, 3), -0.35 - 0.03 * wave(i, 4), z - 0.05)], 0.0185, 0.75));
+  }
+  piece(mane, hair, head);
+
+  body.userData.live = (time) => { head.rotation.y = Math.sin(time * 0.35) * 0.05; head.rotation.x = Math.sin(time * 0.6) * 0.012; };
+  body.userData.top = 1.8;
+  return body;
+}
+
+const LOOKS = { crow, enyo };
 
 // -> a figure for this look, or null if there is none by that name
 export function figure(look) {
