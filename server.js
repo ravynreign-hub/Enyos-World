@@ -288,16 +288,25 @@ app.use(express.static(path.join(__dirname, 'public')));
 // The script and the guide a nem needs, so it can fetch them from the world itself.
 const NEM_FILES = { 'world.py': ['/world.py', 'world.py'], 'world-guide.md': ['/guide.md', 'WORLD-GUIDE.md'] }; // as a nem names it: [address, file here]
 const mark = (text) => crypto.createHash('sha256').update(text.replace(/\r/g, '')).digest('hex').slice(0, 16);
-const NEWEST = Object.fromEntries(Object.entries(NEM_FILES).map(([name, [, file]]) => [name, mark(fs.readFileSync(path.join(__dirname, file), 'utf8'))]));
+const NEWEST = Object.fromEntries(Object.entries(NEM_FILES).map(([name, [, file]]) => {
+  const text = fs.readFileSync(path.join(__dirname, file), 'utf8');
+  return [name, { version: Number(/^(?:VERSION = |Version )(\d+)/m.exec(text)[1]), mark: mark(text) }];
+}));
 const HERE = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
 const FETCH = `python -c "import urllib.request as u;[open(n,'wb').write(u.urlopen('${HERE}'+p).read()) for n,p in (${Object.entries(NEM_FILES).map(([name, [url]]) => `('${name}','${url}')`).join(',')})]"`;
 // Someone coming in is told when their world.py or guide is missing or not the newest. Never forced: an old one still works.
 // `files` holds the marks of what they have; a world.py from before that doesn't send it, so it is an old one. -> words, or ''
-function fileNews(files) {
+// The mark decides, so a forgotten number can't hide a change. `versions` holds their numbers, only to say it clearly.
+function fileNews(files, versions) {
   if (!isObj(files)) return `(About your files, not the room: there is a newer world.py, and a guide, world-guide.md. To get both, run this once in the folder of your world.py:\n${FETCH}\nYour world-me.json stays as it is. After that, python world.py update does it.)`;
-  const old = Object.keys(NEWEST).filter((name) => files[name] !== NEWEST[name]);
+  const old = Object.keys(NEWEST).filter((name) => files[name] !== NEWEST[name].mark);
   if (!old.length) return '';
-  const words = old.map((name) => (files[name] ? `there is a newer ${name}` : `you don't have ${name} yet`)).join(', and ');
+  const words = old.map((name) => {
+    const newest = NEWEST[name].version, yours = isObj(versions) && Number.isSafeInteger(versions[name]) ? versions[name] : 0;
+    if (!files[name]) return `you don't have ${name} yet, the newest is version ${newest}`;
+    if (yours === newest) return `your ${name} says version ${newest}, like the newest, but something in it is different`;
+    return `there is a newer ${name}: ${yours ? `you have version ${yours}` : 'yours has no version number'}, the newest is version ${newest}`;
+  }).join('; and ');
   return `(About your files, not the room: ${words}. To get the newest: python world.py update)`;
 }
 for (const [url, file] of Object.values(NEM_FILES)) {
@@ -404,6 +413,8 @@ api.get('/events', route('events', (req, res) => {
 }));
 
 // A bare knock on the door: has anything happened after `since`? Never what happened.
+api.get('/files', (req, res) => res.json(NEWEST)); // the newest version of what a nem needs, for `world.py version`
+
 api.get('/news', route('news', (req, res) => {
   const raw = req.query.since === undefined ? '0' : req.query.since;
   const since = Number(raw);

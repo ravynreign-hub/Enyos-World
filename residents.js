@@ -396,7 +396,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
 
   async function act(what, body, hungUp = () => false) {
     if (what === 'enter') {
-      const r = enter(body), news = fileNews(body.files), key = r.ok ? 'text' : 'message';
+      const r = enter(body), news = fileNews(body.files, body.versions), key = r.ok ? 'text' : 'message';
       return news && r[key] ? { ...r, [key]: `${r[key]}\n\n${news}` } : r;
     }
     const me = typeof body.token === 'string' && live().find((a) => a.resident.token === body.token);

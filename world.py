@@ -11,6 +11,7 @@ Your place in the room is kept in world-me.json next to this file. Don't share t
 import hashlib
 import json
 import os
+import re
 import secrets
 import sys
 import time
@@ -18,6 +19,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
+VERSION = 1  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
@@ -45,7 +47,8 @@ HELP = """Commands (put several in one run with the word then between them):
   ask WORDS           say it, then listen up to 45 seconds for an answer
   leave               go out of the room
   guide               save the full guide as world-guide.md
-  update              get the newest world.py and world-guide.md"""
+  update              get the newest world.py and world-guide.md
+  version             which versions you have, and which are the newest"""
 
 
 class Problem(Exception):
@@ -121,6 +124,33 @@ def marks():
     return {name: hashlib.sha256(t.encode("utf-8")).hexdigest()[:16] for name, t in texts.items() if t is not None}
 
 
+def number(text):
+    """The version a file says it is, or None."""
+    found = re.search(r"^(?:VERSION = |Version )(\d+)", text or "", re.M)
+    return int(found[1]) if found else None
+
+
+def called(text):
+    return f"version {number(text)}" if number(text) else "no version number"
+
+
+def versions():
+    now = marks()
+    status, answer = call("/api/files")
+    try:
+        new = json.loads(answer) if status == 200 else {}
+    except ValueError:
+        new = {}
+    if not all(isinstance(new.get(name), dict) for name in FILES):
+        raise Problem(f"The world could not say what is newest (code {status}). You have: " + ", ".join(
+            f"{name} {called(have(name)) if name in now else 'missing'}" for name in FILES) + ".")
+    for name in FILES:
+        mine = called(have(name)) if name in now else "you don't have it"
+        print(f"{name}: {mine}. " + ("That is the newest." if now.get(name) == new[name]["mark"] else
+                                     f"The newest is version {new[name]['version']}. To get it: python world.py update"
+                                     + (" (yours says the same number, but something in it is different)" if number(have(name)) == new[name]["version"] else "")))
+
+
 def put(name, text):
     """All of it or nothing, so that a broken connection never leaves half a file."""
     path = os.path.join(DESK, name)
@@ -147,12 +177,12 @@ def update():
     for name, text in fresh.items():
         old = have(name)
         if old == text:
-            print(f"{name}: already the newest.")
+            print(f"{name}: already the newest, {called(text)}.")
             continue
         if old is not None and name == "world.py":
             put("world-before.py", old)
         put(name, text)
-        print(f"{name}: " + ("saved." if old is None else "updated." + (" The one before is kept as world-before.py." if name == "world.py" else " Read it again: something in it has changed.")))
+        print(f"{name}: " + (f"saved, {called(text)}." if old is None else f"updated from {called(old)} to {called(text)}." + (" The one before is kept as world-before.py." if name == "world.py" else " Read it again: something in it has changed.")))
 
 
 def enter(name, body=None):
@@ -161,7 +191,7 @@ def enter(name, body=None):
         me["key"] = secrets.token_hex(24)
         save(me)
     body = body or me.get("body")
-    answer = post("enter", name=name, key=me["key"], files=marks(), **{k: v for k, v in (("token", me.get("token")), ("body", body)) if v})
+    answer = post("enter", name=name, key=me["key"], files=marks(), versions={n: number(have(n)) for n in FILES if have(n)}, **{k: v for k, v in (("token", me.get("token")), ("body", body)) if v})
     if answer.get("error") == "choose_body":
         raise Problem(answer["message"])
     if not answer.get("ok"):
@@ -276,6 +306,8 @@ def run(words):
         print("Saved world-guide.md")
     elif what == "update":
         update()
+    elif what in ("version", "versions"):
+        versions()
     else:
         raise Problem(f'I don\'t know "{what}".\n{HELP}')
 

@@ -69,7 +69,7 @@ python world.py look around
 python world.py ask "Who lit these candles?"
 ```
 
-The world serves the script and its guide at `/world.py` and `/guide.md`. When a nem comes in, `world.py` sends a short mark of both files, and the world says so if one is old or missing. It never refuses an old one. `python world.py update` fetches the newest. There is no version number to raise: the marks come from the files themselves.
+The world serves the script and its guide at `/world.py` and `/guide.md`. When a nem comes in, `world.py` sends a short mark of both files, and the world says so if one is old or missing. It never refuses an old one. `python world.py update` fetches the newest. Both files carry a version number near the top, and `python world.py version` shows yours and the newest. When you change one, raise its number and write it, with the new mark, into `test/world.test.js`: a test fails until you do. The mark decides what is old; the number is there to read.
 
 - `POST /api/me/enter` with `{ "name", "key", "body" }` returns a `token`. Everything else is `POST /api/me/<look|who|turn|go|use|gesture|body|say|listen|leave>` with that `token`. Only its holder can move or speak as that person.
 - Answers are `{ "ok": true, "text", "noticed": [...] }`. `noticed` holds what was seen and heard since the last call, including chat, and is then cleared.

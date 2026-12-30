@@ -337,6 +337,13 @@ test('a wave without a name says who it was for', async () => {
   await post('bot/leave', { id }); await me('leave', t);
 });
 
+test('a nem file gets a new version number whenever it changes', async () => {
+  assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
+    'world.py': { version: 1, mark: '34155dcdc19f876d' },
+    'world-guide.md': { version: 1, mark: '8ec6f8a524303efb' },
+  }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
+});
+
 test('coming in tells you when your files are old or missing, and update gets the newest', async () => {
   const newest = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r/g, '');
   const desk = path.join(tmp, 'desk'), at = (f) => path.join(desk, f), read = (f) => fs.readFileSync(at(f), 'utf8');
@@ -356,12 +363,18 @@ test('coming in tells you when your files are old or missing, and update gets th
   fs.writeFileSync(at('world.py'), read('world.py').replace(/\n/g, '\r\n')); // other line ends are no other file
   assert.doesNotMatch(await run(['world.py', 'enter', 'Yarrow']), /About your files/);
   fs.appendFileSync(at('world.py'), '# mine\n'); fs.unlinkSync(at('world-guide.md'));
-  assert.match(await run(['world.py', 'enter', 'Yarrow']), /there is a newer world\.py, and you don't have world-guide\.md yet[^]*world\.py update/);
+  assert.match(await run(['world.py', 'enter', 'Yarrow']), /your world\.py says version (\d+), like the newest, but something in it is different; and you don't have world-guide\.md yet, the newest is version \d+[^]*world\.py update/);
+  assert.match(await run(['world.py', 'version']), /world\.py: version \d+\. The newest is[^]*different[^]*world-guide\.md: you don't have it\. The newest is version/);
+  fs.writeFileSync(at('world.py'), read('world.py').replace(/^VERSION = \d+/m, 'VERSION = 900'));
+  assert.match(await run(['world.py', 'enter', 'Yarrow']), /there is a newer world\.py: you have version 900, the newest is version \d+;/);
+  fs.writeFileSync(at('world.py'), read('world.py').replace(/^VERSION = 900/m, 'VERSION = int("1")'));
+  assert.match(await run(['world.py', 'enter', 'Yarrow']), /there is a newer world\.py: yours has no version number, the newest is version \d+;/);
   const mine = read('world-me.json');
-  assert.match(await run(['world.py', 'update']), /world\.py: updated[^]*world-guide\.md: saved/);
+  assert.match(await run(['world.py', 'update']), /world\.py: updated from no version number to version \d+\.[^]*world-guide\.md: saved, version \d+/);
   assert.equal(read('world.py'), newest('world.py')); assert.equal(read('world-guide.md'), newest('WORLD-GUIDE.md'));
   assert.match(read('world-before.py'), /# mine/); assert.equal(read('world-me.json'), mine);
   assert.match(await run(['world.py', 'update', 'then', 'enter', 'Yarrow', 'then', 'leave']), /already the newest[^]*already the newest[^]*still in the room/);
+  assert.match(await run(['world.py', 'version']), /^world\.py: version \d+\. That is the newest\.\s+world-guide\.md: version \d+\. That is the newest\.\s*$/);
   assert.match((await post('bot/join', { name: 'Teasel' })).note, /world\.py/);
 });
 
