@@ -10,6 +10,8 @@ const EDGE = 95;            // out to here, only that something is there
 const KNOW = 12;            // up to here a person can be recognised in this light
 const STAND = { x: 0, z: 0, radius: 0.65 };
 const BODY = 0.4;
+const REACH = 2.8;          // near enough to do something with the candles, or with someone
+const room = { lit: true }; // what can change in here: the candles
 
 // What is said about someone's figure. -> { near, far, self, glass } or undefined
 const figure = (o) => (o.look === 'made' ? design.words(o.design, COLOR_WORDS[o.color] || 'grey') : LOOKS[o.look]);
@@ -77,6 +79,10 @@ function inSunlight({ x, z }) {
 }
 
 function candles(d) {
+  if (!room.lit) {
+    return d <= 3 ? 'Five candles of different heights stand on a shallow bronze dish, all of them out. The wicks are black, and there is a smell of wax and smoke. Under the dish is a slim bronze stem with a gold ring, on a round stone foot.'
+      : 'A tall bronze stand with a handful of candles, none of them lit.';
+  }
   if (d <= 3) {
     return 'Five candles of different heights burn on a shallow bronze dish. Under it is a slim bronze stem with a gold ring, on a round '
       + 'stone foot. The flames waver a little. You can feel their warmth.';
@@ -95,7 +101,8 @@ function windows(wall, n, d) {
 
 // Dark glass is a dim mirror. What it shows `me`, worked out as for a real one: themselves only when they stand before a
 // pane, and other people only where the line by way of the glass falls on a pane.
-function reflection(me, wall, others) {
+// `close` is for someone who stops to look themselves over: then it is their whole description, or '' if they are not near enough.
+function reflection(me, wall, others, close = false) {
   if (wall === 'west') return '';
   const flat = wall === 'north' || wall === 'south', sign = wall === 'north' || wall === 'west' ? 1 : -1;
   const spot = (o) => ({ along: flat ? o.x : o.z, off: HALF + GLASS + sign * (flat ? o.z : o.x) });
@@ -104,9 +111,11 @@ function reflection(me, wall, others) {
   const seen = (along, deep) => Math.abs(from(me, ...point(along, deep)).angle) <= CLEAR;
   const mine = spot(me), out = [];
   if (on(mine.along) && seen(mine.along, mine.off)) {
-    if (mine.off <= 5) out.push(`The dark glass gives back a shape, dim and tinted: ${(figure(me) || {}).glass || `a simple rounded figure, ${COLOR_WORDS[me.color] || 'colored'}, with a small pale mark where a face would be.`} It is you.`);
+    if (mine.off <= 5 && !close) out.push('The dark glass gives back a shape, dim and tinted. It is you. To look yourself over, use the window.');
+    else if (mine.off <= 5) out.push(`The dark glass gives back a shape, dim and tinted: ${(figure(me) || {}).glass || `a simple rounded figure, ${COLOR_WORDS[me.color] || 'colored'}, with a small pale mark where a face would be.`} It is you.${figure(me) ? `\nYou look yourself over. ${figure(me).self}` : ''}`);
     else if (mine.off <= 10) out.push('Deep in the dark glass stands a small, dim shape: you, too far off to make out a face.');
   }
+  if (close && !(out.length && mine.off <= 5)) return '';
   for (const o of others) {
     const their = spot(o), total = Math.hypot(their.along - mine.along, their.off + mine.off);
     const cross = mine.along + ((their.along - mine.along) * mine.off) / (mine.off + their.off);
@@ -151,11 +160,12 @@ const UP = 'High above, stone ribs cross in pointed arches and meet at gilded kn
 const down = (me) => 'Worn flagstones, fitted close together.'
   + (inSunlight(me) ? ' Red, blue and amber light from the window lies over them, and over you.' : '');
 
-function self(me) {
-  const own = figure(me);
-  return `You look down at yourself.${inSunlight(me) ? ' Colored light from a west window lies over you.' : ''}\n${own ? own.self
-    : `You are a simple rounded figure, ${COLOR_WORDS[me.color] || 'colored'}, without arms or legs. You can't see your own face without a mirror, but you know there is only a small pale mark.`}\nYour name, ${me.name}, floats above you.`;
-}
+// Yourself, in the dark window you stand before; or '' if you are not standing before one.
+const mirror = (me, others = []) => ['north', 'east', 'south'].map((wall) => reflection(me, wall, others, true)).find(Boolean) || '';
+const NO_MIRROR = 'You can only see yourself in something that gives your reflection back. The dark windows do: go north windows, then use window.';
+
+// Someone from close by, without where they stand.
+const close = (o) => (figure(o) || {}).near || `A simple rounded figure, ${COLOR_WORDS[o.color] || 'colored'}, with a small pale mark where a face would be.`;
 
 function look(me, o) {
   const { d } = from(me, o.x, o.z);
@@ -219,4 +229,4 @@ function who(me, others) {
   return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
 }
 
-module.exports = { who, self, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+module.exports = { who, room, REACH, mirror, NO_MIRROR, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };

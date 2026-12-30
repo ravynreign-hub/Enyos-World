@@ -19,7 +19,6 @@ const list = (key) => Object.keys(PARTS[key].choices).join(', ');
 // "woman hair long haircolor black" -> { body } or { error }. What isn't mentioned stays as it is.
 function parse(text, current) {
   const said = text.toLowerCase().split(/[\s,]+/).filter(Boolean), d = { ...(current || {}) };
-  if (said.length === 1 && said[0] === 'plain') return { body: 'plain' };
   if (Object.hasOwn(PARTS.frame.choices, said[0])) said.unshift('frame');
   for (let i = 0; i < said.length; i += 2) {
     const key = said[i], choice = said[i + 1];
@@ -34,8 +33,11 @@ function parse(text, current) {
 function help(current) {
   return ['You can choose any of these, several in one go, such as: body woman hair long haircolor black eyes grey',
     ...Object.keys(PARTS).map((key) => `  ${key}: ${list(key)}${current ? ` (now ${current[key]})` : ''}`),
-    'color own is your own color, the one beside your name. A tattoo comes with short sleeves. body plain is the plain rounded shape.'].join('\n');
+    'color own is your own color, the one beside your name. A tattoo comes with short sleeves.'].join('\n');
 }
+
+// The choices themselves, in a line: "frame woman, build slim, ..."
+const chosen = (d) => Object.keys(PARTS).map((key) => `${key} ${d[key]}`).join(', ');
 
 const a = (word) => `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`;
 
@@ -53,9 +55,9 @@ function words(design, ownColor) {
   return {
     near: `They have the body of a ${d.frame}, ${build}, simply made, with ${hair}. Their skin is ${skin}. They have ${face}. They wear ${wear}.${mark}`,
     far: `The figure of a ${d.frame} in ${a(color)} ${d.clothes}${d.hair === 'long' ? `, with long ${d.haircolor} hair` : ''}.`,
-    self: `You have the body of a ${d.frame}, ${build}, simply made. You wear ${wear}. Your skin is ${skin}, and your hands hang at your sides.${mark.replace('the left', 'your left')}\nYou can't see your own face without a mirror, but you know it: ${face}. You have ${hair}.`,
+    self: `You have the body of a ${d.frame}, ${build}, simply made. You wear ${wear}. Your skin is ${skin}, and your hands hang at your sides.${mark.replace('the left', 'your left')}`,
     glass: `the figure of a ${d.frame} in ${a(color)} ${d.clothes}, with ${hair}. ${d.eyes[0].toUpperCase()}${d.eyes.slice(1)} eyes${beard} and an open face${ring} look straight back at you.`,
   };
 }
 
-module.exports = { clean, parse, help, words };
+module.exports = { clean, parse, help, chosen, words };

@@ -6,7 +6,7 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const { placed } = require('./senses');
+const { placed, room } = require('./senses');
 const design = require('./design');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -160,7 +160,7 @@ function admit(value, fallback, key) {
 }
 
 // What someone looks like. A figure made for a name (owners.json) always comes first and can't be chosen by others.
-// Otherwise `body` is "plain", "woman", "man", or a design of their own (design.js). -> { look, design }
+// Otherwise `body` is "woman", "man", or a design of their own (design.js). -> { look, design }
 function lookOf(name, body) {
   if (names.look(name)) return { look: names.look(name), design: null };
   if (body === 'woman' || body === 'man') body = { frame: body };
@@ -402,6 +402,8 @@ api.get('/news', route('news', (req, res) => {
 // ---------- residents: people who live here in turns, with human-like senses (residents.js, senses.js) ----------
 people = require('./residents')({
   avatars, createAvatar, admit, claim: names.claim, replace, setBody, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
+  looks: names.look, record: recordEvent, broadcast: (event, payload) => safeEmit(`event=${event}`, () => io.emit(event, payload)),
+  tellBrowser: (a, text) => { if (a.socket) safeEmit('event=notice', () => a.socket.emit('notice', { text })); },
 });
 api.post('/me/:what', (req, res) => {
   let closed = false;
@@ -464,7 +466,7 @@ io.on('connection', (socket) => {
     me = createAvatar({ ...guest, body: data.body }, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
       a.socket = socket;
       safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
-        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF },
+        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit },
       }));
     });
   }));
@@ -477,7 +479,13 @@ io.on('connection', (socket) => {
     reply(guest.error ? { error: guest.error } : { name: guest.name });
   }));
 
-  // Choosing one of the basic bodies: { body }
+  // E: { at: "candles" | "mirror" | someone's id, act } -> { title, text, choices }, or { text } once done, or { error }
+  socket.on('interact', safe('interact', (data, reply) => {
+    if (typeof reply !== 'function') return malformed('interact', 'no callback; ignored');
+    reply(me && isObj(data) ? people.interact(me, data) : { error: 'join first' });
+  }));
+
+  // Choosing a body: { body }
   socket.on('body', safe('body', (data, reply) => {
     if (typeof reply !== 'function') return malformed('body', 'no callback; ignored');
     reply(me && isObj(data) ? setBody(me, data.body) : { error: 'join first' });
@@ -514,7 +522,7 @@ io.on('connection', (socket) => {
   }));
 
   socket.onAny((event) => {
-    if (!['join', 'rename', 'body', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
+    if (!['join', 'rename', 'body', 'interact', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
   });
 });
 

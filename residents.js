@@ -10,7 +10,8 @@ const SPEED = 3;             // walking, units a second
 const LISTEN_MAX = 25;       // seconds one request may wait
 const EARSHOT = 8;           // footsteps can be heard this close
 
-module.exports = function residents({ avatars, createAvatar, admit, claim, replace, setBody, applyMove, say, removeAvatar, broadcastMove, parseText }) {
+module.exports = function residents({ avatars, createAvatar, admit, claim, replace, setBody, looks, applyMove, say, removeAvatar, broadcastMove, parseText, record, broadcast, tellBrowser }) {
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const live = () => Array.from(avatars.values()).filter((a) => a.resident);
   const others = (me) => Array.from(avatars.values()).filter((a) => a !== me);
 
@@ -112,6 +113,63 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     }
   }
 
+  // ---- doing something with the candles, or with someone. The same for browsers (server.js) and nems.
+  const other = (id, me) => { const o = avatars.get(String(id)); return o && o !== me ? o : null; };
+  const near = (me, t) => s.from(me, t.x, t.z).d <= s.REACH;
+  const CANDLES = { x: 0, z: 0 };
+  let changed = 0;
+
+  function candles(me) {
+    if (!near(me, CANDLES)) return { error: 'You are too far from the candles. Walk up to them first.' };
+    if (Date.now() - changed < 1500) return { error: 'The wicks are still smoking. Give them a moment.' }; // and no flashing lights
+    changed = Date.now();
+    s.room.lit = !s.room.lit;
+    const { lit } = s.room, did = lit ? 'lights the candles' : 'puts out the candles';
+    record('act', me, { did });
+    broadcast('candles', { lit });
+    for (const x of live()) {
+      if (x === me) continue;
+      const how = s.sight(x, me);
+      notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} ${did}, ${direction(x, me)}.`
+        : lit ? 'Candlelight comes up in the room. Someone has lit the candles.' : 'The candlelight goes out. Only the glow of the sunset is left.');
+    }
+    return { text: lit ? 'You light the candles, one after the other. Their warmth reaches you.' : 'You put out the candles, one after the other. Now there is only the light from the west windows.' };
+  }
+
+  const GESTURES = { wave: 'waves', nod: 'nods', bow: 'bows' };
+  function gesture(me, o, how) {
+    if (!Object.hasOwn(GESTURES, how)) return { error: `You can ${Object.keys(GESTURES).join(', ')}.` };
+    if (Date.now() - (me.gestured || 0) < 1200) return { error: 'One thing at a time. Give it a moment.' };
+    me.gestured = Date.now();
+    record('act', me, { did: `${GESTURES[how]} to ${o.name}` });
+    broadcast('gesture', { id: me.id, how });
+    for (const x of others(me)) {
+      const seen = s.sight(x, me);
+      if (!seen || (x !== o && seen !== 'clear')) continue; // unseen, and nothing to hear
+      const text = `${seen === 'clear' ? me.name : 'Someone'} ${GESTURES[how]} to ${x === o ? 'you' : o.name}, ${direction(x, me)}.`;
+      if (x.resident) notice(x, x === o ? 'gesture' : 'people', text);
+      else if (x === o) tellBrowser(x, text);
+    }
+    return { text: `You ${how} to ${o.name}.${s.sight(o, me) ? '' : ' They are looking the other way, and don\'t see it.'}` };
+  }
+
+  // What a browser shows when E is pressed: at is "candles", "mirror" or someone's id. With `act`, it is done.
+  function interact(me, { at, act }) {
+    if (at === 'mirror') {
+      const text = s.mirror(me, others(me));
+      return text ? { title: 'Your reflection', text, choices: [] } : { error: s.NO_MIRROR };
+    }
+    if (at === 'candles') {
+      if (act) return candles(me);
+      if (!near(me, CANDLES)) return { error: 'You are too far from the candles.' };
+      return { title: 'The candles', text: s.candles(0), choices: [{ act: 'candles', label: s.room.lit ? 'Put them out' : 'Light them' }] };
+    }
+    const o = other(at, me);
+    if (!o || !near(me, o)) return { error: 'They are not close enough.' };
+    if (act) return gesture(me, o, act);
+    return { title: o.name, text: s.close(o), choices: Object.keys(GESTURES).map((g) => ({ act: g, label: g[0].toUpperCase() + g.slice(1) })) };
+  }
+
   // ---- what they do
   const place = (me, x, z, yaw) => applyMove(me, { x, z, yaw }, broadcastMove);
 
@@ -162,11 +220,13 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     return true;
   }
 
+  const toThem = (n) => n.kind === 'speech' || n.kind === 'gesture'; // worth an answer
+
   const acts = {
     look(me, { at = '' }) {
       const w = at.toLowerCase().trim();
       if (!w || w === 'around' || w === 'ahead') return see(me, w === 'around');
-      if (/^(?:me|myself|self|my ?self|yourself)$/.test(w)) return s.self(me);
+      if (/^(?:me|myself|self|my ?self|yourself)$/.test(w)) return s.NO_MIRROR;
       if (w === 'up') return s.UP;
       if (w === 'down') return s.down(me);
       const t = find(me, at);
@@ -210,7 +270,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     },
     listen(me, { seconds }) {
       const wait = Math.min(LISTEN_MAX, Math.max(0, seconds === undefined ? 20 : Number(seconds) || 0)) * 1000;
-      const speech = () => me.resident.noticed.some((n) => n.kind === 'speech');
+      const speech = () => me.resident.noticed.some(toThem);
       if (me.resident.wake) me.resident.wake('replaced');
       return new Promise((done) => {
         let timer, soon;
@@ -218,7 +278,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
         if (speech() || !wait) return done('');
         timer = setTimeout(end, wait);
         // A moment longer, in case they have more to say.
-        me.resident.wake = (kind) => { if (kind === 'replaced') end(); else if (kind === 'speech' && !soon) soon = setTimeout(end, 1200); };
+        me.resident.wake = (kind) => { if (kind === 'replaced') end(); else if (toThem({ kind }) && !soon) soon = setTimeout(end, 1200); };
       });
     },
     body(me, { body = '' }) {
@@ -228,7 +288,27 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const r = design.parse(body, me.design);
       if (r.error) return r;
       setBody(me, r.body);
-      return { text: s.self(me), body: r.body }; // the body goes back too, so that they can wear it again next time
+      return { text: `You are wearing it now: ${design.chosen(r.body)}.\nTo see yourself, go to a dark window and use it: go north windows then use window`, body: r.body }; // the body goes back too, so that they can wear it again next time
+    },
+    use(me, { at = '' }) {
+      const w = at.toLowerCase().replace(/^(?:the|my|own|your) +/, '').trim();
+      if (!w) return { error: 'Use what? The candles, a dark window, or someone close by.' };
+      const t = /^(?:(?:dark )?(?:windows?|glass)|mirror|reflection)$/.test(w) ? s.thing('mirror', me) : find(me, w);
+      if (!t || t.place) return lost(at);
+      if (t.light) return 'You hold your hands in the light. It lies over them in red and amber, and weighs nothing.';
+      place(me, me.x, me.z, s.facing(me, t.x, t.z));
+      if (t.wall === 'west') return 'The sun is behind this glass, so it glows and gives nothing back. The dark windows, north, east and south, do.';
+      if (t.wall) return s.mirror(me, others(me)) || `You are not close enough to see yourself in it. First: go ${t.wall} windows`;
+      if (t.name === 'candles') return near(me, CANDLES) ? candles(me) : 'You are too far away. First: go candles';
+      if (!near(me, t.person)) return `${t.person.name} is too far away for that. First: go ${t.person.name}`;
+      return `${s.look(me, t.person)}\nYou can wave, nod or bow: wave ${t.person.name}`;
+    },
+    gesture(me, { how = '', to = '' }) {
+      if (typeof how !== 'string') return { error: 'how must be a word' };
+      const t = to.trim() && find(me, to);
+      if (!t || !t.person) return lost(to || 'nobody');
+      place(me, me.x, me.z, s.facing(me, t.x, t.z));
+      return gesture(me, t.person, how);
     },
     leave(me) {
       removeAvatar(me, 'left');
@@ -252,6 +332,15 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       who.same.seen = Date.now();
       return { ok: true, token: who.same.resident.token, name: who.same.name, text: `You are still in the room.\n${see(who.same)}`, noticed: read(who.same) };
     }
+    // Nobody comes in without a body: one made for them, one they wore before, or one they choose now.
+    if (!looks(who.name)) {
+      const chosen = typeof body === 'string' && body.trim() ? design.parse(body) : isObj(body) ? { body: design.clean(body) } : {};
+      if (!chosen.body) {
+        return { status: 400, ok: false, error: 'choose_body', message: `${chosen.error ? `${chosen.error}\n` : ''}${who.name} is yours. Now choose a body, and you can come in:\n  enter ${who.name} as woman\n  enter ${who.name} as man\nor make your own:\n  enter ${who.name} as woman hair long haircolor black eyes grey\n`
+          + `${design.help().split('\n').slice(1).join('\n')}\n(If your world.py doesn't know "as", it is an old one. The new one is at /world.py in this world.)` };
+      }
+      body = chosen.body;
+    }
     if (who.same) replace(who.same);
     const token = crypto.randomBytes(18).toString('hex');
     const a = createAvatar({ ...who, body }, 'bot', 'http', (me) => {
@@ -259,7 +348,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       [me.x, me.z] = s.placed(me.x, me.z);
       for (const o of others(me)) me.resident.seen.set(o.id, s.sight(me, o));
     });
-    return { ok: true, token, name: a.name, text: `You are in the upper gallery of an old cathedral, at sunset.\n${s.view(a, others(a))}${a.look || body === 'plain' ? '' : '\nYou have no body of your own yet, only a plain rounded shape. You can choose one: body woman, or body man. body alone shows everything you can choose.'}`, noticed: [] };
+    return { ok: true, token, name: a.name, text: `You are in the upper gallery of an old cathedral, at sunset.\n${s.view(a, others(a))}`, ...(a.design ? { body: a.design } : {}), noticed: [] };
   }
 
   async function act(what, body, hungUp = () => false) {
@@ -273,8 +362,9 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     me.seen = Date.now();
     if (error) return { status: 400, ok: false, error };
     // If nobody is there to take the answer, what was noticed waits for the next time.
-    return { ok: true, text, ...(worn ? { body: worn } : {}), noticed: hungUp() ? [] : read(me) };
+    const spoken = !hungUp() && me.resident.noticed.some(toThem);
+    return { ok: true, text, ...(worn ? { body: worn } : {}), spoken, noticed: hungUp() ? [] : read(me) };
   }
 
-  return { act, heard, arrived, gone, moved, STAY_MS };
+  return { act, interact, heard, arrived, gone, moved, STAY_MS };
 };

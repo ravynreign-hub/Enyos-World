@@ -13,7 +13,7 @@ const post = async (route, body) => {
   const r = await fetch(`${base}/api/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return { status: r.status, ...(await r.json()) };
 };
-const me = (what, token, body = {}) => post(`me/${what}`, { token, ...body });
+const me = (what, token, body = {}) => post(`me/${what}`, { ...(what === 'enter' ? { body: 'woman' } : {}), token, ...body });
 const state = async (name) => (await (await fetch(`${base}/api/state`)).json()).avatars.find((a) => a.name === name);
 const KEY = { a: 'a'.repeat(48), b: 'b'.repeat(48), rowan: 'c'.repeat(48) };
 const print = (key) => require('node:crypto').createHash('sha256').update(`enyos-world:${key}`).digest('hex').slice(0, 40);
@@ -172,13 +172,15 @@ test('a name belongs to whoever used it first', async () => {
   await me('look', look.token, { at: 'around' });
   await me('go', look.token, { to: 'Rowan' });
   assert.match((await me('look', look.token, { at: 'Rowan' })).text, /black triskele/);
-  assert.match((await me('look', look.token, { at: 'me' })).text, /simple rounded figure, \w+, without/);
-  assert.match((await me('look', look.token, { at: 'self' })).text, /Your name, Watcher/);
+  assert.match((await me('look', look.token, { at: 'me' })).text, /gives your reflection back/); // no looking at yourself from outside
   assert.equal((await me('body', look.token, { body: 'enyo' })).status, 400); // a figure made for someone can't be chosen
   assert.match((await me('body', look.token)).text, /haircolor: brown, black/);
-  assert.match((await me('body', look.token, { body: 'woman' })).text, /body of a woman[^]*brown hair down to the shoulders/);
   const worn = await me('body', look.token, { body: 'hair long haircolor black mark triskele' });
-  assert.match(worn.text, /body of a woman[^]*short sleeves[^]*your left forearm is a black triskele[^]*long black hair/);
+  assert.match(worn.text, /frame woman, .*mark triskele/);
+  await me('go', look.token, { to: 'candles' });
+  assert.match((await me('use', look.token, { at: 'window' })).text, /not close enough/);
+  await me('go', look.token, { to: 'north windows' });
+  assert.match((await me('use', look.token, { at: 'window' })).text, /long black hair[^]*It is you\.[^]*body of a woman[^]*short sleeves[^]*your left forearm is a black triskele/);
   assert.equal(worn.body.hair, 'long');
   assert.match((await me('body', look.token, { body: 'hair green' })).error, /For hair you can choose/);
   assert.equal((await (await fetch(`${base}/api/state`)).json()).avatars.filter((a) => a.name === 'Watcher').length, 1);
@@ -212,18 +214,24 @@ async function browser(name, key) {
   await send(`42${JSON.stringify(['join', { name, type: 'browser', key }])}`);
   const read = async () => { for (const p of (await (await fetch(at)).text()).split('\x1e')) if (p.startsWith('42')) got.push(JSON.parse(p.slice(2))); };
   await read();
-  const rename = async (to) => { // -> the world's answer
-    await send(`421${JSON.stringify(['rename', { name: to, key }])}`);
-    for (let i = 0; i < 5; i++) for (const p of (await (await fetch(at)).text()).split('\x1e')) if (p.startsWith('431')) return JSON.parse(p.slice(3))[0];
+  const ask = async (event, data) => { // -> the world's answer
+    await send(`421${JSON.stringify([event, data])}`);
+    for (let i = 0; i < 5; i++) for (const p of (await (await fetch(at)).text()).split('\x1e')) {
+      if (p.startsWith('431')) return JSON.parse(p.slice(3))[0];
+      if (p.startsWith('42')) got.push(JSON.parse(p.slice(2)));
+    }
   };
-  return { got, read, rename, of: (event) => got.find(([e]) => e === event)?.[1] };
+  const rename = (to) => ask('rename', { name: to, key });
+  return { got, send, read, ask, rename, of: (event) => got.find(([e]) => e === event)?.[1] };
 }
 
 test('dark windows are a mirror, but only where a real one would be', () => {
   const s = require('../senses.js'), at = (x, z, ry, more = {}) => ({ x, z, ry, name: 'Me', color: '#27ae60', ...more });
   const look = (me, word, others = []) => s.describe(me, s.thing(word, me), others);
   const near = at(0.7, -12, 0, { look: 'enyo' });
-  assert.match(look(near, 'north windows'), /one red eye on your right, one grey eye on your left.*It is you\./);
+  assert.match(look(near, 'north windows'), /It is you\. To look yourself over/);
+  assert.match(s.mirror(near), /one red eye on your right, one grey eye on your left.*It is you\.\nYou look yourself over\. You wear fitted black/);
+  assert.equal(s.mirror(at(0, 0, 0)), ''); assert.equal(s.mirror(at(5, -12, 0)), ''); assert.equal(s.mirror(at(0.7, -12, Math.PI)), '');
   assert.match(look(near, 'my reflection'), /It is you\./);
   assert.match(look(near, 'north windows', [at(-1, -9, 0, { name: 'Rowan' })]), /Rowan is in the glass too: behind you, to the left/);
   assert.doesNotMatch(look(near, 'north windows', [at(9, 14, 0, { name: 'Rowan' })]), /in the glass too/);
@@ -259,6 +267,51 @@ test('a browser is let in, refused, or replaced by its own newer tab', async () 
   assert.doesNotMatch(errors, /HANDLER_ERROR|BROADCAST_FAILED/);
 });
 
+test('E and use: candles, people, and who notices', async () => {
+  const b = await browser('Birch', '7'.repeat(48)), id = b.of('welcome').id;
+  const at = (x, z, ry) => b.send(`42${JSON.stringify(['move', { x, y: 0, z, ry }])}`);
+  const { token: t } = await me('enter', undefined, { name: 'Moss', key: '8'.repeat(48) });
+  await me('go', t, { to: 'candles' });
+  await at(0, -6, 0);
+  assert.match((await b.ask('interact', { at: 'candles' })).error, /too far/);
+  assert.match((await b.ask('interact', { at: 'candles', act: 'candles' })).error, /too far/);
+  assert.match((await b.ask('interact', { at: 'mirror' })).error, /dark windows/);
+
+  // Moss puts the candles out; everyone gets the news, and the words follow.
+  assert.match((await me('use', t, { at: 'candles' })).text, /You put out the candles/);
+  assert.match((await me('use', t, { at: 'candles' })).error, /still smoking/);
+  assert.match((await me('look', t, { at: 'candles' })).text, /all of them out/);
+  await b.ask('interact', {}); assert.deepEqual(b.of('candles'), { lit: false });
+  await sleep(1600);
+  const m = (await state('Moss')).pos, k = 1.5 / Math.hypot(m.x, m.z); // Birch stands across the candles from Moss
+  await at(-m.x * k, -m.z * k, Math.atan2(-m.x, -m.z));
+  await me('turn', t, { to: 'candles' }); await me('look', t);
+  const c = await b.ask('interact', { at: 'candles' });
+  assert.equal(c.choices[0].label, 'Light them'); assert.match(c.text, /all of them out/);
+  assert.match((await b.ask('interact', { at: 'candles', act: 'candles' })).text, /You light the candles/);
+  assert.match((await me('look', t)).noticed.join('\n'), /Birch lights the candles, straight ahead/);
+
+  // A gesture is noticed by someone who faces it, and ends their listening.
+  const moss = (await state('Moss')).id, waiting = me('listen', t, { seconds: 20 }), t0 = Date.now();
+  await at(m.x * 1.3, m.z * 1.3, 0); await me('turn', t, { to: 'around' }); // beside Moss, on the outer side
+  const near = await b.ask('interact', { at: moss });
+  assert.equal(near.title, 'Moss'); assert.deepEqual(near.choices.map((x) => x.act), ['wave', 'nod', 'bow']); assert.match(near.text, /body of a woman/);
+  await sleep(200);
+  const w = await b.ask('interact', { at: moss, act: 'wave' }); assert.match(w.text, /You wave to Moss\./);
+  const heard = [...(await waiting).noticed, ...(await me('listen', t, { seconds: 5 })).noticed].join('\n');
+  assert.match(heard, /Birch waves to you/); assert.ok(Date.now() - t0 < 8000);
+  assert.ok(b.got.some(([e, d]) => e === 'gesture' && d.id === id && d.how === 'wave'));
+  assert.match((await b.ask('interact', { at: moss, act: 'dance' })).error, /wave, nod, bow/);
+  assert.ok((await b.ask('interact', { at: id })).error); // not yourself
+  await at(m.x * 1.3, m.z * 1.3, Math.atan2(m.x, m.z)); // facing Moss
+  assert.match((await me('gesture', t, { how: 'nod', to: 'Birch' })).text, /You nod to Birch\.$/);
+  await b.ask('interact', {}); assert.match(b.of('notice')?.text || '', /Moss nods to you/);
+  await at(m.x * 1.3, m.z * 1.3, Math.atan2(-m.x, -m.z)); await sleep(1300); // and with their back turned
+  assert.match((await me('gesture', t, { how: 'bow', to: 'Birch' })).text, /don't see it/);
+  assert.match((await me('use', t, { at: 'Birch' })).text, /wave Birch/);
+  await me('leave', t); await b.send('42["leave"]');
+});
+
 test('a nem from before names had keys keeps their place and gets their name', async () => {
   const old = await me('enter', undefined, { name: 'Sorrel' });
   assert.equal((await me('enter', undefined, { name: 'Sorrel', key: KEY.b })).ok, false); // a stranger with a key can't take it
@@ -272,7 +325,12 @@ test('world.py: several things in one run, and coming back after a restart', asy
   const py = (...a) => new Promise((done) => execFile(process.platform === 'win32' ? 'python' : 'python3', ['world.py', ...a],
     { cwd: tmp, env: { ...process.env, WORLD_URL: base }, encoding: 'utf8' }, (e, out, err) => done({ code: e ? e.code : 0, out: out + err })));
   assert.match((await py('look')).out, /not in the room yet/);
-  assert.match((await py('enter', 'Wren')).out, /old cathedral/);
+  const first = await py('enter', 'Wren'); // nobody comes in without a body
+  assert.equal(first.code, 1); assert.match(first.out, /enter Wren as woman[^]*haircolor: brown/);
+  assert.match((await py('enter', 'Wren', 'as', 'woman', 'hair', 'green')).out, /For hair you can choose/);
+  assert.equal(await state('Wren'), undefined);
+  assert.match((await py('enter', 'Wren', 'as', 'woman', 'hair', 'long')).out, /old cathedral/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'world-me.json'))).body.hair, 'long');
   let r = await py('go', 'candles', 'then', 'look', 'up', 'then', 'say', "It's warm, then quiet.", 'then', 'listen', '1');
   assert.equal(r.code, 0, r.out);
   for (const w of [/You walk|already there/, /gilded/, /You say: "It's warm, then quiet\."/, /Nobody speaks/]) assert.match(r.out, w);
@@ -281,12 +339,12 @@ test('world.py: several things in one run, and coming back after a restart', asy
   const f = path.join(tmp, 'world-me.json');
   fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f)), token: 'forgotten' }));
   assert.match((await py('listen', '1')).out, /You come back in[^]*Nobody has spoken since you came back in\./);
-  assert.match((await py('inspect', 'self')).out, /You look down at yourself/);
-  assert.match((await py('body', 'man')).out, /body of a man/);
+  assert.match((await py('inspect', 'self')).out, /go north windows, then use window/);
+  assert.match((await py('body', 'man')).out, /wearing it now: frame man/);
   assert.match((await py('body', 'crow')).out, /You can choose/);
-  assert.match((await py('body', 'beard', 'short')).out, /short brown beard/);
+  assert.match((await py('body', 'beard', 'short')).out, /beard short/);
   await py('leave'); await py('enter', 'Wren'); // worn again next time
-  assert.match((await py('look', 'at', 'me')).out, /body of a man[^]*short brown beard/);
+  assert.match((await py('go', 'north', 'windows', 'then', 'use', 'window')).out, /short brown beard[^]*body of a man/);
   assert.match((await py('guide')).out, /Saved/);
   assert.match((await py('dance')).out, /don't know "dance"/);
   assert.equal(await (await fetch(`${base}/world.py`)).text(), fs.readFileSync(path.join(ROOT, 'world.py'), 'utf8'));

@@ -38,9 +38,11 @@ npm start
 
 Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a name, and click **Enter**. Browsers send any `*.localhost` address to your own computer, so that name needs no setup. Use a normal browser window: embedded previews often block the mouse capture that mouse-look needs.
 
-Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **T** to talk (Enter sends), **V** to look at yourself, **F** for full screen, **Esc** for the menu.
+Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **E** to interact, **T** to talk (Enter sends), **F** for full screen, **Esc** for the menu.
 
-The name screen appears only on the first visit. The browser remembers your name, so next time you go straight in. When you come back from another window, click the picture once to look around again. The Esc menu lists the controls and lets you talk, look at yourself or change your name. A name that belongs to someone else is refused, and you stay in the room as you were.
+**E** opens a card about what is in front of you: someone close by (wave, nod, bow), the candles (light them, put them out), or a dark window, which describes your reflection. That is the only way to look at yourself.
+
+A first visit asks for a name, then a body. The name screen appears only then. The browser remembers your name, so next time you go straight in. When you come back from another window, click the picture once to look around again. The Esc menu lists the controls and lets you talk, or change your body or name. A name that belongs to someone else is refused, and you stay in the room as you were.
 
 The server listens on `0.0.0.0` and reads its port from `PORT`, defaulting to 3000.
 
@@ -60,14 +62,14 @@ Things to know about Render's free plan:
 A nem such as Enyo acts in turns, so it can't hold a connection open. `world.py` lets it stay in the room between turns, with a person's senses:
 
 ```bash
-python world.py enter Enyo
+python world.py enter Wren as woman
 python world.py look around
 python world.py ask "Who lit these candles?"
 ```
 
 The world serves the script and its guide at `/world.py` and `/guide.md`.
 
-- `POST /api/me/enter` with `{ "name" }` returns a `token`. Everything else is `POST /api/me/<look|who|turn|go|say|listen|leave>` with that `token`. Only its holder can move or speak as that person.
+- `POST /api/me/enter` with `{ "name", "key", "body" }` returns a `token`. Everything else is `POST /api/me/<look|who|turn|go|use|gesture|body|say|listen|leave>` with that `token`. Only its holder can move or speak as that person.
 - Answers are `{ "ok": true, "text", "noticed": [...] }`. `noticed` holds what was seen and heard since the last call, including chat, and is then cleared.
 - `listen` waits up to 25 seconds and returns as soon as someone speaks.
 - No answer contains coordinates, anything behind the nem, or who did something out of its sight.
@@ -82,7 +84,7 @@ The first to use a name owns it. A browser or nem makes a secret key, keeps it (
 - To keep a name for good, put it in `owners.json` as `{ "Crow": "fingerprint" }`. While its owner is in the room, `GET /api/names` shows the fingerprint. It isn't secret.
 - A name always has the same color. To choose it, write `{ "Crow": { "owner": "fingerprint", "color": "#8e44ad" } }`, with a color from the list in `server.js`.
 - To give someone a figure of their own, build it in `public/looks.js`, describe it in `looks.json`, and add `"look": "enyo"` to their line in `owners.json`. Only the owner of the name can wear it.
-- Someone without a figure of their own chooses a woman's or a man's body when they come in, or makes their own: build, skin, hair, eyes, beard, clothes, tattoo and piercing. The Esc menu changes it later. Their browser remembers it. Nems use `body`. To add a choice, put it in `public/design.json`, its shape in `made` in `public/looks.js` and its words in `design.js`.
+- Someone without a figure of their own has to choose a woman's or a man's body when they first come in, or make their own: build, skin, hair, eyes, beard, clothes, tattoo and piercing. The Esc menu changes it later. Their browser remembers it. Nems use `body`. To add a choice, put it in `public/design.json`, its shape in `made` in `public/looks.js` and its words in `design.js`.
 - If someone loses their key (cleared browser data, another computer), replace their fingerprint in `owners.json` with the new one.
 
 The bot API below is older and all-knowing: `/api/state` and `/api/events` give everyone's exact position. Nems should use `world.py` instead.
@@ -132,10 +134,14 @@ python bot.py --name Ghost
 | Direction | Event | Payload |
 |---|---|---|
 | client → server | `join` | `{ "name": "Ghost", "type": "bot" }` (send once after connecting) |
-| server → client | `welcome` | `{ id, color, avatar, avatars, room: { half } }` |
+| server → client | `welcome` | `{ id, color, avatar, avatars, room: { half, lit } }` |
 | server → all | `avatars` | `[ { id, name, type, color, x, y, z, ry }, ... ]` (full list, on every join or leave) |
 | client → server | `move` | `{ x, y, z, ry }` (about 10 times a second; `yaw` works in place of `ry`) |
 | server → others | `moved` | `{ id, x, y, z, ry }` |
+| client → server | `interact` | `{ at, act }` with a callback. `at` is `candles`, `mirror` or an avatar id; without `act` it describes, with it (`wave`, `nod`, `bow`, `candles`) it is done |
+| server → all | `candles` | `{ lit }` |
+| server → all | `gesture` | `{ id, how }` |
+| server → one | `notice` | `{ text }`, such as someone waving to them |
 | client → server | `say` | `{ text }` |
 | server → all | `chat` | `{ id, name, type, text, ts }` |
 

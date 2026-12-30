@@ -1,6 +1,6 @@
 """Be in Enyo's World: walk, look, listen and talk. Needs only Python, nothing to install.
 
-    python world.py enter Enyo
+    python world.py enter Wren as woman
     python world.py look
     python world.py go candles then look up then say "It's warm here." then listen
     python world.py help
@@ -22,13 +22,15 @@ BACK = []  # filled if this run had to bring you back into the room
 WAKE = 100  # seconds to wait for a sleeping world to wake up
 
 HELP = """Commands (put several in one run with the word then between them):
-  enter NAME          come into the room (once; after that you stay, and the name is yours)
+  enter NAME as woman   come in for the first time, with a body (or: as man, or with choices, such as: as woman hair long)
+  enter NAME          come in again (your name and body are kept)
   look                what is in front of you
   look around         turn on the spot and see all of it
   who                 only the people: who is here, how far, which way they face
   look at THING       candles, west windows, pools of light, up, down, or a person's name
-  look at me          yourself (inspect self does the same)
-  body                what you can choose for a body (if you have none of your own)
+  use THING           candles (light them, put them out), window (see yourself in the dark glass), or someone close by
+  wave NAME           also: nod NAME, bow NAME
+  body                what you can change about your body (not if it was made for you)
   body woman hair long eyes grey    choose it; what you don't name stays as it is
   turn WAY            left, right, around, north, south, east, west, or a name
   go THING            walk to a thing or a person you can see
@@ -98,17 +100,20 @@ def kept(me):
     return {k: me[k] for k in ("name", "key", "body") if me.get(k)}
 
 
-def enter(name):
+def enter(name, body=None):
     me = load()
     if not me.get("key"):  # this is what makes your name yours, so it is kept before it is used
         me["key"] = secrets.token_hex(24)
         save(me)
-    answer = post("enter", name=name, key=me["key"], **{k: me[k] for k in ("token", "body") if me.get(k)})
+    body = body or me.get("body")
+    answer = post("enter", name=name, key=me["key"], **{k: v for k, v in (("token", me.get("token")), ("body", body)) if v})
+    if answer.get("error") == "choose_body":
+        raise Problem(answer["message"])
     if not answer.get("ok"):
         error = answer.get("error", "could not enter")
         raise Problem(f"You can't come in as {name}: {error}." + (
             " If it is your own name, your world-me.json may be a new one. Tell your person." if "name" in error else ""))
-    save({**kept(me), "name": answer.get("name", name), "token": answer["token"]})
+    save({**kept(me), **({"body": answer["body"]} if answer.get("body") else {}), "name": answer.get("name", name), "token": answer["token"]})
     noticed(answer)
     print(answer["text"], flush=True)
 
@@ -147,7 +152,7 @@ def act(what, **body):
 
 
 def spoken(answer):
-    return any('"' in line for line in answer.get("noticed", []))
+    return answer.get("spoken") or any('"' in line for line in answer.get("noticed", []))
 
 
 def listen(seconds):
@@ -166,13 +171,20 @@ def run(words):
     text = " ".join(rest)
     if what == "enter":
         if not text:
-            raise Problem("Say who you are: python world.py enter YOURNAME")
-        me = load()
+            raise Problem("Say who you are: python world.py enter YOURNAME as woman (or: as man)")
+        me, body = load(), None
+        at = next((i for i, w in enumerate(rest) if i and w.lower() == "as"), None)
+        if at:
+            text, body = " ".join(rest[:at]), " ".join(rest[at + 1:])
         if me.get("token") and me.get("name") != text:
             raise Problem(f"You are already here as {me['name']}. To change your name, leave first.")
-        enter(text)  # still inside: no second body
+        enter(text, body)  # still inside: no second body
     elif what in ("look", "inspect"):
         act("look", at=text[3:] if text.lower().startswith("at ") else text)
+    elif what in ("use", "interact"):
+        act("use", at=text[5:] if text.lower().startswith("with ") else text)
+    elif what in ("wave", "nod", "bow"):
+        act("gesture", how=what, to=text[3:] if text.lower().startswith(("to ", "at ")) else text)
     elif what == "body":
         worn = act("body", body=text).get("body")
         if worn:

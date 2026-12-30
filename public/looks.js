@@ -70,7 +70,8 @@ function rig(body, { hip, knee, shoulder }, swing) {
     parent.add(turn);
     return { turn, inner };
   };
-  const parts = { thigh: {}, shin: {}, arm: {} }, turns = [];
+  const lap = joint(body, [0, hip[1]], 1); // a skirt: it keeps hanging down when the back bends
+  const parts = { thigh: {}, shin: {}, arm: {}, lap: lap.inner }, turns = [];
   for (const s of [-1, 1]) {
     const upper = joint(body, hip, s), lower = joint(upper.inner, knee, s), arm = joint(body, shoulder, s);
     parts.thigh[s] = upper.inner; parts.shin[s] = lower.inner; parts.arm[s] = arm.inner;
@@ -84,6 +85,23 @@ function rig(body, { hip, knee, shoulder }, swing) {
       arm.rotation.x = -s * Math.sin(phase) * Math.min(0.42, wide) * 0.75;        // each arm goes with the other leg
     }
     body.position.y = -hip[1] * (1 - Math.cos(Math.sin(phase) * wide)) * 0.85;    // so the feet stay on the floor
+  };
+  // Drawn over the walking. -> false once it is over (t in seconds)
+  body.userData.gesture = (how, t) => {
+    const long = { wave: 2.2, nod: 1.3, bow: 2.4 }[how], over = !(t < long);
+    const k = over ? 0 : Math.min(1, t / 0.35, (long - t) / 0.4), ease = k * k * (3 - 2 * k), arm = turns[1][3], { head } = body.userData;
+    arm.rotation.z = how === 'wave' ? ease * (2.45 + 0.28 * Math.sin(t * 13)) : 0;
+    if (how === 'wave') arm.rotation.x *= 1 - ease;
+    if (how === 'nod' && head) head.rotation.x -= over ? 0 : 0.17 * Math.abs(Math.sin((t / long) * Math.PI * 2));
+    const lean = how === 'bow' ? ease * 0.4 : 0; // from the hips: the legs stay where they are
+    body.rotation.x = -lean;
+    lap.turn.rotation.x = lean;
+    body.position.z = hip[1] * Math.sin(lean);
+    if (lean) {
+      body.position.y += hip[1] * (1 - Math.cos(lean));
+      for (const [, upper] of turns) upper.rotation.x += lean;
+    }
+    return !over;
   };
   return parts;
 }
@@ -153,7 +171,8 @@ function enyo() {
     kp.setXYZ(i, x * 1.05 * fold, y, z * 0.84 * fold);
   }
   skirt.computeVertexNormals();
-  const coats = [top, skirt], sleeves = [], hems = [], trims = [], arms = [], joints = {};
+  piece([skirt], coat, R.lap);
+  const coats = [top], sleeves = [], hems = [], trims = [], arms = [], joints = {};
   for (const s of [-1, 1]) {
     const shoulder = V(0.172 * s, 1.365, 0), elbow = V(0.208 * s, 1.115, 0.018), wrist = V(0.212 * s, 0.885, -0.035), cuff = shoulder.clone().lerp(elbow, 0.86);
     joints[s] = { elbow, wrist };
@@ -264,6 +283,7 @@ function enyo() {
   const streak = [0, 1].map((i) => lock([V(0.006, 0.122, -0.05), V(0.05 + 0.003 * i, 0.1, -0.075), V(0.088, 0.03, -0.062 + 0.006 * i), V(0.098 + 0.002 * i, -0.07, -0.055 + 0.006 * i), V(0.1 + 0.005 * i, -0.19, -0.05), V(0.098 + 0.007 * i, -0.31, -0.108 + 0.006 * i), V(0.09 + 0.008 * i, -0.46 - 0.03 * i, -0.112)], 0.0072, 0.8));
   piece(streak, ember, head);
 
+  body.userData.head = head;
   body.userData.live = (time) => { head.rotation.y = Math.sin(time * 0.3) * 0.04; head.rotation.x = Math.sin(time * 0.5) * 0.008; };
   body.userData.top = 1.8;
   return body;
@@ -430,6 +450,7 @@ function crow() {
   }
   piece(mane, hair, head);
 
+  body.userData.head = head;
   body.userData.live = (time) => { head.rotation.y = Math.sin(time * 0.35) * 0.05; head.rotation.x = Math.sin(time * 0.6) * 0.012; };
   body.userData.top = 1.8;
   return body;
@@ -477,7 +498,7 @@ function made(color, given = {}) {
       kp.setXYZ(i, x * 1.05 * fold, y, z * (coat ? 0.86 : 0.76 + 0.24 * Math.min(1, (1.07 - y) / 0.6)) * fold);
     }
     skirt.computeVertexNormals();
-    fixed.push(skirt);
+    piece([skirt], fabric, R.lap);
   }
   const sleeves = [], bare = [], bands = [], joints = {};
   for (const s of [-1, 1]) {
@@ -569,7 +590,8 @@ function made(color, given = {}) {
     }
     piece(strands, hair, head);
   }
-  body.userData.live = (time) => { head.rotation.y = Math.sin(time * 0.32) * 0.045; };
+  body.userData.head = head;
+  body.userData.live = (time) => { head.rotation.y = Math.sin(time * 0.32) * 0.045; head.rotation.x = 0; };
   body.userData.top = b.head + 0.15;
   return body;
 }
