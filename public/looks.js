@@ -310,7 +310,7 @@ function crow() {
     ears.push(at(ear, 0.101 * s, -0.004, 0.006), at(lobe, 0.1 * s, -0.037, -0.001));
     holes.push(at(new THREE.CylinderGeometry(0.0062, 0.0062, 0.004, 12).rotateZ(Math.PI / 2), 0.1 * s, -0.037, -0.001));
   }
-  rings.push(at(new THREE.TorusGeometry(0.0098, 0.0017, 8, 22), 0, -0.047, -0.119), at(new THREE.TorusGeometry(0.0062, 0.0014, 8, 18).rotateY(Math.PI / 2.6), -0.0195, -0.033, -0.108));
+  rings.push(at(new THREE.TorusGeometry(0.0098, 0.0017, 8, 22), 0, -0.047, -0.119));
   piece([skull, ...nose, ...ears], skin, head);
   holes.push(at(new THREE.SphereGeometry(0.0042, 10, 8), -0.1065, -0.0235, 0.0045)); // a black stud, above the left one
   piece(holes, seam, head);
