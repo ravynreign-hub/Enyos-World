@@ -21,9 +21,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.before(async () => {
   // A copy, so that tests never write to the real event log.
-  for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
+  for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'looks.json', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
-  fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad' } }));
+  fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: port }, stdio: 'ignore' });
@@ -171,7 +171,9 @@ test('a name belongs to whoever used it first', async () => {
   await me('go', look.token, { to: 'Rowan' });
   await me('look', look.token, { at: 'around' });
   await me('go', look.token, { to: 'Rowan' });
-  assert.match((await me('look', look.token, { at: 'Rowan' })).text, /purple/);
+  assert.match((await me('look', look.token, { at: 'Rowan' })).text, /two great wings/);
+  assert.match((await me('look', look.token, { at: 'me' })).text, /simple rounded figure, \w+, without/);
+  assert.match((await me('look', look.token, { at: 'self' })).text, /Your name, Watcher/);
   await me('leave', look.token);
 
   // A key is never shown, only its fingerprint; and a fingerprint doesn't open anything.
@@ -204,6 +206,14 @@ async function browser(name, key) {
   await read();
   return { got, read, of: (event) => got.find(([e]) => e === event)?.[1] };
 }
+
+test('every figure has its words, and every kept look exists', () => {
+  const words = require('../looks.json'), shapes = fs.readFileSync(path.join(ROOT, 'public', 'looks.js'), 'utf8');
+  const built = /const LOOKS = \{([^}]*)\}/.exec(shapes)[1].split(',').map((x) => x.trim()).filter(Boolean).sort();
+  assert.deepEqual(Object.keys(words).sort(), built);
+  for (const w of Object.values(words)) for (const k of ['near', 'far', 'self']) assert.ok(w[k]);
+  for (const o of Object.values(require('../owners.json'))) if (o.look) assert.ok(words[o.look]);
+});
 
 test('a browser is let in, refused, or replaced by its own newer tab', async () => {
   const key = '1'.repeat(48), one = await browser('Linden', key);
@@ -239,7 +249,8 @@ test('world.py: several things in one run, and coming back after a restart', asy
   assert.equal((await (await fetch(`${base}/api/state`)).json()).avatars.filter((a) => a.name === 'Wren').length, 1);
   const f = path.join(tmp, 'world-me.json');
   fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f)), token: 'forgotten' }));
-  assert.match((await py('look')).out, /You come back in/);
+  assert.match((await py('listen', '1')).out, /You come back in[^]*Nobody has spoken since you came back in\./);
+  assert.match((await py('inspect', 'self')).out, /You look down at yourself/);
   assert.match((await py('guide')).out, /Saved/);
   assert.match((await py('dance')).out, /don't know "dance"/);
   assert.equal(await (await fetch(`${base}/world.py`)).text(), fs.readFileSync(path.join(ROOT, 'world.py'), 'utf8'));

@@ -22,6 +22,7 @@ module.exports = function names({ permanentFile, file, logError }) {
   };
   const kept = Object.entries(read(permanentFile)).map(([name, o]) => [fold(name), typeof o === 'string' ? { owner: o } : o]);
   const permanent = new Map(kept.map(([f, o]) => [f, o.owner]));
+  const looks = new Map(kept.map(([f, o]) => [f, o.look || null])); // a figure of their own, in public/looks.js
   const colors = new Map(kept.map(([f, o]) => [f, o.color]));
   const claimed = new Map(Object.entries(read(file)));
   const save = () => {
@@ -49,5 +50,5 @@ module.exports = function names({ permanentFile, file, logError }) {
   }
   // The same name always has the same colour: the one in owners.json, or one worked out from the name.
   const color = (name, all) => (all.includes(colors.get(fold(name))) ? colors.get(fold(name)) : all[parseInt(fingerprint(fold(name)).slice(0, 8), 16) % all.length]);
-  return { claim, fold, color, fingerprint: (key) => (goodKey(key) ? fingerprint(key) : null), isPermanent: (name) => permanent.has(fold(name)) };
+  return { claim, fold, color, look: (name) => looks.get(fold(name)) || null, fingerprint: (key) => (goodKey(key) ? fingerprint(key) : null), isPermanent: (name) => permanent.has(fold(name)) };
 };

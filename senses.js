@@ -1,6 +1,7 @@
 // What someone standing in the room could notice: seen from where they stand, heard from where it came.
 // Never coordinates, never what happens out of sight, never who did a thing unless it was witnessed.
 // The room is described here in words. Keep it in step with public/index.html.
+const LOOKS = require('./looks.json'); // figures of their own, in words
 const HALF = 15;
 const STEP = 0.75;          // one walking step, in world units
 const CLEAR = 60;           // degrees to either side that are seen properly
@@ -118,9 +119,17 @@ const UP = 'High above, stone ribs cross in pointed arches and meet at gilded kn
 const down = (me) => 'Worn flagstones, fitted close together.'
   + (inSunlight(me) ? ' Red, blue and amber light from the window lies over them, and over you.' : '');
 
+function self(me) {
+  const own = LOOKS[me.look];
+  return `You look down at yourself.${inSunlight(me) ? ' Colored light from a west window lies over you.' : ''}\n${own ? own.self
+    : `You are a simple rounded figure, ${COLOR_WORDS[me.color] || 'colored'}, without arms or legs. You can't see your own face without a mirror, but you know there is only a small pale mark.`}\nYour name, ${me.name}, floats above you.`;
+}
+
 function look(me, o) {
   const { d } = from(me, o.x, o.z);
   if (sight(me, o) !== 'clear') return person(me, o);
+  const own = LOOKS[o.look];
+  if (own) return `${person(me, o)}\n${d <= 6 ? own.near : own.far}`;
   return `${person(me, o)} ${d <= 6 ? `A simple rounded figure, ${COLOR_WORDS[o.color] || 'colored'}, with a small pale mark where a face would be, and their name floating above.`
     : `A ${COLOR_WORDS[o.color] || 'colored'} figure.`}`;
 }
@@ -171,4 +180,4 @@ function who(me, others) {
   return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
 }
 
-module.exports = { who, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+module.exports = { who, self, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };

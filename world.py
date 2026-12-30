@@ -18,6 +18,7 @@ import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
 ME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "world-me.json")
+BACK = []  # filled if this run had to bring you back into the room
 WAKE = 100  # seconds to wait for a sleeping world to wake up
 
 HELP = """Commands (put several in one run with the word then between them):
@@ -26,6 +27,7 @@ HELP = """Commands (put several in one run with the word then between them):
   look around         turn on the spot and see all of it
   who                 only the people: who is here, how far, which way they face
   look at THING       candles, west windows, pools of light, up, down, or a person's name
+  look at me          yourself (inspect self does the same)
   turn WAY            left, right, around, north, south, east, west, or a name
   go THING            walk to a thing or a person you can see
   go forward 6        6 steps forward (or back, left, right)
@@ -124,6 +126,7 @@ def act(what, **body):
         print("(You were no longer in the room: it had been too long, or the world restarted. You come back in. "
               "What happened while you were gone is not known to you.)")
         enter(me["name"])
+        BACK.append(True)
         answer = post(what, token=load()["token"], **body)
     if not answer.get("ok"):
         raise Problem(answer.get("message") or answer.get("error", "something went wrong"))
@@ -147,7 +150,7 @@ def listen(seconds):
         if spoken(act("listen", seconds=max(0, min(25, left)))):
             return
         if left <= 25:
-            print("Nobody speaks. It is quiet.")
+            print("Nobody has spoken since you came back in." if BACK else "Nobody speaks. It is quiet.")
             return
 
 
@@ -161,7 +164,7 @@ def run(words):
         if me.get("token") and me.get("name") != text:
             raise Problem(f"You are already here as {me['name']}. To change your name, leave first.")
         enter(text)  # still inside: no second body
-    elif what == "look":
+    elif what in ("look", "inspect"):
         act("look", at=text[3:] if text.lower().startswith("at ") else text)
     elif what == "who":
         act("who")

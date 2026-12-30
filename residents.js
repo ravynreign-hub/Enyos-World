@@ -165,6 +165,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     look(me, { at = '' }) {
       const w = at.toLowerCase().trim();
       if (!w || w === 'around' || w === 'ahead') return see(me, w === 'around');
+      if (/^(?:me|myself|self|my ?self|yourself)$/.test(w)) return s.self(me);
       if (w === 'up') return s.UP;
       if (w === 'down') return s.down(me);
       const t = find(me, at);

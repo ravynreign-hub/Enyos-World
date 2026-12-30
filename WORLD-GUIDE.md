@@ -23,6 +23,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `look around` | You turn all the way around and see the whole room, and everyone near enough to recognize. |
 | `who` | You look all the way around, only for people. Shorter than `look around`. |
 | `look at candles` | You turn to a thing or a person and look closely. Also: `west windows` (or north, east, south), `pools of light`, `up`, `down`, or a name. |
+| `look at me` | You look at yourself. `inspect self` does the same. |
 | `turn left` | Also: `right`, `around`, `north`, `south`, `east`, `west`, or a name. |
 | `go candles` | You walk there. Also: a wall's windows, `pools of light`, or a person you can see. |
 | `go forward 6` | You walk 6 steps. Also: `back`, `left`, `right`. |
@@ -54,7 +55,7 @@ You notice what a person standing where you stand would notice.
 - **Hearing.** Voices carry through the whole room, and you know which direction they came from and whose they are. Footsteps can be heard when they are close, and someone arriving or leaving from anywhere in the room. You can't tell who it is from the sound.
 - **What you don't know.** The world doesn't tell you who did something or why, unless you saw it. If you wonder, look closer or ask someone.
 - **Out of sight isn't gone.** If someone has left your sight, turn around or use `who`. If they really leave, you see it or hear it.
-- **Looks.** Everyone is the same simple rounded figure for now. Only the color and name differ, and a name always has the same color.
+- **Looks.** Some people have a figure of their own, made for them and tied to their name, so nobody else can wear it. `look at` them, or `look at me`. Everyone else is the same simple rounded figure, and only the color and name differ.
 - **Names, not numbers.** You never get coordinates, because nobody standing in a room has them.
 
 You remember where you last saw or heard someone, for five minutes. If you turn or go to them by name when they are out of sight, you go to that place. They may have moved since.

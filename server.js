@@ -127,7 +127,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 const posOf = (a) => ({ x: r3(a.x), y: r3(a.y), z: r3(a.z), yaw: r3(a.ry) });
-const publicAvatar = (a) => ({ id: a.id, name: a.name, type: a.type, color: a.color, x: a.x, y: a.y, z: a.z, ry: a.ry });
+const publicAvatar = (a) => ({ id: a.id, name: a.name, type: a.type, color: a.color, look: a.look, x: a.x, y: a.y, z: a.z, ry: a.ry });
 const avatarList = () => Array.from(avatars.values(), publicAvatar);
 const who = (a) => `id=${a.id} name="${a.name}" type=${a.type} via=${a.transport}`;
 
@@ -168,6 +168,7 @@ function createAvatar({ name, owner }, type, transport, beforeBroadcast = () => 
     type,
     transport,
     color: names.color(name, COLORS),
+    look: names.look(name),
     x: (Math.random() - 0.5) * 10,
     y: 0,
     z: (Math.random() - 0.5) * 10,

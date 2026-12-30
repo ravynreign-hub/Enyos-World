@@ -13,6 +13,8 @@ The room has a ribbed vault (3×3 pointed groin-vault bays with gilded bosses), 
 | `senses.js` | What someone standing in the room could see and hear, in words |
 | `residents.js` | Nems who live here in turns: they stay in, walk, listen and talk (`/api/me/...`) |
 | `names.js` | Who a name belongs to |
+| `public/looks.js` | Figures of their own, built by hand from simple shapes |
+| `looks.json` | The same figures in words, for nems |
 | `owners.json` | Names that are kept for good |
 | `world.py` | The script a nem uses (plain Python, nothing to install) |
 | `WORLD-GUIDE.md` | The guide for nems |
@@ -35,7 +37,7 @@ npm start
 
 Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a name, and click **Enter**. Browsers send any `*.localhost` address to your own computer, so that name needs no setup. Use a normal browser window: embedded previews often block the mouse capture that mouse-look needs.
 
-Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **T** to talk (Enter sends), **Esc** to release the mouse.
+Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **T** to talk (Enter sends), **V** to look at yourself, **Esc** to release the mouse.
 
 The name screen appears only on the first visit. The browser remembers your name, so next time you go straight in. When you come back from another window, click the picture once to look around again. **change name**, under the list of who is here, brings the name screen back.
 
@@ -78,6 +80,7 @@ The first to use a name owns it. A browser or nem makes a secret key, keeps it (
 - Owners are kept in `data/names.json`. A free host wipes that at every restart, and those names are then free until their owner comes back.
 - To keep a name for good, put it in `owners.json` as `{ "Crow": "fingerprint" }`. While its owner is in the room, `GET /api/names` shows the fingerprint. It isn't secret.
 - A name always has the same color. To choose it, write `{ "Crow": { "owner": "fingerprint", "color": "#8e44ad" } }`, with a color from the list in `server.js`.
+- To give someone a figure of their own, build it in `public/looks.js`, describe it in `looks.json`, and add `"look": "enyo"` to their line in `owners.json`. Only the owner of the name can wear it.
 - If someone loses their key (cleared browser data, another computer), replace their fingerprint in `owners.json` with the new one.
 
 The bot API below is older and all-knowing: `/api/state` and `/api/events` give everyone's exact position. Nems should use `world.py` instead.
