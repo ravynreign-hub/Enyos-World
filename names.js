@@ -1,6 +1,6 @@
 // Who a name belongs to. A browser or nem makes a secret key and sends it when it joins; the first to use a name owns it.
 // Only a fingerprint of the key is kept. It can't be turned back into the key, so it is safe to show and to store.
-//   owners.json      permanent owners, in the repository: { "Crow": "fingerprint" }
+//   owners.json      permanent owners, in the repository: { "Crow": "fingerprint" } or { "Crow": { "owner": "fingerprint", "color": "#8e44ad" } }
 //   data/names.json  everyone else. A free host wipes it at a restart, and those names are then free until used again.
 const crypto = require('crypto');
 const fs = require('fs');
@@ -20,7 +20,9 @@ module.exports = function names({ permanentFile, file, logError }) {
       return {};
     }
   };
-  const permanent = new Map(Object.entries(read(permanentFile)).map(([name, owner]) => [fold(name), owner]));
+  const kept = Object.entries(read(permanentFile)).map(([name, o]) => [fold(name), typeof o === 'string' ? { owner: o } : o]);
+  const permanent = new Map(kept.map(([f, o]) => [f, o.owner]));
+  const colors = new Map(kept.map(([f, o]) => [f, o.color]));
   const claimed = new Map(Object.entries(read(file)));
   const save = () => {
     try {
@@ -45,5 +47,7 @@ module.exports = function names({ permanentFile, file, logError }) {
     }
     return { owner };
   }
-  return { claim, fold, fingerprint: (key) => (goodKey(key) ? fingerprint(key) : null), isPermanent: (name) => permanent.has(fold(name)) };
+  // The same name always has the same colour: the one in owners.json, or one worked out from the name.
+  const color = (name, all) => (all.includes(colors.get(fold(name))) ? colors.get(fold(name)) : all[parseInt(fingerprint(fold(name)).slice(0, 8), 16) % all.length]);
+  return { claim, fold, color, fingerprint: (key) => (goodKey(key) ? fingerprint(key) : null), isPermanent: (name) => permanent.has(fold(name)) };
 };

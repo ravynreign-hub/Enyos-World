@@ -165,4 +165,10 @@ function route(me, x, z) {
   return [placed(out[0] * 3, out[1] * 3), goal];
 }
 
-module.exports = { STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+// Only the people, after a look all the way around.
+function who(me, others) {
+  const near = [...others].sort((a, b) => from(me, a.x, a.z).d - from(me, b.x, b.z).d);
+  return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
+}
+
+module.exports = { who, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };

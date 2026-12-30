@@ -114,7 +114,6 @@ function recordEvent(type, avatar, extra = {}) {
 // id -> { id, name, type, color, transport: "socket" | "http", x, y, z, ry, logged: {x, y, z} }
 const avatars = new Map();
 let nextId = 1;
-let colorIndex = 0;
 
 // Residents only add senses. A fault there must never stop the room.
 let people = null;
@@ -168,7 +167,7 @@ function createAvatar({ name, owner }, type, transport, beforeBroadcast = () => 
     owner, // a fingerprint, or null for someone without a key
     type,
     transport,
-    color: COLORS[colorIndex++ % COLORS.length],
+    color: names.color(name, COLORS),
     x: (Math.random() - 0.5) * 10,
     y: 0,
     z: (Math.random() - 0.5) * 10,

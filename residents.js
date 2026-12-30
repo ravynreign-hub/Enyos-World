@@ -49,7 +49,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   // Where someone was when last seen or heard. They may have moved since.
   function remember(me, o) {
     const { places } = me.resident;
-    places.set(o.name.toLowerCase(), { x: o.x, z: o.z, t: Date.now() });
+    places.set(o.name.toLowerCase(), { name: o.name, x: o.x, z: o.z, t: Date.now() });
     if (places.size > 100) places.delete(places.keys().next().value);
   }
 
@@ -70,7 +70,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       me.resident.seen.set(o.id, how);
       if (how === 'clear') notice(me, 'people', `${o.name} has appeared, ${direction(me, o)}.`);
       else if (how) notice(me, 'people', `Someone has appeared, ${direction(me, o)}.`);
-      else if (s.from(me, o.x, o.z).d <= EARSHOT) notice(me, 'people', `You hear someone arrive, ${direction(me, o)}.`);
+      else notice(me, 'people', `You hear someone arrive, ${direction(me, o)}.`); // the room is one stone hall, so it carries
     }
   }
 
@@ -79,6 +79,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (me === o) continue;
       const how = s.sight(me, o);
       if (how) notice(me, 'people', `${how === 'clear' ? o.name : 'Someone'}, ${direction(me, o)}, is suddenly gone.`);
+      else { // out of sight: only a sound, and where they knew someone to be standing
+        const known = [...me.resident.places.values()].find((p) => Math.hypot(p.x - o.x, p.z - o.z) <= 2 && Date.now() - p.t < 5 * 60000);
+        notice(me, 'people', `You hear someone leave, ${direction(me, o)}${known ? `, about where you last noticed ${known.name}` : ''}.`);
+      }
       me.resident.seen.delete(o.id);
     }
   }
@@ -138,7 +142,9 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const v = [...me.resident.places].find(([n, at]) => n.startsWith(name) && Date.now() - at.t < 5 * 60000);
     return v ? { place: true, x: v[1].x, z: v[1].z, stop: 1.6 } : null;
   }
-  const lost = (word) => `You don't see "${word}" from here. You can look around, or name something in the room: candles, west windows, pools of light.`;
+  const lost = (word) => (/\b(?:doors?|doorway|stairs?|exit|way out|arch)\b/i.test(word)
+    ? 'You see no door and no stair in this room. People appear in it, and are gone again.'
+    : `You don't see "${word}" from here. You can look around, or name something in the room: candles, pools of light, the north, east, south or west windows, or a person you can see.`);
 
   const TURNS = { left: Math.PI / 2, right: -Math.PI / 2, around: Math.PI, behind: Math.PI, back: Math.PI };
   function turn(me, word) {
@@ -165,6 +171,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (!turn(me, at)) return lost(at);
       if (!t || t.place) return `${t ? 'You turn toward where you last noticed them.\n' : ''}${see(me)}`;
       return t.person ? s.look(me, t.person) : s.describe(me, t);
+    },
+    who(me) {
+      for (const o of others(me)) if (s.sight(me, o, true) === 'clear') remember(me, o);
+      return s.who(me, others(me));
     },
     turn(me, { to = '' }) {
       return turn(me, to) ? see(me) : lost(to);
@@ -194,7 +204,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const t = parseText(text);
       if (t.error) return { error: t.error };
       say(me, t.text);
-      return `You say: "${t.text}"`;
+      return `You say: "${t.text}"${others(me).some((o) => s.sight(me, o)) ? '' : '\nYou see nobody from here, but a voice carries through the whole room.'}`;
     },
     listen(me, { seconds }) {
       const wait = Math.min(LISTEN_MAX, Math.max(0, seconds === undefined ? 20 : Number(seconds) || 0)) * 1000;

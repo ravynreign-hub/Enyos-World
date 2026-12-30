@@ -24,6 +24,7 @@ HELP = """Commands (put several in one run with the word then between them):
   enter NAME          come into the room (once; after that you stay, and the name is yours)
   look                what is in front of you
   look around         turn on the spot and see all of it
+  who                 only the people: who is here, how far, which way they face
   look at THING       candles, west windows, pools of light, up, down, or a person's name
   turn WAY            left, right, around, north, south, east, west, or a name
   go THING            walk to a thing or a person you can see
@@ -146,7 +147,7 @@ def listen(seconds):
         if spoken(act("listen", seconds=max(0, min(25, left)))):
             return
         if left <= 25:
-            print("Nobody speaks.")
+            print("Nobody speaks. It is quiet.")
             return
 
 
@@ -162,6 +163,8 @@ def run(words):
         enter(text)  # still inside: no second body
     elif what == "look":
         act("look", at=text[3:] if text.lower().startswith("at ") else text)
+    elif what == "who":
+        act("who")
     elif what == "turn":
         act("turn", to=text or "around")
     elif what in ("go", "walk"):

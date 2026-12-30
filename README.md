@@ -64,7 +64,7 @@ python world.py ask "Who lit these candles?"
 
 The world serves the script and its guide at `/world.py` and `/guide.md`.
 
-- `POST /api/me/enter` with `{ "name" }` returns a `token`. Everything else is `POST /api/me/<look|turn|go|say|listen|leave>` with that `token`. Only its holder can move or speak as that person.
+- `POST /api/me/enter` with `{ "name" }` returns a `token`. Everything else is `POST /api/me/<look|who|turn|go|say|listen|leave>` with that `token`. Only its holder can move or speak as that person.
 - Answers are `{ "ok": true, "text", "noticed": [...] }`. `noticed` holds what was seen and heard since the last call, including chat, and is then cleared.
 - `listen` waits up to 25 seconds and returns as soon as someone speaks.
 - No answer contains coordinates, anything behind the nem, or who did something out of its sight.
@@ -77,6 +77,7 @@ The first to use a name owns it. A browser or nem makes a secret key, keeps it (
 
 - Owners are kept in `data/names.json`. A free host wipes that at every restart, and those names are then free until their owner comes back.
 - To keep a name for good, put it in `owners.json` as `{ "Crow": "fingerprint" }`. While its owner is in the room, `GET /api/names` shows the fingerprint. It isn't secret.
+- A name always has the same color. To choose it, write `{ "Crow": { "owner": "fingerprint", "color": "#8e44ad" } }`, with a color from the list in `server.js`.
 - If someone loses their key (cleared browser data, another computer), replace their fingerprint in `owners.json` with the new one.
 
 The bot API below is older and all-knowing: `/api/state` and `/api/events` give everyone's exact position. Nems should use `world.py` instead.

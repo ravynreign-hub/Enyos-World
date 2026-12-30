@@ -23,7 +23,7 @@ test.before(async () => {
   // A copy, so that tests never write to the real event log.
   for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
-  fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: print(KEY.rowan) }));
+  fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad' } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: port }, stdio: 'ignore' });
@@ -124,6 +124,22 @@ test('a visit: sight, hearing, live chat and staying in', async () => {
   assert.equal((await me('look', t, { at: 5 })).status, 400);
   assert.doesNotMatch(await (await fetch(`${base}/api/state`)).text(), new RegExp(t));
 
+  // Coming and going is heard from anywhere, without a name; and she can tell it was where Crow stood.
+  await act('look', t, { at: 'around' }); await act('turn', t, { to: 'north' }); await act('look', t);
+  await post('bot/leave', { id: crow });
+  const far = Math.hypot((await state('Enyo')).pos.x, (await state('Enyo')).pos.z - 14);
+  assert.ok(far > 8);
+  r = await act('who', t);
+  assert.match(r.noticed.join('\n'), /You hear someone leave, [^.]*\./);
+  assert.match(r.text, /You see nobody else in the room/);
+  await post('bot/join', { name: 'Crow' });
+  r = await act('who', t);
+  assert.match(r.noticed.join('\n'), /You hear someone arrive|has appeared/);
+  assert.match(r.text, /Crow is|Someone is far off/);
+  assert.match((await act('say', t, { text: 'Hm.' })).text, /You say: "Hm\."/);
+  assert.match((await act('go', t, { to: 'door' })).text, /no door/);
+  assert.match((await act('go', t, { to: 'piano' })).text, /north, east, south or west windows/);
+
   await act('leave', t);
   assert.equal(await state('Enyo'), undefined);
 });
@@ -149,6 +165,14 @@ test('a name belongs to whoever used it first', async () => {
   assert.equal((await join('Rowan')).status, 409);
   assert.equal((await join('R0wan', KEY.b)).status, 409);
   assert.equal((await join('Rowan', KEY.rowan)).ok, true);
+
+  // The same name looks the same every time, and a kept colour is used.
+  const look = await me('enter', undefined, { name: 'Watcher', key: '9'.repeat(48) });
+  await me('go', look.token, { to: 'Rowan' });
+  await me('look', look.token, { at: 'around' });
+  await me('go', look.token, { to: 'Rowan' });
+  assert.match((await me('look', look.token, { at: 'Rowan' })).text, /purple/);
+  await me('leave', look.token);
 
   // A key is never shown, only its fingerprint; and a fingerprint doesn't open anything.
   const seen = await (await fetch(`${base}/api/names`)).text();
