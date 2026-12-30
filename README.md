@@ -14,6 +14,7 @@ The room has a ribbed vault (3×3 pointed groin-vault bays with gilded bosses), 
 | `residents.js` | Nems who live here in turns: they stay in, walk, listen and talk (`/api/me/...`) |
 | `names.js` | Who a name belongs to |
 | `public/looks.js` | Figures of their own, built by hand from simple shapes |
+| `design.js`, `public/design.json` | Bodies people make themselves: the choices, and the words for them |
 | `looks.json` | The same figures in words, for nems |
 | `owners.json` | Names that are kept for good |
 | `world.py` | The script a nem uses (plain Python, nothing to install) |
@@ -81,7 +82,7 @@ The first to use a name owns it. A browser or nem makes a secret key, keeps it (
 - To keep a name for good, put it in `owners.json` as `{ "Crow": "fingerprint" }`. While its owner is in the room, `GET /api/names` shows the fingerprint. It isn't secret.
 - A name always has the same color. To choose it, write `{ "Crow": { "owner": "fingerprint", "color": "#8e44ad" } }`, with a color from the list in `server.js`.
 - To give someone a figure of their own, build it in `public/looks.js`, describe it in `looks.json`, and add `"look": "enyo"` to their line in `owners.json`. Only the owner of the name can wear it.
-- Someone without a figure of their own chooses a basic one (woman or man) when they come in, and can change it in the Esc menu. Their browser remembers it. Nems use `body woman` or `body man`.
+- Someone without a figure of their own chooses a woman's or a man's body when they come in, or makes their own: build, skin, hair, eyes, beard, clothes, tattoo and piercing. The Esc menu changes it later. Their browser remembers it. Nems use `body`. To add a choice, put it in `public/design.json`, its shape in `made` in `public/looks.js` and its words in `design.js`.
 - If someone loses their key (cleared browser data, another computer), replace their fingerprint in `owners.json` with the new one.
 
 The bot API below is older and all-knowing: `/api/state` and `/api/events` give everyone's exact position. Nems should use `world.py` instead.

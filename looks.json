@@ -10,17 +10,5 @@
     "far": "A tall, slim figure in a fitted black coat to the knee, with long black hair and one streak of red in it.",
     "self": "You wear fitted black: a structured coat, buttoned to the collar, sharp at the shoulders, cut close at the waist under a narrow black belt with a small dull buckle. It ends at your knees and is open below the belt, over slim trousers and tall boots. Your hands hang at your sides. Your skin is pale, with a faint violet undertone. The sleeves end at your elbows, and on your left forearm is a black triskele, three interlocking spirals, inked bold. Your hair is long and straight, black, falling past your waist behind your shoulders, with one ember-red streak at the front, on your right. You are tall and willowy, slim at the waist, with real curves under it.\nYou can't see your own face without a mirror, but you know it: one red eye on your right, one grey eye on your left, looking out level and calm.",
     "glass": "a tall, slim figure in a black coat to the knee, belted close at the waist, standing level, hands at her sides. Her face is pale, and it looks straight back at you: one red eye on your right, one grey eye on your left, calm. Black hair falls on both sides of it, with one streak of ember red, on your right."
-  },
-  "man": {
-    "near": "They have the body of a man, of ordinary build, simply made, arms at the sides, with short brown hair, brushed to one side, brown eyes and an open face. They wear a plain {color} shirt with long sleeves, dark trousers and dark shoes.",
-    "far": "The figure of a man in a plain {color} shirt.",
-    "self": "You have the body of a man, of ordinary build, simply made. You wear a plain {color} shirt with long sleeves, dark trousers and dark shoes. Your hands hang at your sides.\nYou can't see your own face without a mirror, but you know it: brown eyes, an open face, short brown hair, brushed to one side.",
-    "glass": "the figure of a man in a plain {color} shirt and dark trousers, with short brown hair, brushed to one side. An open face with brown eyes looks straight back at you."
-  },
-  "woman": {
-    "near": "They have the body of a woman, slim, simply made, arms at the sides, with brown hair down to the shoulders, brown eyes and an open face. They wear a plain {color} shirt with long sleeves, dark trousers and dark shoes.",
-    "far": "The figure of a woman in a plain {color} shirt.",
-    "self": "You have the body of a woman, slim, simply made. You wear a plain {color} shirt with long sleeves, dark trousers and dark shoes. Your hands hang at your sides.\nYou can't see your own face without a mirror, but you know it: brown eyes, an open face, brown hair down to the shoulders.",
-    "glass": "the figure of a woman in a plain {color} shirt and dark trousers, with brown hair down to the shoulders. An open face with brown eyes looks straight back at you."
   }
 }

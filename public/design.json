@@ -1,0 +1,14 @@
+{
+  "frame": { "label": "Body", "choices": { "woman": {}, "man": {} } },
+  "build": { "label": "Build", "choices": { "average": { "wide": 1 }, "slim": { "wide": 0.91 }, "broad": { "wide": 1.12 } } },
+  "skin": { "label": "Skin", "choices": { "fair": { "hex": "#dcb096" }, "pale": { "hex": "#e6cdbf" }, "tan": { "hex": "#c08c68" }, "brown": { "hex": "#8d5f42" }, "dark": { "hex": "#573a2b" }, "lavender": { "hex": "#cbb9cf" } } },
+  "hair": { "label": "Hair", "choices": { "short": {}, "shoulder": {}, "long": {}, "none": {} } },
+  "haircolor": { "label": "Hair color", "choices": { "brown": { "hex": "#3a271b" }, "black": { "hex": "#17141a" }, "auburn": { "hex": "#5a2f1a" }, "red": { "hex": "#a3260f" }, "blonde": { "hex": "#b08a4e" }, "grey": { "hex": "#77747a" }, "white": { "hex": "#d8d4d2" }, "purple": { "hex": "#54276b" }, "blue": { "hex": "#22417a" } } },
+  "eyes": { "label": "Eyes", "choices": { "brown": { "hex": "#5b3a22" }, "blue": { "hex": "#4d86b8" }, "green": { "hex": "#4f8a55" }, "grey": { "hex": "#8d98a8" }, "amber": { "hex": "#c98a1e" }, "red": { "hex": "#c81e1a" }, "violet": { "hex": "#7d4fb0" } } },
+  "beard": { "label": "Beard", "choices": { "none": {}, "short": {}, "long": {} } },
+  "clothes": { "label": "Clothes", "choices": { "shirt": {}, "coat": {}, "robe": {} } },
+  "color": { "label": "Clothes color", "choices": { "own": {}, "black": { "hex": "#1d1b21" }, "white": { "hex": "#c9c2b8" }, "grey": { "hex": "#66656b" }, "red": { "hex": "#8c1f1a" }, "green": { "hex": "#2c5a38" }, "blue": { "hex": "#27497c" }, "purple": { "hex": "#5a2c74" }, "brown": { "hex": "#5c3d26" } } },
+  "sleeves": { "label": "Sleeves", "choices": { "long": {}, "short": {} } },
+  "mark": { "label": "Tattoo", "choices": { "none": {}, "triskele": {}, "bands": {} } },
+  "ring": { "label": "Piercing", "choices": { "none": {}, "nose": {}, "ears": {} } }
+}

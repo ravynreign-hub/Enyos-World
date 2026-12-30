@@ -7,6 +7,7 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const { placed } = require('./senses');
+const design = require('./design');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -127,7 +128,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 const posOf = (a) => ({ x: r3(a.x), y: r3(a.y), z: r3(a.z), yaw: r3(a.ry) });
-const publicAvatar = (a) => ({ id: a.id, name: a.name, type: a.type, color: a.color, look: a.look, x: a.x, y: a.y, z: a.z, ry: a.ry });
+const publicAvatar = (a) => ({ id: a.id, name: a.name, type: a.type, color: a.color, look: a.look, design: a.design, x: a.x, y: a.y, z: a.z, ry: a.ry });
 const avatarList = () => Array.from(avatars.values(), publicAvatar);
 const who = (a) => `id=${a.id} name="${a.name}" type=${a.type} via=${a.transport}`;
 
@@ -158,15 +159,18 @@ function admit(value, fallback, key) {
   return { name, owner, same: inside };
 }
 
-// The basic bodies anyone may choose. A figure made for a name (owners.json) always comes first and can't be chosen.
-const BASIC = ['woman', 'man'];
-const lookOf = (name, body) => names.look(name) || (BASIC.includes(body) ? body : null);
+// What someone looks like. A figure made for a name (owners.json) always comes first and can't be chosen by others.
+// Otherwise `body` is "plain", "woman", "man", or a design of their own (design.js). -> { look, design }
+function lookOf(name, body) {
+  if (names.look(name)) return { look: names.look(name), design: null };
+  if (body === 'woman' || body === 'man') body = { frame: body };
+  return isObj(body) ? { look: 'made', design: design.clean(body) } : { look: null, design: null };
+}
 function setBody(a, body) {
   if (names.look(a.name)) return { error: 'you have a figure of your own' };
-  if (!BASIC.includes(body) && body !== 'plain') return { error: `choose ${BASIC.join(', ')} or plain` };
-  a.look = lookOf(a.name, body);
+  Object.assign(a, lookOf(a.name, body));
   broadcastList('body');
-  return { look: a.look };
+  return { look: a.look, design: a.design };
 }
 
 // beforeBroadcast(avatar) runs before the new list goes out, so a socket client is
@@ -179,7 +183,7 @@ function createAvatar({ name, owner, body }, type, transport, beforeBroadcast = 
     type,
     transport,
     color: names.color(name, COLORS),
-    look: lookOf(name, body),
+    ...lookOf(name, body), // look, design
     x: (Math.random() - 0.5) * 10,
     y: 0,
     z: (Math.random() - 0.5) * 10,

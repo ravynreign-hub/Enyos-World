@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.before(async () => {
   // A copy, so that tests never write to the real event log.
-  for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'looks.json', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
+  for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'looks.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
   fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -175,7 +175,12 @@ test('a name belongs to whoever used it first', async () => {
   assert.match((await me('look', look.token, { at: 'me' })).text, /simple rounded figure, \w+, without/);
   assert.match((await me('look', look.token, { at: 'self' })).text, /Your name, Watcher/);
   assert.equal((await me('body', look.token, { body: 'enyo' })).status, 400); // a figure made for someone can't be chosen
-  assert.match((await me('body', look.token, { body: 'woman' })).text, /body of a woman.*plain \w+ shirt/);
+  assert.match((await me('body', look.token)).text, /haircolor: brown, black/);
+  assert.match((await me('body', look.token, { body: 'woman' })).text, /body of a woman[^]*brown hair down to the shoulders/);
+  const worn = await me('body', look.token, { body: 'hair long haircolor black mark triskele' });
+  assert.match(worn.text, /body of a woman[^]*short sleeves[^]*your left forearm is a black triskele[^]*long black hair/);
+  assert.equal(worn.body.hair, 'long');
+  assert.match((await me('body', look.token, { body: 'hair green' })).error, /For hair you can choose/);
   assert.equal((await (await fetch(`${base}/api/state`)).json()).avatars.filter((a) => a.name === 'Watcher').length, 1);
   await me('leave', look.token);
 
@@ -279,8 +284,9 @@ test('world.py: several things in one run, and coming back after a restart', asy
   assert.match((await py('inspect', 'self')).out, /You look down at yourself/);
   assert.match((await py('body', 'man')).out, /body of a man/);
   assert.match((await py('body', 'crow')).out, /You can choose/);
+  assert.match((await py('body', 'beard', 'short')).out, /short brown beard/);
   await py('leave'); await py('enter', 'Wren'); // worn again next time
-  assert.match((await py('look', 'at', 'me')).out, /body of a man/);
+  assert.match((await py('look', 'at', 'me')).out, /body of a man[^]*short brown beard/);
   assert.match((await py('guide')).out, /Saved/);
   assert.match((await py('dance')).out, /don't know "dance"/);
   assert.equal(await (await fetch(`${base}/world.py`)).text(), fs.readFileSync(path.join(ROOT, 'world.py'), 'utf8'));

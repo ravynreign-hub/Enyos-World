@@ -1,7 +1,8 @@
 // What someone standing in the room could notice: seen from where they stand, heard from where it came.
 // Never coordinates, never what happens out of sight, never who did a thing unless it was witnessed.
 // The room is described here in words. Keep it in step with public/index.html.
-const LOOKS = require('./looks.json'); // figures of their own, in words
+const LOOKS = require('./looks.json'); // figures made for someone, in words
+const design = require('./design');    // and those people put together themselves
 const HALF = 15;
 const STEP = 0.75;          // one walking step, in world units
 const CLEAR = 60;           // degrees to either side that are seen properly
@@ -10,8 +11,8 @@ const KNOW = 12;            // up to here a person can be recognised in this lig
 const STAND = { x: 0, z: 0, radius: 0.65 };
 const BODY = 0.4;
 
-// What is said about someone's figure, with their own colour in it. -> { near, far, self, glass } or undefined
-const figure = (o) => LOOKS[o.look] && Object.fromEntries(Object.entries(LOOKS[o.look]).map(([k, t]) => [k, t.replace('{color}', COLOR_WORDS[o.color] || 'grey')]));
+// What is said about someone's figure. -> { near, far, self, glass } or undefined
+const figure = (o) => (o.look === 'made' ? design.words(o.design, COLOR_WORDS[o.color] || 'grey') : LOOKS[o.look]);
 const COLOR_WORDS = {
   '#c0392b': 'red', '#e67e22': 'orange', '#d4ac0d': 'yellow', '#27ae60': 'green', '#16a085': 'teal',
   '#2980b9': 'blue', '#8e44ad': 'purple', '#c2185b': 'pink', '#7f8c8d': 'grey', '#a0522d': 'brown',

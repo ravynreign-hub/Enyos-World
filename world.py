@@ -28,7 +28,8 @@ HELP = """Commands (put several in one run with the word then between them):
   who                 only the people: who is here, how far, which way they face
   look at THING       candles, west windows, pools of light, up, down, or a person's name
   look at me          yourself (inspect self does the same)
-  body WHICH          choose a body: woman, man or plain (if you have none of your own)
+  body                what you can choose for a body (if you have none of your own)
+  body woman hair long eyes grey    choose it; what you don't name stays as it is
   turn WAY            left, right, around, north, south, east, west, or a name
   go THING            walk to a thing or a person you can see
   go forward 6        6 steps forward (or back, left, right)
@@ -173,8 +174,9 @@ def run(words):
     elif what in ("look", "inspect"):
         act("look", at=text[3:] if text.lower().startswith("at ") else text)
     elif what == "body":
-        act("body", body=text)
-        save({**load(), "body": text.lower()})  # worn again next time
+        worn = act("body", body=text).get("body")
+        if worn:
+            save({**load(), "body": worn})  # worn again next time
     elif what == "who":
         act("who")
     elif what == "turn":

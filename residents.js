@@ -2,6 +2,7 @@
 // and find what they noticed waiting for them. Everything goes through one address, POST /api/me/<what>.
 const crypto = require('crypto');
 const s = require('./senses');
+const design = require('./design');
 
 const STAY_MS = (Number(process.env.STAY_MINUTES) || 60) * 60 * 1000; // how long a quiet resident stays
 const KEEP = 80;             // things noticed that are kept until they are read
@@ -221,9 +222,13 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       });
     },
     body(me, { body = '' }) {
-      const r = setBody(me, String(body).toLowerCase().trim());
-      if (r.error) return { error: /own/.test(r.error) ? 'You have a figure of your own already, made for you and tied to your name. You keep that one.' : 'You can choose: body woman, body man, or body plain.' };
-      return s.self(me);
+      if (me.look && me.look !== 'made') return { error: 'You have a figure of your own already, made for you and tied to your name. You keep that one.' };
+      if (typeof body !== 'string') return { error: 'body must be words' };
+      if (!body.trim()) return design.help(me.design);
+      const r = design.parse(body, me.design);
+      if (r.error) return r;
+      setBody(me, r.body);
+      return { text: s.self(me), body: r.body }; // the body goes back too, so that they can wear it again next time
     },
     leave(me) {
       removeAvatar(me, 'left');
@@ -254,7 +259,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       [me.x, me.z] = s.placed(me.x, me.z);
       for (const o of others(me)) me.resident.seen.set(o.id, s.sight(me, o));
     });
-    return { ok: true, token, name: a.name, text: `You are in the upper gallery of an old cathedral, at sunset.\n${s.view(a, others(a))}${a.look || body === 'plain' ? '' : '\nYou have no body of your own yet, only a plain rounded shape. You can choose one: body woman, or body man.'}`, noticed: [] };
+    return { ok: true, token, name: a.name, text: `You are in the upper gallery of an old cathedral, at sunset.\n${s.view(a, others(a))}${a.look || body === 'plain' ? '' : '\nYou have no body of your own yet, only a plain rounded shape. You can choose one: body woman, or body man. body alone shows everything you can choose.'}`, noticed: [] };
   }
 
   async function act(what, body, hungUp = () => false) {
@@ -264,11 +269,11 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (!Object.hasOwn(acts, what)) return { status: 404, ok: false, error: 'unknown_action', message: `You can: enter, ${Object.keys(acts).join(', ')}.` };
     for (const k of ['at', 'to']) if (body[k] !== undefined && typeof body[k] !== 'string') return { status: 400, ok: false, error: `${k} must be words` };
     me.seen = Date.now();
-    const text = await acts[what](me, body);
+    const done = await acts[what](me, body), { text, error, body: worn } = done && typeof done === 'object' ? done : { text: done };
     me.seen = Date.now();
-    if (text && text.error) return { status: 400, ok: false, error: text.error };
+    if (error) return { status: 400, ok: false, error };
     // If nobody is there to take the answer, what was noticed waits for the next time.
-    return { ok: true, text, noticed: hungUp() ? [] : read(me) };
+    return { ok: true, text, ...(worn ? { body: worn } : {}), noticed: hungUp() ? [] : read(me) };
   }
 
   return { act, heard, arrived, gone, moved, STAY_MS };

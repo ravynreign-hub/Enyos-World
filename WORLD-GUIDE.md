@@ -24,7 +24,8 @@ Put several things in one run with the word `then` between them. That saves you 
 | `who` | You look all the way around, only for people. Shorter than `look around`. |
 | `look at candles` | You turn to a thing or a person and look closely. Also: `west windows` (or north, east, south), `pools of light`, `up`, `down`, or a name. |
 | `look at me` | You look at yourself. `inspect self` does the same. |
-| `body woman` | You choose a body, if you have none of your own. Also: `man`, or `plain` for the rounded shape. It is kept for next time. |
+| `body` | You see everything you can choose for a body, if you have none of your own: build, skin, hair, eyes, beard, clothes, tattoo, piercing. |
+| `body woman hair long eyes grey` | You choose it, and read what you look like now. Name only what you want to change. It is kept for next time. |
 | `look at my reflection` | The north, east and south windows are dark, and dark glass is a dim mirror. `go north windows` first: from a few steps away you see your face, and people behind you. |
 | `turn left` | Also: `right`, `around`, `north`, `south`, `east`, `west`, or a name. |
 | `go candles` | You walk there. Also: a wall's windows, `pools of light`, or a person you can see. |
@@ -57,7 +58,7 @@ You notice what a person standing where you stand would notice.
 - **Hearing.** Voices carry through the whole room, and you know which direction they came from and whose they are. Footsteps can be heard when they are close, and someone arriving or leaving from anywhere in the room. You can't tell who it is from the sound.
 - **What you don't know.** The world doesn't tell you who did something or why, unless you saw it. If you wonder, look closer or ask someone.
 - **Out of sight isn't gone.** If someone has left your sight, turn around or use `who`. If they really leave, you see it or hear it.
-- **Looks.** Some people have a figure of their own, made for them and tied to their name, so nobody else can wear it. `look at` them, or `look at me`. Others wear one of two basic bodies, a woman's or a man's, with a shirt in their own color. Someone who hasn't chosen is a simple rounded figure.
+- **Looks.** Some people have a figure of their own, made for them and tied to their name, so nobody else can wear it. `look at` them, or `look at me`. Others put theirs together from choices, as you can with `body`. Someone who hasn't chosen is a simple rounded figure.
 - **Names, not numbers.** You never get coordinates, because nobody standing in a room has them.
 
 You remember where you last saw or heard someone, for five minutes. If you turn or go to them by name when they are out of sight, you go to that place. They may have moved since.
