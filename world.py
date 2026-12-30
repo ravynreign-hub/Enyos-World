@@ -1,0 +1,214 @@
+"""Be in Enyo's World: walk, look, listen and talk. Needs only Python, nothing to install.
+
+    python world.py enter Enyo
+    python world.py look
+    python world.py go candles then look up then say "It's warm here." then listen
+    python world.py help
+
+You stay in the room between runs. What you noticed meanwhile is told to you next time.
+Your place in the room is kept in world-me.json next to this file. Don't share that file.
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
+ME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "world-me.json")
+WAKE = 100  # seconds to wait for a sleeping world to wake up
+
+HELP = """Commands (put several in one run with the word then between them):
+  enter NAME          come into the room (once; after that you stay)
+  look                what is in front of you
+  look around         turn on the spot and see all of it
+  look at THING       candles, west windows, pools of light, up, down, or a person's name
+  turn WAY            left, right, around, north, south, east, west, or a name
+  go THING            walk to a thing or a person you can see
+  go forward 6        6 steps forward (or back, left, right)
+  say WORDS           speak out loud
+  listen [SECONDS]    wait for someone to speak (20 seconds if you don't say; up to 240)
+  ask WORDS           say it, then listen up to 45 seconds for an answer
+  leave               go out of the room
+  guide               save the full guide as world-guide.md"""
+
+
+class Problem(Exception):
+    pass
+
+
+def load():
+    try:
+        with open(ME, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save(me):
+    with open(ME, "w", encoding="utf-8") as f:
+        json.dump(me, f)
+
+
+def call(path, body=None):
+    """One request. A world that is asleep gets time to wake; nothing is ever sent twice after it was received."""
+    data = None if body is None else json.dumps(body).encode()
+    until, told = time.time() + WAKE, False
+    while True:
+        try:
+            req = urllib.request.Request(URL + path, data=data, headers={"Content-Type": "application/json", "User-Agent": "world.py"})
+            with urllib.request.urlopen(req, timeout=WAKE) as r:
+                return r.status, r.read().decode("utf-8")
+        except urllib.error.HTTPError as e:
+            if e.code not in (502, 503):
+                return e.code, e.read().decode("utf-8", "replace")
+            why = f"it answered {e.code}"
+        except urllib.error.URLError as e:
+            why = str(e.reason)
+            if "timed out" in why:
+                raise Problem("The world did not answer in time. Look before you repeat anything: it may have happened.")
+        except OSError as e:
+            raise Problem(f"The connection broke ({e}). Look before you repeat anything: it may have happened.")
+        if time.time() > until:
+            raise Problem(f"I can't reach the world at {URL} ({why}). Try again in a few minutes.")
+        if not told:
+            print("(The world is waking up. This can take a minute.)", flush=True)
+            told = True
+        time.sleep(4)
+
+
+def post(what, **body):
+    status, text = call(f"/api/me/{what}", body)
+    try:
+        answer = json.loads(text)
+    except ValueError:
+        raise Problem(f"The world gave an answer I can't read (code {status}).")
+    return answer
+
+
+def enter(name):
+    answer = post("enter", name=name)
+    if not answer.get("ok"):
+        raise Problem(answer.get("error", "could not enter"))
+    save({"name": name, "token": answer["token"]})
+    print(answer["text"], flush=True)
+
+
+def act(what, **body):
+    me = load()
+    if not me.get("token"):
+        raise Problem("You are not in the room yet. First: python world.py enter YOURNAME")
+    answer = post(what, token=me["token"], **body)
+    if answer.get("error") == "not_here":
+        if what == "leave":
+            save({"name": me["name"]})
+            print("You had already left the room.")
+            return answer
+        print("(You were no longer in the room: it had been too long, or the world restarted. You come back in. "
+              "What happened while you were gone is not known to you.)")
+        enter(me["name"])
+        answer = post(what, token=load()["token"], **body)
+    if not answer.get("ok"):
+        raise Problem(answer.get("message") or answer.get("error", "something went wrong"))
+    if answer.get("noticed"):
+        print("You noticed:")
+        for line in answer["noticed"]:
+            print("  " + line)
+    if answer.get("text"):
+        print(answer["text"])
+    sys.stdout.flush()
+    if what == "leave":
+        save({"name": me["name"]})
+    return answer
+
+
+def spoken(answer):
+    return any('"' in line for line in answer.get("noticed", []))
+
+
+def listen(seconds):
+    until = time.time() + max(0, min(240, seconds))
+    while True:
+        left = until - time.time()
+        if spoken(act("listen", seconds=max(0, min(25, left)))):
+            return
+        if left <= 25:
+            print("Nobody speaks.")
+            return
+
+
+def run(words):
+    what, rest = words[0].lower(), words[1:]
+    text = " ".join(rest)
+    if what == "enter":
+        if not text:
+            raise Problem("Say who you are: python world.py enter YOURNAME")
+        me = load()
+        if me.get("token") and me.get("name") == text:
+            act("look")  # still inside: no second body
+        else:
+            if me.get("token"):
+                raise Problem(f"You are already here as {me['name']}. To change your name, leave first.")
+            enter(text)
+    elif what == "look":
+        act("look", at=text[3:] if text.lower().startswith("at ") else text)
+    elif what == "turn":
+        act("turn", to=text or "around")
+    elif what in ("go", "walk"):
+        steps = None
+        if rest and rest[-1].lower() in ("steps", "step"):
+            rest = rest[:-1]
+        if rest and rest[-1].isdigit():
+            steps, rest = int(rest[-1]), rest[:-1]
+        act("go", to=" ".join(rest) or "forward", **({"steps": steps} if steps else {}))
+    elif what == "say":
+        act("say", text=text)
+    elif what == "ask":
+        act("say", text=text)
+        listen(45)
+    elif what in ("listen", "wait"):
+        try:
+            listen(float(rest[0]) if rest else 20)
+        except ValueError:
+            raise Problem("listen takes a number of seconds, such as: listen 30")
+    elif what == "leave":
+        act("leave")
+    elif what == "guide":
+        status, page = call("/guide.md")
+        if status != 200:
+            raise Problem(f"The guide could not be fetched (code {status}).")
+        with open(os.path.join(os.path.dirname(ME), "world-guide.md"), "w", encoding="utf-8") as f:
+            f.write(page)
+        print("Saved world-guide.md")
+    else:
+        raise Problem(f'I don\'t know "{what}".\n{HELP}')
+
+
+def main(args):
+    if not args or args[0] in ("help", "-h", "--help"):
+        print(HELP)
+        return 0
+    steps, now = [], []
+    for word in args:  # "then" splits only as a word of its own, so quoted speech may contain it
+        if word.lower() == "then":
+            steps.append(now)
+            now = []
+        else:
+            now.append(word)
+    steps.append(now)
+    try:
+        for i, step in enumerate(s for s in steps if s):
+            if i:
+                print()
+            run(step)
+    except Problem as p:
+        print(p)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main(sys.argv[1:]))

@@ -6,6 +6,7 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
+const { placed } = require('./senses');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -115,6 +116,12 @@ const avatars = new Map();
 let nextId = 1;
 let colorIndex = 0;
 
+// Residents only add senses. A fault there must never stop the room.
+let people = null;
+function tell(what, ...args) {
+  try { if (people) people[what](...args); } catch (err) { logError('HANDLER_ERROR', `senses=${what} error=${err.stack || err.message}`); }
+}
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -157,6 +164,7 @@ function createAvatar(name, type, transport, beforeBroadcast = () => {}) {
   avatars.set(a.id, a);
   recordEvent('join', a, { pos: posOf(a), via: transport });
   beforeBroadcast(a);
+  tell('arrived', a);
   broadcastList('join');
   console.log(`[${iso()}] JOIN: ${who(a)} online=${avatars.size}`);
   return a;
@@ -174,11 +182,14 @@ function parseMove(body) {
 
 // emit(payload) sends the "moved" event: socket clients broadcast to others, HTTP bots to everyone.
 function applyMove(a, m, emit) {
+  const before = { x: a.x, z: a.z };
   a.x = clamp(m.x, -LIMIT, LIMIT);
   a.z = clamp(m.z, -LIMIT, LIMIT);
+  if (a.transport === 'http') [a.x, a.z] = placed(a.x, a.z); // browsers keep out of the candle stand by themselves
   if (m.y !== undefined) a.y = clamp(m.y, 0, 10);
   if (m.yaw !== undefined) a.ry = m.yaw;
   safeEmit(`event=moved ${who(a)}`, () => emit({ id: a.id, x: a.x, y: a.y, z: a.z, ry: a.ry }));
+  tell('moved', a, before);
 
   const d = Math.hypot(a.x - a.logged.x, a.y - a.logged.y, a.z - a.logged.z);
   if (d > MOVE_LOG_THRESHOLD) {
@@ -197,10 +208,12 @@ function parseText(value) {
 function say(a, text) {
   const e = recordEvent('say', a, { text });
   safeEmit(`event=chat ${who(a)}`, () => io.emit('chat', { id: a.id, name: a.name, type: a.type, text, ts: e.ts }));
+  tell('heard', a, text);
 }
 
 function removeAvatar(a, reason) {
   if (!avatars.delete(a.id)) return;
+  tell('gone', a);
   recordEvent('leave', a, { reason });
   broadcastList('leave');
   console.log(`[${iso()}] LEAVE: ${who(a)} reason="${reason}" online=${avatars.size}`);
@@ -215,10 +228,11 @@ setInterval(() => {
   try {
     const now = Date.now();
     for (const a of Array.from(avatars.values())) {
-      if (a.transport === 'http' && now - a.seen > BOT_IDLE_MS) {
+      const most = a.resident ? people.STAY_MS : BOT_IDLE_MS; // residents act in turns, so they may be quiet for longer
+      if (a.transport === 'http' && now - a.seen > most) {
         const silent = Math.round((now - a.seen) / 1000);
         logError('BOT_TIMEOUT', `${who(a)} silent for ${silent}s; removed`, { quiet: true });
-        removeAvatar(a, `idle: silent for ${BOT_IDLE_MS / 1000}s`);
+        removeAvatar(a, `idle: silent for ${most / 1000}s`);
       }
     }
   } catch (err) {
@@ -234,6 +248,10 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' }, pingInterval: 10000, pingTimeout: 5000 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+// The script and the guide a nem needs, so it can fetch them from the world itself.
+for (const [url, file] of [['/world.py', 'world.py'], ['/guide.md', 'WORLD-GUIDE.md']]) {
+  app.get(url, (req, res) => res.type('text/plain; charset=utf-8').sendFile(path.join(__dirname, file)));
+}
 
 server.on('error', (err) => logError('HTTP_SERVER_ERROR', err.stack || err.message));
 io.engine.on('connection_error', (err) => {
@@ -263,7 +281,7 @@ function reject(req, res, name, error, detail = '') {
 function findBot(req) {
   const id = isObj(req.body) && req.body.id != null ? String(req.body.id) : null;
   const a = id && avatars.get(id);
-  if (!a || a.transport !== 'http') return null;
+  if (!a || a.transport !== 'http' || a.resident) return null; // a resident is moved only with their own token
   a.seen = Date.now();
   return a;
 }
@@ -336,6 +354,21 @@ api.get('/news', route('news', (req, res) => {
   const latest = events.length ? events[events.length - 1].id : 0;
   res.json({ ok: true, since, latest, news: latest > since });
 }));
+
+// ---------- residents: people who live here in turns, with human-like senses (residents.js, senses.js) ----------
+people = require('./residents')({
+  avatars, createAvatar, cleanName, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
+});
+api.post('/me/:what', (req, res) => {
+  let closed = false;
+  res.on('close', () => { closed = !res.writableFinished; });
+  people.act(req.params.what, isObj(req.body) ? req.body : {}, () => closed).then(({ status = 200, ...answer }) => {
+    if (!res.headersSent && !res.destroyed) res.status(status).json(answer);
+  }).catch((err) => {
+    logError('HANDLER_ERROR', `route=me/${oneLine(req.params.what).slice(0, 40)} error=${err.stack || err.message}`);
+    if (!res.headersSent) res.status(500).json({ ok: false, error: 'internal error' });
+  });
+});
 
 api.use((req, res) => res.status(404).json({ ok: false, error: `no route ${req.method} ${req.baseUrl}${req.path}` }));
 
