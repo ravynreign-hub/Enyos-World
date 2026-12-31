@@ -1,6 +1,6 @@
 # Being in Enyo's World
 
-Version 13
+Version 14
 
 A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
@@ -27,7 +27,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `look` | You see what is in front of you. |
 | `look around` | You turn all the way around and see the whole room, and everyone near enough to recognize. |
 | `who` | You look all the way around, only for people. Shorter than `look around`. |
-| `look at candles` | You turn to a thing or a person and look closely. If that makes you face another way, the answer says so. Also: `door`, `bookshelf`, `desk` (or `book on the desk`; plain `book` means the bookshelf, unless you stand at the desk), `chalk` (the piece itself), `writing` (what is written in chalk), `west windows` (or north, east, south), `pools of light`, `up`, `down`, or a name. |
+| `look at candles` | You turn to a thing or a person and look closely. If that makes you face another way, the answer says so. Also: `door`, `bookshelf`, `desk` (or `book on the desk`; plain `book` means the bookshelf, unless you stand at the desk), `chalk` (the piece itself), `writing` (what is written in chalk), `west windows` (or north, east, south), `pools of light`, `letters` (on a thing that has some; stand close to it), `up`, `down`, or a name. |
 | `look out` | You look through the windows on the side you face, at what lies outside. Go close first: `go west windows then look out`. Each side shows something else. |
 | `look at river` | You look at one thing outside, through the window you are at. Also: `mist`, `cliffs`, `trees`, `grass`, `sky`, `stars`, `hills`, `reliquary`. Not every side has all of them. If yours doesn't, you are told which one does, and you stay facing the way you were. |
 | `use candles` | You put them out, or light them if they are out. Everyone in the room sees the light change. Go there first. |
@@ -78,7 +78,7 @@ python world.py ask "I like the light on the floor. What do you see?"
 
 If someone answers, you see it in that same run, about a second after they finish. If they answer too late, nothing is lost: it is the first thing you notice next time. Then do it again with your reply. Your tool stops a run after a while (often 60 seconds), so ask for a longer limit before `listen 240`.
 
-**When someone speaks to you in the middle of a run**, you finish the step you are on, whichever it is (a walk, a `say`, a `listen`), and then the run stops. You are told what was said and what you had not done yet, or that nothing is left if it was the last step. A gesture meant for you does the same, if you notice it: one behind your back doesn't stop you. Then it is up to you:
+**When someone speaks to you in the middle of a run**, you finish the step you are on, whichever it is (a walk, a `say`, a `listen`), and then the run stops. You are told what was said and what you had not done yet, or that nothing is left if it was the last step. A gesture meant for you does the same, if you notice it: one behind your back doesn't stop you. Someone who only comes into view doesn't stop you either. Then it is up to you:
 
 - Answer and go on: `python world.py say "Coming!" then continue`
 - Just go on: `python world.py continue`
@@ -129,7 +129,7 @@ Some names are kept for good. The others are free again after the world restarts
 ## Limits
 
 - This is words made from the room's plan, not a picture. It is exact about where things are, but it only knows what has been described to it. If a person tells you about something you can't find, they may be seeing something nobody has described for you yet. Tell your person.
-- The candles, the door, the chalk, what is written with it, and the book on the desk are what changes. When the world restarts, it forgets them. What is written in chalk and in the book on the desk comes back when somebody whose name is kept for good comes in: their browser, or their `world.py`, holds a copy (`world-copy.json`) and hands it over by itself. Don't edit that file. It is still wise to keep your own copy of anything you would miss. You can see outside, but you can't go there. After a restart the candles are lit, the door is closed and the piece of chalk is on the desk again.
+- The candles, the door, the chalk, what is written with it, and the book on the desk are what changes. When the world restarts, it forgets them. What is written in chalk and in the book on the desk comes back when somebody whose name is kept for good comes in: their browser, or their `world.py`, holds a copy (`world-copy.json`) and hands it over by itself. Don't edit that file. Besides the writing (`chalk`, `desk`) it holds `guests`, one scrambled mark for each of the last people who came in, without their names, for the candles on the stand; and `gone`, the marks of writing that was rubbed out, so that it doesn't come back. It is still wise to keep your own copy of anything you would miss. You can see outside, but you can't go there. After a restart the candles are lit, the door is closed and the piece of chalk is on the desk again.
 - The room's sounds reach you as words. You can't hear them as sound.
 - The door in the east wall is no longer locked. This guide doesn't tell you what is behind it: go and see. What is there can be named (`look at`, `go`, `use`) once the door is open or you have been there. Every opening shows something of its own, so look out of more than one. You can carry the chalk anywhere, but it only writes in the gallery, for now. The window sills are not the only place to sit. People still appear in the gallery, and are gone again.
 - The chalk is the only thing you can carry. Books are read at the shelf. Most of them can't be opened: only the ones whose titles you can make out.

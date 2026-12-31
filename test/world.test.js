@@ -626,7 +626,7 @@ test('a wave without a name says who it was for', async () => {
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
     'world.py': { version: 13, mark: '06471bde1f7e9f69' },
-    'world-guide.md': { version: 13, mark: '4bf0bd82b9ca49fc' },
+    'world-guide.md': { version: 14, mark: 'd51f950c4b5d1707' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
@@ -776,7 +776,7 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   await me('go', t, { to: 'star door' }); assert.match((await me('use', t, { at: 'door' })).text, /It is locked/); assert.match(await look('door'), /^(?:You turn[^\n]*\n)?The star door/);
   await me('go', t, { to: 'leaf door' }); assert.match(await look('door'), /The leaf door/); assert.match(await look('narrow door'), /two narrow doors[^]*star door[^]*leaf door/);
   assert.match((await me('go', t, { to: 'up' })).text, /climb the long stair[^]*blade of light/);
-  assert.match(await look('bell'), /Letters are cast/); await me('go', t, { to: 'bell' }); assert.match(await look('letters'), /LATE OR LOST I CALL YOU HOME/); assert.match(await look('wheel'), /eight spokes/);
+  assert.match(await look('bell'), /Letters are cast/); await me('go', t, { to: 'bell' }); assert.match(await look('bell'), /IN THE YEAR/); assert.match(await look('letters'), /worn away[^]*only their feet are left/); assert.match(await look('wheel'), /eight spokes/);
   const views = new Set();
   for (const wall of ['north', 'south', 'east', 'west']) for (const side of ['left', 'right']) {
     const r = await me('go', t, { to: `${side} ${wall} arch` }); assert.match(r.text, new RegExp(`From the ${side} arch`), `${side} ${wall}`);

@@ -232,15 +232,38 @@ export function makeTower({ stone, oak, pointed, sun, high }) {
   bell.add(new THREE.Mesh(mergeGeometries(bronze.map(bare)), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })));
   bell.position.set(BELL.x, HIGH + ROOF - 0.36, Z);
   all.add(bell);
-  // The words cast around its shoulder. They were never all there: some letters are worn flat
-  const band = document.createElement('canvas'), ink = band.getContext('2d');
-  band.width = 2048; band.height = 96;
-  ink.font = '600 58px Georgia, serif'; ink.textBaseline = 'middle'; ink.fillStyle = '#d9b36a';
-  const cast = 'MERIT HOLLIN MADE ME  \u2726  IN THE YEAR            \u2726  LATE OR LOST I CALL YOU HOME  \u2726  ', wideAs = ink.measureText(cast).width;
-  ink.setTransform(band.width / wideAs, 0, 0, 1, 0, 0); ink.fillText(cast, 0, 50); ink.setTransform(1, 0, 0, 1, 0, 0);
-  ink.globalCompositeOperation = 'destination-out';
+  // The words cast around its shoulder, by hand and long ago: no two letters stand quite alike, and the weather has been at them.
+  // A dot is a letter that is worn away. Of the year only the feet of the figures are left (CAST in senses.js says the same).
+  const band = document.createElement('canvas'), ink = band.getContext('2d', { willReadFrequently: true });
+  band.width = 4096; band.height = 256;
   let seed = 77; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 46; i++) { const x = r() * 2048, y = r() * 96, size = 14 + r() * 26, g = ink.createRadialGradient(x, y, 0, x, y, size); g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ink.fillStyle = g; ink.fillRect(x - size, y - size, size * 2, size * 2); }
+  const cast = Array.from('MERIT HOLL.N M.DE ME  \u2726  IN THE YEAR  ####  \u2726  LATE OR LO.T I C.LL YOU HOME  \u2726  ');
+  ink.font = '600 150px Georgia, serif'; ink.textBaseline = 'alphabetic';
+  const wide = cast.map((c) => ink.measureText(c === '.' ? 'A' : c === '#' ? '0' : c).width + 6), fits = band.width / wide.reduce((a, b) => a + b, 0);
+  let along = 0;
+  cast.forEach((c, i) => {
+    const mid = (along + wide[i] / 2) * fits, gap = c === '.' || c === '#';
+    along += wide[i];
+    if (c === ' ') return;
+    ink.save();
+    ink.translate(mid + (r() - 0.5) * 8, 178 + (r() - 0.5) * 14); ink.rotate((r() - 0.5) * 0.11); ink.scale(fits * (0.94 + r() * 0.1), 0.92 + r() * 0.12); ink.textAlign = 'center';
+    if (gap) { ink.beginPath(); ink.rect(-60, c === '#' ? -20 - r() * 12 : -14, 120, 60); ink.clip(); } // only its foot is left
+    ink.globalAlpha = gap ? 0.4 : 0.5 + r() * 0.35;
+    const as = c === '.' ? 'I' : c === '#' ? '3069'[i % 4] : c;
+    ink.fillStyle = '#0c0805'; ink.fillText(as, 4, 6); // the shadow under a raised letter, its worn face, and light on its upper edge
+    ink.fillStyle = '#8a6a3c'; ink.fillText(as, 0, 0);
+    ink.globalAlpha *= 0.5; ink.strokeStyle = '#cda868'; ink.lineWidth = 2; ink.strokeText(as, -1, -2);
+    ink.restore();
+  });
+  // worn: wide soft patches, and countless small pits that eat into the edges
+  const worn = ink.getImageData(0, 0, band.width, band.height), W = band.width, H = band.height;
+  const noise = (cell) => { const n = Math.ceil(W / cell), m = Math.ceil(H / cell) + 2, g = Array.from({ length: n * m }, r); return (x, y) => { const u = x / cell, v = y / cell, a = Math.floor(u), b = Math.floor(v), f = u - a, h = v - b, at = (p, q) => g[q * n + (p % n)]; return (at(a, b) * (1 - f) + at(a + 1, b) * f) * (1 - h) + (at(a, b + 1) * (1 - f) + at(a + 1, b + 1) * f) * h; }; };
+  const broad = noise(128), small = noise(16), pits = noise(5);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const q = (y * W + x) * 4 + 3;
+    if (worn.data[q]) worn.data[q] *= Math.max(0, Math.min(1, (0.55 * broad(x, y) + 0.3 * small(x, y) + 0.35 * pits(x, y) - 0.36) * 4.5));
+  }
+  ink.putImageData(worn, 0, 0);
   const lines = new THREE.CanvasTexture(band); lines.colorSpace = THREE.SRGBColorSpace; lines.anisotropy = 8; lines.userData.own = true;
   bell.add(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.424, 0.17, 48, 1, true).translate(0, 0.8 - 1.55, 0), new THREE.MeshBasicMaterial({ map: lines, transparent: true, depthWrite: false, fog: false })));
   // The headstock it hangs from, a block of wood with iron straps, and the wheel at its end. The rope lies in the rim of the
