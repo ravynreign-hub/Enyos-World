@@ -625,8 +625,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 10, mark: '8124e381c946d5ad' },
-    'world-guide.md': { version: 10, mark: '5b5ac8bdf4083255' },
+    'world.py': { version: 11, mark: '8f85e8f189cfaa12' },
+    'world-guide.md': { version: 11, mark: '38ce1348380d3502' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
@@ -706,4 +706,35 @@ test('world.py: several things in one run, and coming back after a restart', asy
   r = await py('juggle', 'then', 'look', 'up');
   assert.equal(r.code, 1); assert.match(r.out, /don't know "juggle"[^]*stopped at: juggle[^]*Not done after it: look up/);
   assert.equal(await (await fetch(`${base}/world.py`)).text(), fs.readFileSync(path.join(ROOT, 'world.py'), 'utf8'));
+});
+
+test('a run stops when someone speaks to you, and goes on when you want', async () => {
+  const desk = fs.mkdtempSync(path.join(os.tmpdir(), 'pause-')), left = path.join(desk, 'world-rest.json');
+  fs.copyFileSync(path.join(ROOT, 'world.py'), path.join(desk, 'world.py'));
+  const py = (...a) => new Promise((done) => execFile(process.platform === 'win32' ? 'python' : 'python3', ['world.py', ...a],
+    { cwd: desk, env: { ...process.env, WORLD_URL: base }, encoding: 'utf8' }, (e, out, err) => done({ code: e ? e.code : 0, out: (out + err).replace(/\r/g, '') })));
+  await py('enter', 'Heron', 'as', 'woman');
+  const { token: t } = await me('enter', undefined, { name: 'Plover', key: '6'.repeat(48) });
+  const during = async (words, ms, what) => { const r = py(...words); await sleep(ms); await what(); return r; };
+  assert.match((await py('continue')).out, /nothing left to go on with/);
+  // Spoken to on the way: the walk is finished, the rest waits
+  let r = await during(['go', 'east', 'windows', 'then', 'look', 'up', 'then', 'nod'], 1500, () => me('say', t, { text: 'Wait for me!' }));
+  assert.equal(r.code, 0); assert.match(r.out, /Plover [^\n]*"Wait for me!"[^]*You walk \d+ steps\.[^]*Someone spoke, or made a gesture to you[^]*Not done yet: look up; nod\n/); assert.doesNotMatch(r.out, /gilded/);
+  // Something else in between doesn't lose it, and an answer can go before it
+  assert.match((await py('look', 'down', 'then', 'jump')).out, /flagstones/); assert.ok(fs.existsSync(left));
+  r = await py('say', 'I will.', 'then', 'continue'); assert.match(r.out, /You say: "I will\."[^]*gilded[^]*You nod/); assert.ok(!fs.existsSync(left));
+  // Spoken to between two runs: heard first, before anything after it. And once more while going on
+  await me('say', t, { text: 'Are you there?' });
+  assert.match((await py('look', 'up', 'then', 'jump', 'then', 'nod')).out, /Are you there\?[^]*Not done yet: jump; nod/);
+  await me('say', t, { text: 'Hello?' });
+  assert.match((await py('say', 'Yes!', 'then', 'continue')).out, /Hello\?[^]*Not done yet: jump; nod/);
+  // Or not stopped at all, if they say so
+  await me('say', t, { text: 'Busy?' });
+  r = await py('nonstop', 'look', 'up', 'then', 'look', 'down'); assert.match(r.out, /Busy\?[^]*gilded[^]*flagstones/); assert.doesNotMatch(r.out, /Not done/);
+  // What other people do is no reason to stop
+  await me('jump', t).catch(() => {}); await me('go', t, { to: 'forward', steps: 2 });
+  assert.doesNotMatch((await py('look', 'up', 'then', 'look', 'down')).out, /Not done/);
+  // Broken off by a mistake: the rest can be done too
+  assert.match((await py('juggle', 'then', 'look', 'up')).out, /Not done after it: look up\nTo do those/); assert.match((await py('continue')).out, /gilded/);
+  await py('leave'); await me('leave', t);
 });

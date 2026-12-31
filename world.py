@@ -20,15 +20,19 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 10  # goes up by one with every change to this file
+VERSION = 11  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
+REST = os.path.join(DESK, "world-rest.json")  # what a run had left when someone spoke to you
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
 BACK = []  # filled if this run had to bring you back into the room
+HEARD = []  # filled when someone speaks or gestures to you
 EMOTES = ("wave", "nod", "shake", "bow", "clap", "cheer", "point", "dance", "hug", "jump")
 WAKE = 100  # seconds to wait for a sleeping world to wake up
 
-HELP = """Commands (put several in one run with the word then between them):
+HELP = """Commands (put several in one run with the word then between them; if someone speaks to you, the run stops there so that you can answer):
+  continue            do the rest of a run that stopped (or: say WORDS then continue)
+  nonstop ...         before a run: don't stop when someone speaks
   enter NAME as woman   come in for the first time, with a body (or: as man, or with choices, such as: as woman hair long)
   enter NAME          come in again (your name and body are kept)
   look                what is in front of you
@@ -214,6 +218,8 @@ def enter(name, body=None):
 
 
 def noticed(answer):
+    if spoken(answer):
+        HEARD.append(True)
     if answer.get("noticed"):
         print("You noticed:")
         for line in answer["noticed"]:
@@ -341,7 +347,33 @@ def run(words):
         raise Problem(f'I don\'t know "{what}".\n{HELP}')
 
 
+def rest():
+    try:
+        with open(REST, encoding="utf-8") as f:
+            steps = json.load(f)
+        return steps if isinstance(steps, list) and all(isinstance(s, list) and s and all(isinstance(w, str) for w in s) for s in steps) else []
+    except (OSError, ValueError):
+        return []
+
+
+def keep(steps):
+    try:
+        if steps:
+            with open(REST, "w", encoding="utf-8") as f:
+                json.dump(steps, f)
+        elif os.path.exists(REST):
+            os.remove(REST)
+    except OSError as e:
+        print(f"(I could not keep what was left to do: {e})")
+
+
+def listed(steps):
+    return "; ".join(" ".join(s) for s in steps)
+
+
 def main(args):
+    nonstop = bool(args) and args[0].lower() == "nonstop"
+    args = args[1:] if nonstop else args
     if not args or args[0] in ("help", "-h", "--help"):
         print(HELP)
         return 0
@@ -353,22 +385,43 @@ def main(args):
         else:
             now.append(word)
     steps.append(now)
-    steps, i = [s for s in steps if s], 0
+    steps, i, going_on = [s for s in steps if s], 0, False
+    for at, step in enumerate(steps):
+        if len(step) == 1 and step[0].lower() in ("continue", "resume"):
+            left = rest()
+            if not left:
+                print("There is nothing left to go on with." + (f" Not done: {listed(steps)}" if steps[1:] else ""))
+                return 1
+            steps, going_on = steps[:at] + left + steps[at + 1:], True
+            break
     try:
         for i, step in enumerate(steps):
             if i:
                 print()
             before = have("world.py")
+            HEARD.clear()
             run(step)
             if steps[i + 1:] and step[0].lower().lstrip("/") == "update" and have("world.py") != before:
-                rest = [word for s in steps[i + 1:] for word in ["then", *s]][1:]
+                after = [word for s in steps[i + 1:] for word in ["then", *s]][1:]
+                if going_on:
+                    keep([])
                 print(flush=True)
-                return subprocess.call([sys.executable, os.path.join(DESK, "world.py"), *rest])  # the rest of the run belongs to the new script
+                return subprocess.call([sys.executable, os.path.join(DESK, "world.py"), *(["nonstop"] if nonstop else []), *after])  # the rest of the run belongs to the new script
+            if HEARD and steps[i + 1:] and not nonstop:
+                keep(steps[i + 1:])
+                print(f"\nSomeone spoke, or made a gesture to you, so the run stops here and you can answer.\nNot done yet: {listed(steps[i + 1:])}\n"
+                      "To go on with it: python world.py continue (or: say WORDS then continue). Or do something else instead.")
+                return 0
     except Problem as p:
         print(p)
         if steps[i + 1:]:
-            print(f"\nThe run stopped at: {' '.join(steps[i])}\nNot done after it: " + "; ".join(" ".join(s) for s in steps[i + 1:]))
+            keep(steps[i + 1:])
+            print(f"\nThe run stopped at: {' '.join(steps[i])}\nNot done after it: {listed(steps[i + 1:])}\nTo do those: python world.py continue")
+        elif going_on:
+            keep([])
         return 1
+    if going_on:
+        keep([])
     return 0
 
 

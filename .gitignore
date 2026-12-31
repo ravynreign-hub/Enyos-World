@@ -2,4 +2,5 @@ node_modules/
 data/
 errors.log
 world-me.json
+world-rest.json
 __pycache__/
