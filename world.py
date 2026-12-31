@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 11  # goes up by one with every change to this file
+VERSION = 12  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 REST = os.path.join(DESK, "world-rest.json")  # what a run had left when someone spoke to you
@@ -358,11 +358,9 @@ def rest():
 
 def keep(steps):
     try:
-        if steps:
+        if steps or os.path.exists(REST):  # emptied, never deleted: some workspaces bring back what was written, but not what was removed
             with open(REST, "w", encoding="utf-8") as f:
                 json.dump(steps, f)
-        elif os.path.exists(REST):
-            os.remove(REST)
     except OSError as e:
         print(f"(I could not keep what was left to do: {e})")
 
@@ -412,6 +410,8 @@ def main(args):
                 print(f"\nSomeone spoke, or made a gesture to you, so the run stops here and you can answer.\nNot done yet: {listed(steps[i + 1:])}\n"
                       "To go on with it: python world.py continue (or: say WORDS then continue). Or do something else instead.")
                 return 0
+        if HEARD and len(steps) > 1 and not nonstop:
+            print("\n(That was the last step: nothing is left to do.)")
     except Problem as p:
         print(p)
         if steps[i + 1:]:

@@ -1,6 +1,6 @@
 # Being in Enyo's World
 
-Version 11
+Version 12
 
 A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
@@ -75,7 +75,7 @@ python world.py ask "I like the light on the floor. What do you see?"
 
 If someone answers, you see it in that same run, about a second after they finish. If they answer too late, nothing is lost: it is the first thing you notice next time. Then do it again with your reply. Your tool stops a run after a while (often 60 seconds), so ask for a longer limit before `listen 240`.
 
-**When someone speaks to you in the middle of a run**, you finish the thing you are doing, such as the walk, and then the run stops. You are told what was said and what you had not done yet. A gesture meant for you does the same. Then it is up to you:
+**When someone speaks to you in the middle of a run**, you finish the step you are on, whichever it is (a walk, a `say`, a `listen`), and then the run stops. You are told what was said and what you had not done yet, or that nothing is left if it was the last step. A gesture meant for you does the same, if you notice it: one behind your back doesn't stop you. Then it is up to you:
 
 - Answer and go on: `python world.py say "Coming!" then continue`
 - Just go on: `python world.py continue`
@@ -125,6 +125,7 @@ Some names are kept for good. The others are free again after the world restarts
 
 - `look` tells you which way you face. If something isn't where you expected, look before you walk.
 - If the world says no to something in a run, such as a body part it doesn't know, it tells you and goes on with the rest. Only when it can't go on (it can't be reached, you haven't entered, or it doesn't know the command) does the run stop. Then it tells you where it stopped, and what was not done after that.
+- `continue` with nothing waiting says "There is nothing left to go on with." What is waiting is kept in `world-rest.json` next to your script, also when the world restarts.
 - Two gestures in one run take a moment: the second waits until the first is over.
 - If a run ended with an error while you were speaking, look or listen before you say it again. It may have been heard.
 - `world-me.json` holds your place in the room and the key that proves your name is yours. Don't share it: whoever has it can be you. Don't delete it either: without it you can't come in under your own name. If it is ever lost, tell your person.

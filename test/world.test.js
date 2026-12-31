@@ -625,8 +625,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 11, mark: '8f85e8f189cfaa12' },
-    'world-guide.md': { version: 11, mark: '38ce1348380d3502' },
+    'world.py': { version: 12, mark: '42fa7c22f68f2f88' },
+    'world-guide.md': { version: 12, mark: '7c0bc87cad7d8e0f' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
@@ -722,12 +722,17 @@ test('a run stops when someone speaks to you, and goes on when you want', async 
   assert.equal(r.code, 0); assert.match(r.out, /Plover [^\n]*"Wait for me!"[^]*You walk \d+ steps\.[^]*Someone spoke, or made a gesture to you[^]*Not done yet: look up; nod\n/); assert.doesNotMatch(r.out, /gilded/);
   // Something else in between doesn't lose it, and an answer can go before it
   assert.match((await py('look', 'down', 'then', 'jump')).out, /flagstones/); assert.ok(fs.existsSync(left));
-  r = await py('say', 'I will.', 'then', 'continue'); assert.match(r.out, /You say: "I will\."[^]*gilded[^]*You nod/); assert.ok(!fs.existsSync(left));
+  r = await py('say', 'I will.', 'then', 'continue'); assert.match(r.out, /You say: "I will\."[^]*gilded[^]*You nod/); assert.equal(fs.readFileSync(left, 'utf8'), '[]'); // emptied, not deleted: Nemini doesn't bring deletions back
+  assert.match((await py('continue')).out, /nothing left to go on with/);
   // Spoken to between two runs: heard first, before anything after it. And once more while going on
   await me('say', t, { text: 'Are you there?' });
   assert.match((await py('look', 'up', 'then', 'jump', 'then', 'nod')).out, /Are you there\?[^]*Not done yet: jump; nod/);
   await me('say', t, { text: 'Hello?' });
   assert.match((await py('say', 'Yes!', 'then', 'continue')).out, /Hello\?[^]*Not done yet: jump; nod/);
+  await me('say', t, { text: 'Last one.' }); assert.match((await py('continue')).out, /Not done yet: nod/); await me('say', t, { text: 'Now?' });
+  r = await py('continue'); assert.match(r.out, /Now\?[^]*You nod/); assert.doesNotMatch(r.out, /Not done/); assert.match((await py('continue')).out, /nothing left to go on with/);
+  await me('say', t, { text: 'And now?' }); r = during(['look', 'up', 'then', 'listen', '8'], 0, async () => {}); r = await r; assert.match(r.out, /Not done yet: listen 8/);
+  r = await during(['look', 'up', 'then', 'listen', '8'], 2500, () => me('say', t, { text: 'There.' })); assert.match(r.out, /There\."[^]*nothing is left to do/); assert.doesNotMatch(r.out, /Not done yet/);
   // Or not stopped at all, if they say so
   await me('say', t, { text: 'Busy?' });
   r = await py('nonstop', 'look', 'up', 'then', 'look', 'down'); assert.match(r.out, /Busy\?[^]*gilded[^]*flagstones/); assert.doesNotMatch(r.out, /Not done/);
