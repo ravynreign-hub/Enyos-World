@@ -1,6 +1,7 @@
 // The sounds of the room, made here from noise and a few tones: nothing is loaded.
 // Whatever has a place (the candles, the door) gets quieter as you walk away from it, and comes from its own side.
 // Keep the places in step with senses.js, which tells nems the same in words.
+import plan from '/tower-plan.js';
 export const CANDLES = [0, 1.95, 0], DOOR = [15, 1.1, -3.2];
 
 export function makeSounds(ctx, to = ctx.destination) {
@@ -55,8 +56,21 @@ export function makeSounds(ctx, to = ctx.destination) {
 
   // The candles: small crackles and pops, and the quick, uneven lapping of flames. Between them it is silent: a steady
   // noise here sounds like wind.
-  const burning = gain(1), candles = at(CANDLES, 1.2, 1.4), wait = (perSecond) => Math.round((-Math.log(1 - Math.random()) / perSecond) * sr);
+  const burning = gain(1), fire = gain(1), candles = at(CANDLES, 1.2, 1.4), wait = (perSecond) => Math.round((-Math.log(1 - Math.random()) / perSecond) * sr);
   chain(burning, candles, master);
+  chain(fire, burning); // the torches on the landing burn with the same sound, a little deeper
+  const torches = gain(1.5);
+  chain(fire, filter('lowpass', 2400), torches);
+  for (const p of plan.TORCHES) chain(torches, at(p, 0.8, 1.7), master);
+  // Wind in the arches of the belfry, and very low, the bell that hums with it.
+  const high = at([plan.BELL.x, plan.HIGH + 2, plan.BELL.z], 4.5, 2.4);
+  chain(high, master);
+  chain(loop(21, 0.05, soft(0.25)), filter('bandpass', 380, 0.9), swaying(0.6, [[7, 0.2], [11, 0.18], [17, 0.15]]), high);
+  chain(loop(17, 0.02, soft(0.5)), filter('bandpass', 1100, 2), swaying(0.4, [[5, 0.2], [13, 0.2]]), high);
+  const hum = ctx.createOscillator();
+  hum.frequency.value = 104;
+  chain(hum, swaying(0.006, [[9, 0.003], [15, 0.003]]), high);
+  hum.start();
   chain(loop(23, 0.011, (raw) => { // crackles, often a few close together
     let i = wait(1.5);
     while (i < raw.length) {
@@ -72,7 +86,7 @@ export function makeSounds(ctx, to = ctx.destination) {
       }
       i += wait(2.2);
     }
-  }), burning);
+  }), fire);
   chain(loop(19, 0.009, (raw) => { // lapping: short soft puffs, some close together, then a rest
     let i = 0;
     while (i < raw.length) {
@@ -88,7 +102,7 @@ export function makeSounds(ctx, to = ctx.destination) {
       }
       i += Math.round(sr * (0.15 + 0.9 * Math.random()));
     }
-  }), burning);
+  }), fire);
 
   // A thin draught under the door.
   chain(loop(19, 0.9, soft(0.6)), filter('bandpass', 900, 3), swaying(0.5, [[11, 0.25], [17, 0.2]]), at([DOOR[0], 0.1, DOOR[2]], 0.8, 2), master);
@@ -110,17 +124,34 @@ export function makeSounds(ctx, to = ctx.destination) {
     },
     on(yes) { master.gain.setTargetAtTime(yes ? 1 : 0, now(), 0.25); },
     candles(lit) { burning.gain.setTargetAtTime(lit ? 1 : 0, now(), lit ? 0.5 : 0.12); },
-    door() { // the ring turns, the latch rattles, and the door stays shut
-      const p = at(DOOR, 1.5, 0.55), echo = gain(0.5), t = now() + 0.02;
+    swing(open) { // the latch, the hinges, and the weight of the door
+      const p = at(DOOR, 1.8, 0.55), echo = gain(0.6), t = now() + 0.02;
+      chain(p, master);
+      chain(p, echo, hall);
+      knock(t, 1700, 0.8, 0.02, p);
+      const o = ctx.createOscillator(), creak = gain(0), long = open ? 1.1 : 0.6; // old iron, moving in small jerks
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(open ? 62 : 74, t + 0.15);
+      o.frequency.linearRampToValueAtTime(open ? 88 : 58, t + 0.15 + long);
+      creak.gain.setValueAtTime(0, t + 0.15);
+      for (let k = 0; k < long; k += 0.05) creak.gain.linearRampToValueAtTime(0.05 * Math.sin((Math.PI * k) / long) * (0.3 + 0.7 * Math.random()), t + 0.15 + k);
+      creak.gain.linearRampToValueAtTime(0, t + 0.15 + long);
+      chain(o, filter('bandpass', 720, 3), creak, p);
+      o.start(t); o.stop(t + 0.3 + long);
+      knock(t + 0.1 + long, 95, open ? 2.2 : 5, 0.09, p);
+      if (!open) knock(t + 0.13 + long, 1500, 0.6, 0.02, p);
+    },
+    door(side) { // the ring turns, the latch rattles, and the door stays shut
+      const q = plan[side === 'left' ? 'LEFT' : 'RIGHT'], p = at([q.x, 1, q.z], 1.5, 0.75), echo = gain(0.5), t = now() + 0.02;
       chain(p, master);
       chain(p, echo, hall);
       knock(t, 1500, 0.6, 0.02, p);
       for (const [after, loud] of [[0.22, 0.6], [0.36, 0.45], [0.55, 0.5]]) { knock(t + after, 1900, loud * 1.1, 0.018, p); knock(t + after + 0.01, 130, loud * 3.5, 0.05, p); }
     },
-    bell() { // one stroke, from somewhere outside
-      const into = filter('lowpass', 1100), t = now() + 0.05;
-      chain(into, gain(0.35), master);
-      chain(into, gain(0.5), hall);
+    bell(where) { // one stroke: far off in the gallery, close on the stair, and right above you in the belfry
+      const [tone, straight, around] = { landing: [1300, 0.7, 0.8], stair: [2000, 1.3, 1.2], belfry: [4500, 3.2, 0.6] }[where] || [1100, 0.35, 0.5], into = filter('lowpass', tone), t = now() + 0.05;
+      chain(into, gain(straight), master);
+      chain(into, gain(around), hall);
       for (const [ratio, loud, long] of [[0.5, 0.35, 9], [1, 0.6, 7], [1.2, 0.35, 5], [1.5, 0.2, 4], [2, 0.3, 4], [2.7, 0.1, 2.5]]) {
         const o = ctx.createOscillator(), g = gain(0);
         o.frequency.value = 208 * ratio;

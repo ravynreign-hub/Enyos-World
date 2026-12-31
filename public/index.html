@@ -121,6 +121,8 @@
     import { makeBookshelf, SHELF } from './bookshelf.js';
     import { makeDesk, DESK } from './desk.js';
     import { drawChalk, eraseChalk, stoneAhead, markAt } from './chalk.js';
+    import { makeTower } from './tower.js';
+    import plan from '/tower-plan.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -377,8 +379,9 @@
     scene.add(new THREE.HemisphereLight(0x2a1c14, 0x7a4c26, 0.7)); // ground colour = warm bounce from the sunlit floor onto the vault
 
     // The single candle light at the centre of the room.
-    const candle = new THREE.PointLight(CANDLE_COLOR, 22, 0, 2);
-    candle.position.set(0, 1.95, 0);
+    const CANDLELIGHT = 60; // it stands a little over the flames, so that their dish doesn't keep the light from the floor
+    const candle = new THREE.PointLight(CANDLE_COLOR, CANDLELIGHT, 0, 1.75);
+    candle.position.set(0, 2.45, 0);
     candle.castShadow = true;
     candle.shadow.mapSize.set(512, 512);
     candle.shadow.camera.near = 0.25;
@@ -416,8 +419,8 @@
     const wallHeight = WALL_H + VAULT_RISE + 0.5;
     const outer = ROOM_HALF + WALL_T;
 
-    // The door: oak planks on iron hinges, under a stone arch. `door.shake` runs down after someone has tried it.
-    const door = { shake: 0, leaf: new THREE.Group(), ring: null };
+    // The door: oak planks on iron hinges, under a stone arch. `door.turn` goes from 0 (closed) to 1 (open).
+    const door = { open: false, turn: 0, leaf: new THREE.Group(), ring: null };
     function makeDoor() {
       const all = new THREE.Group(), { leaf } = door, ironMat = new THREE.MeshStandardMaterial({ color: 0x3a3632, metalness: 0.55, roughness: 0.5 });
       const frame = new THREE.Shape(doorOutline(0.22));
@@ -429,7 +432,7 @@
 
       const geo = new THREE.ShapeGeometry(new THREE.Shape(doorOutline())), uv = geo.attributes.uv, pos = geo.attributes.position;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - DOOR.z) / (DOOR.hw * 2) + 0.5, pos.getY(i) / (DOOR.spring + DOOR.rise));
-      const oak = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: canvasTexture(384, 640, drawOak), roughness: 0.75 }));
+      const oak = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.75, side: THREE.DoubleSide }));
       const iron = [], put = (g, x, y, z = 0.02) => { g.translate(DOOR.z + x, y, z); iron.push(g.index ? g.toNonIndexed() : g); };
       for (const y of [0.55, 1.95]) { // hinges
         put(new THREE.BoxGeometry(1.3, 0.09, 0.035), -0.2, y);
@@ -450,7 +453,7 @@
       return all;
     }
 
-    const mirrors = [];
+    const oakTex = canvasTexture(384, 640, drawOak), mirrors = [];
     wallDefs.forEach(({ rot, sunlit }, wi) => {
       const base = WIN.sill, panes = [];
       const group = new THREE.Group();
@@ -552,6 +555,8 @@
     });
 
     scene.add(makeOutside(SUN_DIR));
+    const tower = makeTower({ stone: { wall: wallTex, floor: floorTex, glow: glowTex }, oak: oakTex, pointed });
+    scene.add(tower.all);
 
     // ---------- sunset through the west windows ----------
     // One spotlight per window, far outside, projecting that window's glass as colored light.
@@ -674,7 +679,7 @@
     addPart(new THREE.CylinderGeometry(0.5, 0.65, 0.25, 20), trimMat, 0.125);
     addPart(new THREE.CylinderGeometry(0.1, 0.15, 1.3, 12), bronzeMat, 0.9);
     addPart(new THREE.TorusGeometry(0.12, 0.04, 8, 16), goldMat, 0.6).rotation.x = Math.PI / 2;
-    addPart(new THREE.CylinderGeometry(0.5, 0.18, 0.12, 20), bronzeMat, 1.6);
+    addPart(new THREE.CylinderGeometry(0.5, 0.18, 0.12, 20), bronzeMat, 1.6).castShadow = false; // or the floor around it would lie in the dark
     const flames = [];
     const candleMat = new THREE.MeshStandardMaterial({ color: 0xe8d8b0, roughness: 0.6, emissive: 0x6a3a10, emissiveIntensity: 0.4 });
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd08a });
@@ -1135,7 +1140,7 @@
 
     // What E would be about now: someone close by, the candles, or a dark window you stand before. -> { at, label } or null
     function inFront() {
-      const p = controls.getObject().position, ry = heading();
+      const p = controls.getObject().position, ry = heading(), zone = plan.zone(p);
       const off = (x, z) => ({ d: Math.hypot(x - p.x, z - p.z), angle: Math.abs(shortestAngle(ry, Math.atan2(p.x - x, p.z - z))) * DEG });
       let best = null;
       for (const [id, r] of remotes) {
@@ -1145,7 +1150,12 @@
       const c = off(0, 0);
       if (c.d <= 2.7 && c.angle <= 35 && (!best || c.angle < best.angle)) best = { at: 'candles', label: lit ? 'Candles' : 'Candles (out)', angle: c.angle };
       const way = off(ROOM_HALF, DOOR.z);
-      if (way.d <= 2.7 && way.angle <= 40 && (!best || way.angle < best.angle)) best = { at: 'door', label: 'Door', angle: way.angle };
+      if (way.d <= 2.7 && way.angle <= 40 && (!best || way.angle < best.angle)) best = { at: 'door', label: door.open ? 'Door (open)' : 'Door', angle: way.angle };
+      if (zone === 'landing') {
+        for (const [at, q] of [['left', plan.LEFT], ['right', plan.RIGHT]]) { const o = off(q.x, q.z); if (o.d <= 2.7 && o.angle <= 40 && (!best || o.angle < best.angle)) best = { at, label: 'Locked door', angle: o.angle }; }
+      }
+      if (zone === 'belfry' && camera.getWorldDirection(new THREE.Vector3()).y > 0.12 && off(plan.BELL.x, plan.BELL.z).d < 3.4) best ||= { at: 'bell', label: 'Bell' };
+      if (zone !== 'room') return best;
       const shelf = off(ROOM_HALF, BOOKS.z);
       if (shelf.d <= 2.7 && shelf.angle <= 40 && (!best || shelf.angle < best.angle)) best = { at: 'books', label: 'Bookshelf', angle: shelf.angle };
       const table = off(ROOM_HALF, TABLE.z);
@@ -1294,8 +1304,12 @@
     // The candles, as the world has them; the light fades up and down.
     let lit = true, glow = 1;
     socket.on('candles', (now) => { lit = now.lit; });
-    socket.on('door', () => { door.shake = 0.7; if (soundOn) sounds?.door(); });
-    socket.on('bell', () => { if (soundOn) sounds?.bell(); });
+    socket.on('door', ({ open, tried }) => {
+      if (tried) { if (soundOn) sounds?.door(tried); return; } // one of the locked ones
+      door.open = open;
+      if (soundOn) sounds?.swing(open);
+    });
+    socket.on('bell', () => { tower.ring(); if (soundOn) sounds?.bell(plan.zone(controls.getObject().position)); });
     socket.on('notice', ({ text }) => addNote(text));
     let hugging = null; // { to, t, ux, uz: the side of them you stand on }: you step in, hold them, and step back
     socket.on('gesture', ({ id, how, to }) => {
@@ -1312,7 +1326,7 @@
       const g = group.userData, { doing } = g;
       if (!doing) return;
       doing.t += dt;
-      if (doing.how === 'jump') group.position.y = height(doing.t);
+      if (doing.how === 'jump') group.position.y = height(doing.t) + plan.height(group.position.x);
       const on = g.gesture ? g.gesture(doing.how, doing.t) : doing.t < HOP;
       if (!on) g.doing = null;
     }
@@ -1367,6 +1381,7 @@
 
     socket.on('welcome', ({ id, name, avatar, room }) => {
       lit = room.lit;
+      door.open = room.open;
       bare = room.bare;
       seat = null;
       for (const id of [...chalked.keys()]) rub(id);
@@ -1465,7 +1480,7 @@
       const dt = Math.min(clock.getDelta(), 0.1);
       const time = clock.elapsedTime;
 
-      const p = controls.getObject().position;
+      const p = controls.getObject().position, was = { x: p.x, z: p.z };
       if (seat && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.Space)) { getUp(p); keys.Space = false; }
       if (controls.isLocked && !seat) {
         const forward = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
@@ -1488,9 +1503,10 @@
         }
       }
       // Collision: room boundaries, the bookshelf and the candle stand.
-      p.x = Math.max(-limit, Math.min(limit, p.x));
-      p.z = Math.max(-limit, Math.min(limit, p.z));
+      if (!seat) [p.x, p.z] = plan.inside(p.x, p.z, was, door.open);
+      const upstairs = plan.zone(p) !== 'room';
       for (const [z, w, deep] of [[BOOKS.z, SHELF.w, SHELF.d], [TABLE.z, DESK.w, DESK.d]]) {
+        if (upstairs) break;
         const inX = p.x - (limit - deep), inZ = w / 2 + PLAYER_RADIUS - Math.abs(p.z - z);
         if (inX > 0 && inZ > 0) { if (inX <= inZ) p.x -= inX; else p.z += p.z < z ? -inZ : inZ; }
       }
@@ -1501,7 +1517,7 @@
       }
       if (hopping !== null) { hopping += dt; if (hopping >= HOP) hopping = null; }
       else if (keys.Space && controls.isLocked && !typing) hop();
-      p.y = EYE_HEIGHT + (hopping === null ? 0 : height(hopping));
+      p.y = EYE_HEIGHT + plan.height(p.x) + (hopping === null ? 0 : height(hopping));
       if (seat) p.set(seat.sx, SEATED, seat.sz);
 
       // Smoothly interpolate remote avatars toward their latest known position.
@@ -1526,7 +1542,7 @@
       // Candle flicker
       const flicker = Math.sin(time * 9.3) * 0.6 + Math.sin(time * 23.1) * 0.35 + Math.sin(time * 3.7) * 0.5;
       glow += ((lit ? 1 : 0) - glow) * Math.min(1, dt * 5);
-      candle.intensity = (22 + flicker * 1.6) * glow;
+      candle.intensity = CANDLELIGHT * (1 + flicker * 0.06) * glow;
       halo.material.opacity = (0.85 + flicker * 0.05) * glow;
       candleMat.emissiveIntensity = 0.02 + 0.38 * glow;
       for (const f of flames) {
@@ -1535,11 +1551,15 @@
         f.position.x += Math.sin(time * 11 + f.userData.phase) * 0.0004;
       }
 
-      if (door.shake > 0) { // someone tries the door
-        door.shake = Math.max(0, door.shake - dt);
-        door.leaf.position.z = WALL_T * 0.55 + Math.sin(door.shake * 60) * 0.008 * door.shake;
-        door.ring.rotation.z = Math.sin(door.shake * 9) * 0.6 * door.shake;
+      const swing = (door.open ? 1 : 0) - door.turn;
+      if (swing) { // the door opens away from the room, on the hinges at its left
+        door.turn += Math.sign(swing) * Math.min(Math.abs(swing), dt / (door.open ? 1.3 : 0.75));
+        const a = 1.95 * door.turn * door.turn * (3 - 2 * door.turn), hinge = DOOR.z - DOOR.hw;
+        door.leaf.rotation.y = a;
+        door.leaf.position.set(hinge - hinge * Math.cos(a), 0, WALL_T * 0.55 + hinge * Math.sin(a));
+        door.ring.rotation.z = Math.sin(door.turn * Math.PI) * 0.5;
       }
+      tower.update(time, dt, camera.position, door.turn > 0.02);
       if (sounds) {
         const f = camera.getWorldDirection(new THREE.Vector3());
         sounds.place(camera.position.toArray(), f.toArray());
@@ -1559,7 +1579,7 @@
       // Your own body follows you, for the mirrors only. A mirror fades in as you come near, and costs nothing from afar.
       if (ownBody) {
         const p = controls.getObject().position;
-        ownBody.position.set(p.x, seat ? -(ownBody.userData.seated || 0.35) : 0, p.z);
+        ownBody.position.set(p.x, seat ? -(ownBody.userData.seated || 0.35) : plan.height(p.x), p.z);
         ownBody.rotation.y = seat ? seat.ry : heading();
         ownBody.userData.live?.(time);
         stride(ownBody, dt);
@@ -1573,7 +1593,7 @@
       const eye = camera.position;
       for (const { mirror, nx, nz } of mirrors) {
         const off = ROOM_HALF + eye.x * nx + eye.z * nz;
-        mirror.visible = off < 11;
+        mirror.visible = off < 11 && !upstairs;
         mirror.material.uniforms.strength.value = 0.85 * Math.min(1, Math.max(0, (11 - off) / 5));
       }
       renderer.render(scene, camera);

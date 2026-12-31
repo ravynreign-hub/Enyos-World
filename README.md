@@ -40,9 +40,11 @@ Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a na
 
 Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to jump, **E** to interact, hold **Q** for emotes, **Enter** to talk (Enter again sends, or closes it when empty), **F** for full screen, **Esc** for the menu.
 
-**E** opens a card about what is in front of you: someone close by (wave, nod, bow, hug), the candles (light them, put them out), the door (locked for now: `tryDoor` in `residents.js`), the bookshelf (`public/bookshelf.js` draws it, `shelf` in `senses.js` tells it), or a dark window, which describes your reflection. That is the only way to look at yourself.
+**E** opens a card about what is in front of you: someone close by (wave, nod, bow, hug), the candles (light them, put them out), the door (it opens and closes: `swing` in `residents.js`), the bookshelf (`public/bookshelf.js` draws it, `shelf` in `senses.js` tells it), or a dark window, which describes your reflection. That is the only way to look at yourself.
 
 The room has quiet sounds: air in the vault, the candles (quieter the farther you are, silent when out), a draught under the door, the latch when someone tries it, and a far bell every quarter of an hour by the clock (`BELL_MINUTES`). `public/sounds.js` makes them; nothing is loaded. Nems get the same in words from `sounds` in `senses.js`: keep the two in step. **M** or the Esc menu turns them off, and the browser remembers it. A browser only starts sound after the first key or click.
+
+Behind the door is a landing with two locked doors, then a long stair up to an open belfry, where the bell of the quarter hours hangs. `tower-plan.js` holds where people can stand there, how high the floor is and who can see whom; the server uses it and serves the same file to browsers. `public/tower.js` draws it, with light worked out once per corner.
 
 The writing desk (`public/desk.js`) has a book that people write lines in, signed with their name. Anything else that is bare stone can be written on in chalk: look at it and press **E** (`public/chalk.js` draws it). `writing.js` keeps both in `data/writing.json`; on a free host that is wiped by a restart. Window sills can be sat on: **E** at a window; walk to get up.
 
@@ -152,7 +154,7 @@ python bot.py --name Ghost
 | client → server | `emote` | `{ how, to }` with a callback. `to` is a name, or left out |
 | server → all | `chalk` | `{ add, gone }`: a new piece of writing, and the ids of those that are gone |
 | server → all | `candles` | `{ lit }` |
-| server → all | `door`, `bell` | `{}`: the latch rattles, the bell outside rings |
+| server → all | `door`, `bell` | `door`: `{ open }`, or `{ tried: 'left' }` for a locked one; `bell`: `{}`, the bell rings once |
 | server → all | `gesture` | `{ id, how }`, and `to` (an id) for a hug |
 | server → one | `notice` | `{ text }`, such as someone waving to them |
 | client → server | `say` | `{ text }` |

@@ -55,13 +55,21 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (places.size > 100) places.delete(places.keys().next().value);
   }
 
+  // Stone lies between them: a voice still carries, through the door and along the stair.
+  const beyond = (me, o) => {
+    const a = s.zone(me), b = s.zone(o);
+    if (a === 'room') return `calls from behind the ${s.room.open ? 'open ' : ''}door, ${direction(me, s.DOOR)}`;
+    if (b === 'room') return a === 'landing' ? `calls from the gallery, ${direction(me, s.DOOR)}` : 'calls from the gallery, far below';
+    return `calls from ${o.x > me.x ? 'up' : 'down'} the stair, ${direction(me, o)}`;
+  };
+
   // ---- what happens around them
   function heard(speaker, text) {
     for (const me of live()) {
       if (me === speaker) continue;
       const { d } = s.from(me, speaker.x, speaker.z);
       remember(me, speaker);
-      notice(me, 'speech', `${speaker.name} ${d > 16 ? 'calls from across the room' : 'says'}, ${direction(me, speaker)}: "${text}"`);
+      notice(me, 'speech', `${speaker.name} ${s.apart(me, speaker) ? beyond(me, speaker) : `${d > 16 ? (s.zone(me) === 'room' ? 'calls from across the room' : 'calls from farther off') : 'says'}, ${direction(me, speaker)}`}: "${text}"`);
     }
   }
 
@@ -72,7 +80,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       me.resident.seen.set(o.id, how);
       if (how === 'clear') notice(me, 'people', `${o.name} has appeared, ${direction(me, o)}.`);
       else if (how) notice(me, 'people', `Someone has appeared, ${direction(me, o)}.`);
-      else notice(me, 'people', `You hear someone arrive, ${direction(me, o)}.`); // the room is one stone hall, so it carries
+      else if (!s.apart(me, o)) notice(me, 'people', `You hear someone arrive, ${direction(me, o)}.`); // the room is one stone hall, so it carries
     }
   }
 
@@ -81,7 +89,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (me === o) continue;
       const how = s.sight(me, o);
       if (how) notice(me, 'people', `${how === 'clear' ? o.name : 'Someone'}, ${direction(me, o)}, is suddenly gone.`);
-      else { // out of sight: only a sound, and where they knew someone to be standing
+      else if (!s.apart(me, o)) { // out of sight: only a sound, and where they knew someone to be standing
         const known = [...me.resident.places.values()].find((p) => Math.hypot(p.x - o.x, p.z - o.z) <= 2 && Date.now() - p.t < 5 * 60000);
         notice(me, 'people', `You hear someone leave, ${direction(me, o)}${known ? `, about where you last noticed ${known.name}` : ''}.`);
       }
@@ -93,6 +101,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const step = Math.hypot(o.x - before.x, o.z - before.z);
     if (o.resident) for (const x of others(o)) o.resident.seen.set(x.id, s.sight(o, x)); // they turned or walked themself
     if (step < 0.01) return;
+    if (o.resident && s.zone(o) !== 'room') o.resident.been = true; // they know the way from now on
     if (o.reading && !near(o, s.BOOKS)) o.reading = null; // the book stays at the shelf
     for (const me of live()) {
       if (me === o) continue;
@@ -106,6 +115,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       } else if ((was === 'clear' || was === 'far') && now !== 'clear' && now !== 'far') {
         if (often(me, `out ${o.id}`, 5000)) notice(me, 'people', `${was === 'clear' ? o.name : 'Someone'} walks out of your sight, ${direction(me, o)}.`);
       }
+      if (s.apart(me, o)) continue;
       if (d <= 2 && s.from(me, before.x, before.z).d > 2 && often(me, `near ${o.id}`, 15000)) {
         notice(me, 'people', recognised(me, o) ? `${o.name} comes right up to you, ${direction(me, o)}.` : `Someone comes up close, ${direction(me, o)}.`);
       } else if (!now && d <= EARSHOT && often(me, `steps ${o.id}`, 20000)) {
@@ -116,7 +126,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
 
   // ---- doing something with the candles, or with someone. The same for browsers (server.js) and nems.
   const other = (id, me) => { const o = avatars.get(String(id)); return o && o !== me ? o : null; };
-  const near = (me, t) => s.from(me, t.x, t.z).d <= s.REACH;
+  const near = (me, t) => s.from(me, t.x, t.z).d <= s.REACH && !(t.id && s.apart(me, t)); // nobody reaches through a wall
   const CANDLES = { x: 0, z: 0 };
   let changed = 0;
 
@@ -129,7 +139,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     record('act', me, { did });
     broadcast('candles', { lit });
     for (const x of live()) {
-      if (x === me) continue;
+      if (x === me || (s.zone(x) !== 'room' && !(s.zone(x) === 'landing' && s.room.open))) continue;
       const how = s.sight(x, me);
       notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} ${did}, ${direction(x, me)}.`
         : lit ? 'Candlelight comes up in the room. Someone has lit the candles.' : 'The candlelight goes out. Only the glow of the sunset is left, and the little lamp on the desk.');
@@ -137,18 +147,41 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     return { text: lit ? 'You light the candles, one after the other. Their warmth reaches you.' : 'You put out the candles, one after the other. Now there is only the light from the west windows, and the little lamp on the desk.' };
   }
 
-  // The door is locked, for now. Whoever is near enough can try it; the latch is heard in the whole room.
-  let tried = 0;
-  function tryDoor(me) {
+  // The door to the landing, from either side. Its latch is heard in the whole room, and on the stair.
+  let swung = 0;
+  function swing(me, open = !s.room.open) {
     if (!near(me, s.DOOR)) return { error: 'You are too far from the door. Walk up to it first.' };
+    if (Date.now() - swung < 1000) return { error: 'The door is still moving. Give it a moment.' };
+    swung = Date.now();
+    const first = open && s.zone(me) === 'room' && !(me.resident ? me.resident.been : me.been);
+    s.room.open = open;
+    record('act', me, { did: open ? 'opens the door' : 'closes the door' });
+    broadcast('door', { open });
+    for (const x of live()) {
+      if (x === me || s.zone(x) === 'belfry') continue;
+      const how = s.sight(x, me);
+      notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} ${open ? 'opens' : 'closes'} the door, ${direction(x, me)}.${open && s.zone(x) === 'room' ? ' Torchlight falls through it.' : ''}`
+        : `You hear an iron latch, and a heavy door ${open ? 'grinding open' : 'falling shut'}, ${direction(x, s.DOOR)}.`);
+    }
+    if (!open) return { text: 'You pull the door shut. The latch falls with a dull knock.' };
+    if (first) me.been = true;
+    return { text: first ? 'You turn the iron ring and push, and this time the latch lifts. The door swings away from you, slow and heavy, and torchlight falls out over the flagstones. Behind it is a small stone landing. There is a narrow door on the left and one on the right, each with a torch burning beside it. Straight ahead a stair climbs between two walls, up and up, until you lose sight of it.'
+      : 'You turn the iron ring, and the door swings open.' };
+  }
+
+  // The two doors on the landing are locked, for now. Whoever is near enough can try them.
+  let tried = 0;
+  function tryDoor(me, side) {
+    const DOOR = side === 'left' ? s.plan.LEFT : s.plan.RIGHT;
+    if (s.zone(me) !== 'landing' || !near(me, DOOR)) return { error: 'You are too far from that door. Walk up to it first.' };
     if (Date.now() - tried > 1500) { // more often is only seen and heard by whoever does it
       tried = Date.now();
-      record('act', me, { did: 'tries the door' });
-      broadcast('door', {});
+      record('act', me, { did: `tries the ${side} door on the landing` });
+      broadcast('door', { tried: side });
       for (const x of live()) {
-        if (x === me) continue;
+        if (x === me || s.zone(x) === 'belfry' || (s.zone(x) === 'room' && !s.room.open)) continue;
         const how = s.sight(x, me);
-        notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} tries the door, ${direction(x, me)}. It stays shut.` : `You hear an iron latch rattle, ${direction(x, s.DOOR)}.`);
+        notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} tries the ${side} door on the landing, ${direction(x, me)}. It stays shut.` : `You hear an iron latch rattle, ${direction(x, s.zone(x) === 'room' ? s.DOOR : DOOR)}.`);
       }
     }
     return { text: 'You turn the iron ring and push. The latch rattles, but the door doesn\'t move. It is locked.' };
@@ -271,7 +304,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   (function wait() {
     setTimeout(() => {
       if (avatars.size) broadcast('bell', {});
-      for (const x of live()) notice(x, 'sound', 'Far away, outside, a bell rings once.');
+      for (const x of live()) {
+        const at = s.zone(x);
+        notice(x, 'sound', at === 'room' ? 'High up, outside, a bell rings once.' : at === 'belfry' ? 'The great bell swings above you and strikes once. It is so loud that you feel it in your chest, and it hums for a long time after.' : 'Above you, at the top of the stair, a bell rings once. The sound rolls down the steps.');
+      }
       wait();
     }, QUARTER - (Date.now() % QUARTER) + 50).unref();
   })();
@@ -322,8 +358,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   }
 
   // What a browser shows when E is pressed: at is "candles", "door", "books", "mirror" or someone's id. With `act`, it is done.
+  const NO_CHALK = 'Chalk doesn\'t hold in here, for now. It does on the floor and walls of the gallery.';
   const SIT = { act: 'sit', label: 'Sit on the sill' };
   const sideOf = (me) => { // the wall they are closest to, if it is close
+    if (s.zone(me) !== 'room') return null;
     const off = { north: 15 + me.z, south: 15 - me.z, west: 15 + me.x, east: 15 - me.x }, wall = Object.keys(off).sort((a, b) => off[a] - off[b])[0];
     return off[wall] <= 4.6 ? wall : null;
   };
@@ -339,6 +377,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     }
     if (at === 'desk') return act === 'write' ? write(me, words) : desk(me, act);
     if (at === 'chalk') { // on bare stone: spot is what they look at
+      if (s.zone(me) !== 'room') return { error: NO_CHALK };
       if (Date.now() - (me.chalked || 0) < 1500) return { error: 'The chalk needs a moment.' };
       const ok = isObj(spot) && [spot.x, spot.z].every(Number.isFinite) && (spot.on === 'floor' || (Object.hasOwn(s.BARE, spot.on) && [spot.along, spot.y].every(Number.isFinite)));
       if (!ok) return { error: 'There is no bare stone there.' };
@@ -356,9 +395,15 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       return text ? { title: 'Your reflection', text, choices: [SIT] } : { error: s.noMirror(me) };
     }
     if (at === 'door') {
-      const r = tryDoor(me);
-      return r.error ? r : { title: 'The door', text: `${s.door(0)}\n\n${r.text}`, choices: [] };
+      if (act) return swing(me);
+      if (!near(me, s.DOOR)) return { error: 'You are too far from the door. Walk up to it first.' };
+      return { title: 'The door', text: s.door(0), choices: [{ act: 'door', label: s.room.open ? 'Close it' : 'Open it' }] };
     }
+    if (at === 'left' || at === 'right') {
+      const r = tryDoor(me, at);
+      return r.error ? r : { title: `The ${at} door`, text: `${s.LOCKED[at]}\n\n${r.text}`, choices: [] };
+    }
+    if (at === 'bell') return s.zone(me) === 'belfry' ? { title: 'The bell', text: s.BELL, choices: [] } : { error: 'You are too far from the bell.' };
     if (at === 'books') return books(me, act);
     if (at === 'candles') {
       if (act) return candles(me);
@@ -380,8 +425,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const every = 100, left = [...points];
       const tick = () => {
         if (me.resident.walking !== mine || !avatars.has(me.id)) return done(false);
+        if (!s.room.open && (me.x < s.plan.WALL) !== (left[0][0] < s.plan.WALL)) { // the door is in the way: they open it
+          if (!swing(me, true).error) me.resident.opened = true;
+          return void setTimeout(tick, 600);
+        }
         const [x, z] = left[0], dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz), step = (SPEED * every) / 1000;
-        if (d > 0.01) place(me, ...s.placed(...(d <= step ? [x, z] : [me.x + (dx * step) / d, me.z + (dz * step) / d])), s.facing(me, x, z));
+        if (d > 0.01) place(me, ...s.placed(...(d <= step ? [x, z] : [me.x + (dx * step) / d, me.z + (dz * step) / d]), me), s.facing(me, x, z));
         if (d <= step) left.shift();
         if (!left.length) return done(true);
         setTimeout(tick, every);
@@ -402,8 +451,8 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const v = [...me.resident.places].find(([n, at]) => n.startsWith(name) && Date.now() - at.t < 5 * 60000);
     return v ? { place: true, x: v[1].x, z: v[1].z, stop: 1.6 } : null;
   }
-  const lost = (word) => (/\b(?:stairs?|staircase|steps)\b/i.test(word)
-    ? 'You see no stair in this room. There is a door in the east wall.'
+  const lost = (word, me) => (me && s.zone(me) !== 'room' ? `You don't see "${word}" from here. You can name: the left door, the right door, the torches, the stairs, the belfry, the bell, the landing, the gallery, or a person you can see.`
+    : /\b(?:stairs?|staircase|steps|tower|belfry|landing)\b/i.test(word) ? `You see no ${/tower|belfry|landing/i.exec(word)?.[0].toLowerCase() || 'stair'} in this room. There is a door in the east wall.`
     : `You don't see "${word}" from here. You can look around, or name something in the room: candles, the door, the bookshelf, the desk, the chalk, pools of light, the north, east, south or west windows, or a person you can see.`);
 
   const TURNS = { left: Math.PI / 2, right: -Math.PI / 2, around: Math.PI, behind: Math.PI, back: Math.PI };
@@ -427,10 +476,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   // A hug: you walk up to them, hold them a moment, and step back again.
   async function hug(me, name) {
     const o = name ? (find(me, name) || {}).person : facedBy(me);
-    if (!o) return name ? lost(name) : { error: 'There is nobody in front of you to hug. Say who: hug NAME' };
+    if (!o) return name ? lost(name, me) : { error: 'There is nobody in front of you to hug. Say who: hug NAME' };
     const away = (d, aside = 0) => { // a spot d from them, on your side; a little aside, so that your heads are side by side
       const far = Math.hypot(me.x - o.x, me.z - o.z), [ux, uz] = far > 0.05 ? [(me.x - o.x) / far, (me.z - o.z) / far] : [-Math.sin(o.ry), -Math.cos(o.ry)];
-      return s.placed(o.x + ux * d - uz * aside, o.z + uz * d + ux * aside);
+      return s.placed(o.x + ux * d - uz * aside, o.z + uz * d + ux * aside, o);
     };
     if (s.from(me, o.x, o.z).d > 1.2) {
       if (!(await walk(me, s.route(me, ...away(0.95))))) return 'You stop on the way.';
@@ -452,11 +501,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const w = at.toLowerCase().trim();
       if (!w || w === 'around' || w === 'ahead') return see(me, w === 'around');
       if (/^(?:me|myself|self|my ?self|yourself)$/.test(w)) return s.noMirror(me);
-      if (w === 'up') return s.UP;
+      if (w === 'up') return s.UP(me);
       if (w === 'down') return s.down(me);
       const t = find(me, at);
       if (t && t.missing) return t.missing;
-      if (!turn(me, at)) return lost(at);
+      if (t && !t.person && !t.place && !t.door && !t.words && s.zone(me) !== 'room') return s.describe(me, t);
+      if (!turn(me, at)) return lost(at, me);
       if (!t || t.place) return `${t ? 'You turn toward where you last noticed them.\n' : ''}${see(me)}`;
       return t.person ? s.look(me, t.person) : s.describe(me, t, others(me));
     },
@@ -465,29 +515,35 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       return s.who(me, others(me));
     },
     turn(me, { to = '' }) {
-      return turn(me, to) ? see(me) : lost(to);
+      return turn(me, to) ? see(me) : lost(to, me);
     },
     async go(me, { to = '', steps }) {
       const w = to.toLowerCase().trim(), n = Math.min(40, Math.max(1, Number(steps) || 4)) * s.STEP;
       const ways = { forward: 0, ahead: 0, back: Math.PI, backward: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 };
-      let goal, t = null;
+      let goal, ahead, t = null;
       if (w in ways) {
         const a = me.ry + ways[w];
-        goal = [me.x - Math.sin(a) * n, me.z - Math.cos(a) * n];
+        goal = null;
+        ahead = s.straight(me, a, n);
       } else {
         t = find(me, to);
-        if (!t) return lost(to);
+        if (!t) return lost(to, me);
+        if (t.open) return 'That is far below or far away, and there is no way there from here. You can look at it from where you are.';
         if (t.out) return 'That is outside, and there is no way there. You can look at it through the windows: go west windows then look out';
         const d = Math.hypot(t.x - me.x, t.z - me.z), stop = t.stop || 0;
         goal = t.goal || (d <= stop ? [me.x, me.z] : [t.x + ((me.x - t.x) * stop) / d, t.z + ((me.z - t.z) * stop) / d]);
       }
       const start = [me.x, me.z], up = stand(me) ? 'You get up. ' : '';
-      const there = await walk(me, s.route(me, ...goal));
+      const began = s.zone(me);
+      me.resident.opened = false;
+      const there = await walk(me, ahead || s.route(me, ...goal));
       if (!avatars.has(me.id)) return 'You are no longer in the room.';
-      if (t && !t.light) place(me, me.x, me.z, s.facing(me, t.person ? t.person.x : t.x, t.person ? t.person.z : t.z));
+      if (t && !t.light) place(me, me.x, me.z, t.face ? s.facing(me, ...t.face) : s.facing(me, t.person ? t.person.x : t.x, t.person ? t.person.z : t.z));
+      const ended = s.zone(me), door = me.resident.opened ? 'You open the door and go through. ' : '';
+      if (there && began !== ended && (began === 'belfry' || ended === 'belfry')) return `${up}${door}You ${ended === 'belfry' ? 'climb the long stair, step after step, until the walls end and there is wind on your face' : 'go down the long stair, all the way to the bottom'}.\n${see(me)}`;
       const went = Math.round(Math.hypot(me.x - start[0], me.z - start[1]) / s.STEP);
       const short = w in ways && went < Math.round(n / s.STEP) - 1 ? ' Something solid is in the way.' : '';
-      return `${up}${there ? (went ? `You walk ${went} step${went === 1 ? '' : 's'}.` : 'You are already there.') : 'You stop on the way.'}${short}\n${see(me)}`;
+      return `${up}${door}${there ? (went ? `You walk ${went} step${went === 1 ? '' : 's'}.` : 'You are already there.') : 'You stop on the way.'}${short}\n${see(me)}`;
     },
     say(me, { text }) {
       const slash = typeof text === 'string' && /^\s*\/([a-z]+)\b\s*(.*)$/is.exec(text); // "/wave Crow", as people type it
@@ -495,7 +551,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const t = parseText(text);
       if (t.error) return { error: t.error };
       say(me, t.text);
-      return `You say: "${t.text}"${others(me).some((o) => s.sight(me, o)) ? '' : '\nYou see nobody from here, but a voice carries through the whole room.'}`;
+      return `You say: "${t.text}"${others(me).some((o) => s.sight(me, o)) ? '' : `\nYou see nobody from here, but a voice carries ${s.zone(me) === 'room' ? 'through the whole room' : 'a long way in here'}.`}`;
     },
     listen(me, { seconds }) {
       const wait = Math.min(LISTEN_MAX, Math.max(0, seconds === undefined ? 20 : Number(seconds) || 0)) * 1000;
@@ -524,12 +580,21 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const w = at.toLowerCase().replace(/^(?:the|my|own|your) +/, '').trim();
       if (!w) return { error: 'Use what? The candles, the door, the bookshelf, the desk, a dark window, or someone close by.' };
       const t = /^(?:(?:dark )?(?:windows?|glass)|mirror|reflection)$/.test(w) ? s.thing('mirror', me) : find(me, w);
-      if (!t || t.place) return lost(at);
+      if (!t || t.place) return lost(at, me);
       if (t.door) {
         if (!near(me, t)) return 'You are too far from the door. First: go door';
         place(me, me.x, me.z, s.facing(me, t.x, t.z));
-        return tryDoor(me);
+        await pause(1000 - (Date.now() - swung));
+        return swing(me);
       }
+      if (t.locked) {
+        if (s.zone(me) !== 'landing' || !near(me, t)) return `You are too far from that door. First: go ${t.name}`;
+        place(me, me.x, me.z, s.facing(me, t.x, t.z));
+        return tryDoor(me, t.locked);
+      }
+      if (t.torch) return s.zone(me) === 'landing' ? 'You hold your hands toward the nearest torch. It is hot, and smells of pitch.' : 'You are too far from the torches. First: go landing';
+      if (t.bell) return s.zone(me) === 'belfry' ? 'You reach up and lay your hand on the rim of the bell. The bronze is cold, and trembles a little with the wind.' : 'You are too far from the bell. First: go belfry';
+      if (t.ground) return `You can walk there: go ${t.name}`;
       if (t.out) return 'That is outside. You can only look at it: look out';
       if (t.shelf) {
         if (!near(me, t)) return 'You are too far from the bookshelf. First: go bookshelf';
@@ -562,12 +627,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (how === 'hug') return hug(me, name);
       if (name && how !== 'jump') {
         const t = find(me, name);
-        if (!t || !t.person) return lost(name);
+        if (!t || !t.person) return lost(name, me);
         place(me, me.x, me.z, s.facing(me, t.x, t.z));
       }
       await pause((how === 'jump' ? 450 : REST) - (Date.now() - (me[how === 'jump' ? 'jumped' : 'gestured'] || 0)));
       const t = name && how !== 'jump' && find(me, name); // they may have gone meanwhile
-      if (t && !t.person) return lost(name);
+      if (t && !t.person) return lost(name, me);
       if (t) return emote(me, how, t.person);
       const aimed = how !== 'jump' && facedBy(me), done = emote(me, how, aimed || null);
       if (aimed || done.error || how === 'jump') return done;
@@ -580,6 +645,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       return readBook(me, at);
     },
     async sit(me, { at = '' }) {
+      if (s.zone(me) !== 'room') return 'There is no seat here. The window sills in the gallery are for sitting: go gallery then sit';
       const w = at.toLowerCase().replace(/\b(?:on|by|at|down|the|a|sill|ledge|seat)\b/g, ' ').trim().replace(/\s+/g, ' '), t = w && !/^windows?$/.test(w) ? find(me, w) : null;
       if (w && !/^windows?$/.test(w) && !(t && t.wall)) return 'You can sit on a window sill: sit, or: sit west window';
       if (me.seat && (!t || t.wall === me.seat.wall)) return 'You are sitting already.';
@@ -599,6 +665,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     },
     async chalk(me, { text = '' }) {
       if (typeof text !== 'string') return { error: 'text must be words' };
+      if (s.zone(me) !== 'room') return { error: NO_CHALK };
       const on = /^\s*(?:on )?(?:the )?(floor|wall)\b[:,]?\s*/i.exec(text), words = on ? text.slice(on[0].length) : text, want = on && on[1].toLowerCase();
       if (!words.trim()) return { error: 'Write what? Such as: chalk "I was here", or: chalk wall "I was here"' };
       const spots = [], side = s.compass(me.ry), [cx, cz] = s.onWall(side, 0), flat = cx === 0, off = flat ? Math.abs(cz - me.z) : Math.abs(cx - me.x);
@@ -645,7 +712,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (who.error) return { status: 409, ok: false, error: who.error };
     if (who.same && who.same.resident) { // still inside: no second body, and nothing noticed is lost
       who.same.seen = Date.now();
-      return { ok: true, token: who.same.resident.token, name: who.same.name, text: `You are still in the room.\n${see(who.same)}`, noticed: read(who.same) };
+      return { ok: true, token: who.same.resident.token, name: who.same.name, text: `You are still ${s.zone(who.same) === 'room' ? 'in the room' : 'here'}.\n${see(who.same)}`, noticed: read(who.same) };
     }
     // Nobody comes in without a body: one made for them, one they wore before, or one they choose now.
     if (!looks(who.name)) {

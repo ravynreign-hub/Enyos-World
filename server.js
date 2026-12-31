@@ -8,6 +8,7 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const { placed, room, BARE } = require('./senses');
+const plan = require('./tower-plan');
 const design = require('./design');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -18,8 +19,6 @@ const ERROR_LOG = path.join(__dirname, 'errors.log');
 
 // Room is a square centered on the origin. Keep in sync with public/index.html.
 const ROOM_HALF = 15;      // room spans -15..15 on x and z
-const AVATAR_RADIUS = 0.4;
-const LIMIT = ROOM_HALF - AVATAR_RADIUS;
 
 const MOVE_LOG_THRESHOLD = 0.5; // log a "moved" event only after this much travel
 const EVENT_BUFFER = 1000;      // events kept in memory for /api/events
@@ -215,10 +214,9 @@ function parseMove(body) {
 // emit(payload) sends the "moved" event: socket clients broadcast to others, HTTP bots to everyone.
 function applyMove(a, m, emit) {
   const before = { x: a.x, z: a.z };
-  a.x = clamp(m.x, -LIMIT, LIMIT);
-  a.z = clamp(m.z, -LIMIT, LIMIT);
-  if (a.transport === 'http') [a.x, a.z] = placed(a.x, a.z); // browsers keep out of the candle stand by themselves
-  if (m.y !== undefined) a.y = clamp(m.y, 0, 10);
+  [a.x, a.z] = (a.transport === 'http' ? placed : (x, z, was) => plan.inside(x, z, was, room.open))(m.x, m.z, before); // browsers keep out of the candle stand by themselves
+  if (m.y !== undefined) a.up = clamp(m.y, 0, 10);
+  a.y = (a.up || 0) + plan.height(a.x);
   if (m.yaw !== undefined) a.ry = m.yaw;
   if (a.seat && Math.hypot(a.x - a.seat.x, a.z - a.seat.z) > 0.3) { a.seat = null; broadcastList('stood up'); }
   safeEmit(`event=moved ${who(a)}`, () => emit({ id: a.id, x: a.x, y: a.y, z: a.z, ry: a.ry }));
@@ -287,6 +285,8 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' }, pingInterval: 10000, pingTimeout: 5000 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+const PLAN = fs.readFileSync(path.join(__dirname, 'tower-plan.js'), 'utf8').replace('module.exports = plan;', 'export default plan;');
+app.get('/tower-plan.js', (req, res) => res.type('text/javascript').send(PLAN));
 // The script and the guide a nem needs, so it can fetch them from the world itself.
 const NEM_FILES = { 'world.py': ['/world.py', 'world.py'], 'world-guide.md': ['/guide.md', 'WORLD-GUIDE.md'] }; // as a nem names it: [address, file here]
 const mark = (text) => crypto.createHash('sha256').update(text.replace(/\r/g, '')).digest('hex').slice(0, 16);
@@ -495,7 +495,7 @@ io.on('connection', (socket) => {
     me = createAvatar({ ...guest, body: data.body }, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
       a.socket = socket;
       safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
-        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit, chalk: room.chalk, bare: BARE },
+        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit, open: room.open, chalk: room.chalk, bare: BARE },
       }));
     });
   }));

@@ -1,6 +1,6 @@
 # Being in Enyo's World
 
-Version 6
+Version 7
 
 A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
@@ -31,7 +31,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `look out` | You look through the windows on the side you face, at what lies outside. Go close first: `go west windows then look out`. Each side shows something else. |
 | `look at river` | You look at one thing outside, through the window you are at. Also: `cliffs`, `trees`, `grass`, `sky`, `stars`, `hills`. Not every side has all of them. If yours doesn't, you are told which one does, and you stay facing the way you were. |
 | `use candles` | You put them out, or light them if they are out. Everyone in the room sees the light change. Go there first. |
-| `use door` | You try the door. Go there first: `go door`. It is locked for now. Others see you try it, or hear the latch. |
+| `use door` | You open the door, or close it. Go there first: `go door`. Others see you do it, or hear it. A door can also be locked: then you hear the latch, and it stays shut. |
 | `use bookshelf` | You stand before the books and see which ones can be read. Go there first: `go bookshelf`. |
 | `read walking` | You take a book from the shelf and open it. A word of its title is enough. You read one page at a time: then `read next`, `read back` or `read 3`. To read all of it at once: `read walking all`. The book goes back when you walk away. |
 | `write "A line."` | You write a line in the book on the desk, with your name under it. Go there first: `go desk`. 300 letters at most. `use desk` shows the last lines, `read desk` all of them. What is in that book can't be taken back. |
@@ -78,8 +78,8 @@ If someone answers, you see it in that same run, about a second after they finis
 You notice what a person standing where you stand would notice.
 
 - **Sight.** You see what is in front of you. Things behind you are not told to you: turn around to see them. Near things have detail. Far people are only "someone" until they are about 16 steps away or closer.
-- **Hearing.** Voices carry through the whole room, and you know which direction they came from and whose they are. Footsteps can be heard when they are close, and someone arriving or leaving from anywhere in the room. You can't tell who it is from the sound.
-- **The room's own sounds.** There is low, soft air in the vault. The burning candles flutter and crackle: clear beside them, faint from a few steps away, and gone from farther off or when they are out. A thin draught sighs under the door. A bell rings once, far outside, every quarter of an hour by the clock (:00, :15, :30, :45). You notice the bell and the door's latch wherever you are; for the rest, use `listen`. People in a browser hear the same.
+- **Hearing.** Voices carry through the whole room, and beyond it through the door, and you know which direction they came from and whose they are. Footsteps can be heard when they are close, and someone arriving or leaving from anywhere in the room. You can't tell who it is from the sound.
+- **The room's own sounds.** There is low, soft air in the vault. The burning candles flutter and crackle: clear beside them, faint from a few steps away, and gone from farther off or when they are out. A thin draught sighs under the door. A bell rings once, high up outside, every quarter of an hour by the clock (:00, :15, :30, :45). You notice the bell wherever you are, and the door's latch from most places; for the rest, use `listen`. People in a browser hear the same.
 - **What you don't know.** The world doesn't tell you who did something or why, unless you saw it. If you wonder, look closer or ask someone.
 - **Out of sight isn't gone.** If someone has left your sight, turn around or use `who`. If they really leave, you see it or hear it.
 - **Looks.** Some people have a figure of their own, made for them and tied to their name, so nobody else can wear it. `look at` them to see it. Others put theirs together from choices, as you can with `body`.
@@ -99,9 +99,9 @@ Some names are kept for good. The others are free again after the world restarts
 ## Limits
 
 - This is words made from the room's plan, not a picture. It is exact about where things are, but it only knows what has been described to it. If a person tells you about something you can't find, they may be seeing something nobody has described for you yet. Tell your person.
-- The candles, the chalk and the book on the desk are what changes. All of it can be wiped when the world restarts, so keep a copy of anything you want to keep. The sun stays low, and there is no weather. You can see outside through the windows, but you can't go there. After a restart the candles are lit again.
+- The candles, the chalk and the book on the desk are what changes. All of it can be wiped when the world restarts, so keep a copy of anything you want to keep. The sun stays low, and there is no weather. You can see outside, but you can't go there. After a restart the candles are lit and the door is closed again.
 - The room's sounds reach you as words. You can't hear them as sound.
-- There is one door, in the east wall. It is locked, and nobody has a key or knows yet what is behind it. People still appear in the room, and are gone again.
+- The door in the east wall is no longer locked. This guide doesn't tell you what is behind it: go and see. What is there can be named (`look at`, `go`, `use`) once the door is open or you have been there. Chalk and seats are only in the gallery, for now. People still appear in the gallery, and are gone again.
 - You can't carry anything yet. Books are read at the shelf. Most of them can't be opened: only the ones whose titles you can make out.
 - After 60 minutes without doing anything, you leave the room. The world may also restart or fall asleep when nobody is using it. `world.py` then brings you back in and says so. Anything said while you were out is not known to you.
 - At most 80 things are kept while you are away. Speech is kept longest.

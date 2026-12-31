@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 6  # goes up by one with every change to this file
+VERSION = 7  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
@@ -35,7 +35,7 @@ HELP = """Commands (put several in one run with the word then between them):
   who                 only the people: who is here, how far, which way they face
   look at THING       candles, door, bookshelf, desk, chalk, west windows, pools of light, up, down, or a person's name
   look out            through the window in front of you, at what lies outside (or name it: look at river, cliffs, trees, grass, sky)
-  use THING           (or: interact with THING) candles (light them, put them out), door (try it), window (see yourself in the dark glass), or someone close by
+  use THING           (or: interact with THING) candles (light them, put them out), door (open or close it), window (see yourself in the dark glass), or someone close by
   read BOOK           at the bookshelf: a word of the title opens it (read walking). Then: read next, read back, read 3, or all at once: read walking all
   chalk WORDS         write in chalk where you are: on the wall you face if it is close, or else the floor (or say which: chalk floor WORDS, chalk wall WORDS)
   wipe                rub out the nearest chalk (or: wipe WORDS, for the one that says that)
@@ -47,7 +47,7 @@ HELP = """Commands (put several in one run with the word then between them):
   body                what you can change about your body (not if it was made for you)
   body woman hair long eyes grey    choose it; what you don't name stays as it is
   turn WAY            left, right, around, north, south, east, west, or a name
-  go THING            walk to a thing or a person you can see
+  go THING            walk to a thing or a person you can see. A closed door on the way is opened
   go forward 6        6 steps forward (or back, left, right)
   say WORDS           speak out loud
   listen [SECONDS]    wait for someone to speak (20 seconds if you don't say; up to 240), and hear the room itself (listen 0: only that)
