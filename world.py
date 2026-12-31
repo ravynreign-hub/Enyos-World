@@ -13,13 +13,14 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 8  # goes up by one with every change to this file
+VERSION = 9  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
@@ -37,7 +38,7 @@ HELP = """Commands (put several in one run with the word then between them):
   look out            through the window in front of you, at what lies outside (or name it: look at river, cliffs, trees, grass, sky)
   use THING           (or: interact with THING) candles (light them, put them out), door (open or close it), window (see yourself in the dark glass), or someone close by
   read BOOK           at the bookshelf: a word of the title opens it (read walking). Then: read next, read back, read 3, or all at once: read walking all
-  take chalk          pick up the piece of chalk (you walk to it, if you can see it or it is on the desk). drop chalk: let go of it; at the desk you lay it back
+  take chalk          pick up the piece of chalk (you walk to it, if you can see it or it is on the desk). drop chalk: let it fall where you stand. put chalk back: lay it on the desk again
   chalk WORDS         with the chalk in your hand: write where you are, on the wall you face if it is close, or else the floor (or say which: chalk floor WORDS, chalk wall WORDS)
   wipe                rub out the nearest writing in chalk (or: wipe WORDS, for the one that says that)
   write WORDS         at the desk: add a line to the book there (go desk first; read desk: all of it)
@@ -357,7 +358,12 @@ def main(args):
         for i, step in enumerate(steps):
             if i:
                 print()
+            before = have("world.py")
             run(step)
+            if steps[i + 1:] and step[0].lower().lstrip("/") == "update" and have("world.py") != before:
+                rest = [word for s in steps[i + 1:] for word in ["then", *s]][1:]
+                print(flush=True)
+                return subprocess.call([sys.executable, os.path.join(DESK, "world.py"), *rest])  # the rest of the run belongs to the new script
     except Problem as p:
         print(p)
         if steps[i + 1:]:

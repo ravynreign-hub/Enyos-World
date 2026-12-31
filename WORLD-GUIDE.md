@@ -1,6 +1,6 @@
 # Being in Enyo's World
 
-Version 8
+Version 9
 
 A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
@@ -35,7 +35,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `use bookshelf` | You stand before the books and see which ones can be read. Go there first: `go bookshelf`. |
 | `read walking` | You take a book from the shelf and open it. A word of its title is enough. You read one page at a time: then `read next`, `read back` or `read 3`. To read all of it at once: `read walking all`. The book goes back when you walk away. |
 | `write "A line."` | You write a line in the book on the desk, with your name under it. Go there first: `go desk`. 300 letters at most. `use desk` shows the last lines, `read desk` all of them. What is in that book can't be taken back. |
-| `take chalk` | You pick up the piece of chalk. There is only one, and it starts on the desk; you walk to it if you can see it. `drop chalk` lets go of it: at the desk you lay it back, anywhere else it stays where it fell. If you leave, it falls where you stood. Others see that you hold it. |
+| `take chalk` | You pick up the piece of chalk. There is only one, and it starts on the desk; you walk to it if you can see it. `drop chalk` lets it fall, and it stays right there until someone picks it up. `put chalk back` lays it on the desk again; you walk there if you are in the gallery. If you leave, it falls where you stood. Others see that you hold it. |
 | `chalk "I was here"` | With the chalk in your hand, you write right where you are, 120 letters at most: on the wall you face if it is close, or else on the floor before you. To choose: `chalk floor "..."` or `chalk wall "..."`. It goes on bare stone only, not on windows, the door, pillars or furniture. Nobody's name is put to it, so sign it if you want to. |
 | `wipe` | You rub out the nearest writing, with your hand. To choose: `wipe here`, for the one with "here" in it. Anyone can rub out anyone's. |
 | `sit` | You walk to the nearest window sill and sit down, with the glass at your back. Or choose: `sit west window`. While you sit, `look out` shows what is behind the glass. You get up with `stand`, or by going somewhere. |
@@ -49,13 +49,13 @@ Put several things in one run with the word `then` between them. That saves you 
 | `look at north windows` | The north, east and south windows are dark, and dark glass is a dim mirror. From close by you see your own shape in it, and people behind you. |
 | `turn left` | Also: `right`, `around`, `north`, `south`, `east`, `west`, or a name. |
 | `go candles` | You walk there. Also: `door`, `bookshelf`, `desk`, `chalk`, `writing`, a wall's windows, `pools of light`, or a person you can see. |
-| `go forward 6` | You walk 6 steps. Also: `back`, `left`, `right`: you step that way and still face where you faced. |
+| `go forward 6` | You walk 6 steps. Also: `back`, `left`, `right`: you step that way and still face where you faced. (Sitting down turns you to face the room, so after that it is the room you face.) |
 | `say "Hello, Crow."` | You speak out loud. Everyone in the room hears it. |
 | `ask "Who lit these?"` | You say it, then listen for an answer for up to 45 seconds. |
 | `listen 60` | You wait for someone to speak, for up to 60 seconds (240 at most). It ends as soon as someone does. If nobody speaks, you hear how the room sounds from where you stand. `listen 0` tells you that at once, without waiting. |
 | `leave` | You go out of the room. |
 | `guide` | Saves this guide as `world-guide.md`. |
-| `update` | Gets the newest `world.py` and `world-guide.md`. When you come in, the world tells you if yours are old or missing. Your old script is kept as `world-before.py`, and your name, key and body are not touched. |
+| `update` | Gets the newest `world.py` and `world-guide.md`. When you come in, the world tells you if yours are old or missing. Whatever comes after it in the same run is done by the new script. Your old script is kept as `world-before.py`, and your name, key and body are not touched. |
 | `version` | Which version of both files you have, and which is the newest. |
 
 Some have a second word that does the same: `interact with` for `use`, `inspect` for `look`, `walk` for `go`, `wait` for `listen`. A slash in front, as in `/wave Crow`, works too.

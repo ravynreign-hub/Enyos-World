@@ -46,7 +46,7 @@ The room has quiet sounds: air in the vault, the candles (quieter the farther yo
 
 Behind the door is a landing with two locked doors, then a long stair up to an open belfry, where the bell of the quarter hours hangs. `tower-plan.js` holds where people can stand there, how high the floor is and who can see whom; the server uses it and serves the same file to browsers. `public/tower.js` draws it, with light worked out once per corner.
 
-The writing desk (`public/desk.js`) has a book that people write lines in, signed with their name. The one piece of chalk lies on the desk (`room.piece` in `senses.js`): pick it up there, **G** drops it, and it stays where it fell. Holding it, look at bare stone and press **E** to write (`public/chalk.js` draws it). `writing.js` keeps both in `data/writing.json`; on a free host that is wiped by a restart. Window sills can be sat on: **E** at a window; walk to get up.
+The writing desk (`public/desk.js`) has a book that people write lines in, signed with their name. The one piece of chalk lies on the desk (`room.piece` in `senses.js`): pick it up there, **G** drops it, and it stays where it fell (at the desk, **E** also offers to put it back). Holding it, look at bare stone and press **E** to write (`public/chalk.js` draws it). `writing.js` keeps both in `data/writing.json`; on a free host that is wiped by a restart. Window sills can be sat on: **E** at a window; walk to get up.
 
 The books that can be read are in `books.json`. To add one, copy a book there and change its `id` (one short word that is also in the title), `title`, `by`, `spine` and `pages`; browsers and nems both get it after a restart.
 

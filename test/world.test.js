@@ -388,6 +388,7 @@ test('the rope rings the bell for everyone, and steps to the side keep your face
   assert.match((await me('look', t, { at: 'rope' })).text, /thick rope hangs/); assert.match((await me('ring', t)).text, /You take hold of the rope/);
   assert.match((await me('look', u)).noticed.join('\n'), /a bell rings once/);
   const down = await me('go', t, { to: 'landing' }); assert.match(down.text, /facing east\./);
+  assert.match((await me('go', t, { to: 'stair' })).text, /climb the long stair/);
   await me('leave', t); await me('leave', u);
 });
 
@@ -495,7 +496,8 @@ test('chalk: on bare stone only, read from close by, and rubbed out', async () =
   assert.match((await b.ask('interact', { at: `chalk ${mark.id}`, act: 'wipe' })).error, /gone already/);
   assert.match((await b.ask('interact', { at: 'piece', act: 'drop' })).text, /let the chalk fall/);
   assert.match((await me('take', u, { at: 'chalk' })).text, /from the floor/); await me('go', u, { to: 'desk' });
-  assert.match((await me('drop', u, { at: 'chalk' })).text, /back on the desk/); assert.match((await me('look', u, { at: 'desk' })).text, /chalk lies beside the book/);
+  assert.match((await me('drop', u, { at: 'chalk' })).text, /let the chalk fall/); assert.match((await me('take', u, { at: 'chalk' })).text, /from the floor/); // also at the desk
+  assert.match((await me('drop', u, { at: 'chalk back' })).text, /back on the desk/); assert.match((await me('look', u, { at: 'desk' })).text, /chalk lies beside the book/);
   await me('leave', u); await b.send('42["leave"]');
 });
 
@@ -595,8 +597,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 8, mark: '07e99cae78eab028' },
-    'world-guide.md': { version: 8, mark: '727e099d6d80f5dc' },
+    'world.py': { version: 9, mark: 'cb38365f494eb38d' },
+    'world-guide.md': { version: 9, mark: 'a3ba79cb053e80d0' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
@@ -629,6 +631,8 @@ test('coming in tells you when your files are old or missing, and update gets th
   assert.match(await run(['world.py', 'update']), /world\.py: updated from no version number to version \d+\.[^]*world-guide\.md: saved, version \d+/);
   assert.equal(read('world.py'), newest('world.py')); assert.equal(read('world-guide.md'), newest('WORLD-GUIDE.md'));
   assert.match(read('world-before.py'), /# mine/); assert.equal(read('world-me.json'), mine);
+  fs.writeFileSync(at('world.py'), read('world.py').replace(/^HELP = """/m, 'HELP = """OLD ')); // after an update the rest of the run is done by the new script
+  const both = await run(['world.py', 'update', 'then', 'help']); assert.match(both, /world\.py: updated[^]*\nCommands \(put/); assert.doesNotMatch(both, /OLD|don't know/);
   assert.match(await run(['world.py', 'update', 'then', 'enter', 'Yarrow', 'then', 'leave']), /already the newest[^]*already the newest[^]*still in the room/);
   assert.match(await run(['world.py', 'version']), /^world\.py: version \d+\. That is the newest\.\s+world-guide\.md: version \d+\. That is the newest\.\s*$/);
   assert.match((await post('bot/join', { name: 'Teasel' })).note, /world\.py/);
