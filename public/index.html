@@ -108,9 +108,9 @@
     <button id="menu-sound"><span>Sound: on</span><span>M</span></button>
     <button id="menu-body"><span>Change body</span></button>
     <button id="menu-name"><span>Change name</span></button>
-    <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>Jump</dt><dd>Space</dd><dt>Interact</dt><dd>E</dd><dt>Emotes</dt><dd>hold Q, or /wave</dd><dt>This menu</dt><dd>Esc</dd></dl>
+    <dl><dt>Walk</dt><dd>W A S D</dd><dt>Run</dt><dd>hold Shift</dd><dt>Look around</dt><dd>mouse</dd><dt>Jump</dt><dd>Space</dd><dt>Interact</dt><dd>E</dd><dt>Emotes</dt><dd>hold Q, or /wave</dd><dt>Drop the chalk</dt><dd>G</dd><dt>This menu</dt><dd>Esc</dd></dl>
   </div></div>
-  <div id="hud"><div id="status">connecting&hellip;</div><div id="list"></div><div id="esc-note">Esc (controls)</div></div>
+  <div id="hud"><div id="status">connecting&hellip;</div><div id="list"></div><div id="esc-note">Esc (controls)</div><div id="holding" style="display: none; margin-top: 6px; color: #f3dcb0">Holding the chalk &middot; G to drop it</div></div>
   <div id="chat"><div id="chat-log"></div><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Say something, or /wave (Enter to send, or to close when empty)" /></div>
 
   <script type="module">
@@ -120,7 +120,7 @@
     import { makeOutside } from './outside.js';
     import { makeBookshelf, SHELF } from './bookshelf.js';
     import { makeDesk, DESK } from './desk.js';
-    import { drawChalk, eraseChalk, stoneAhead, markAt } from './chalk.js';
+    import { drawChalk, eraseChalk, stoneAhead, markAt, makePiece } from './chalk.js';
     import { makeTower } from './tower.js';
     import plan from '/tower-plan.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -868,6 +868,7 @@
       if (isOpen(menu) && (talk || e.code === 'KeyE') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
       if (talk && joined && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
       if (e.code === 'KeyE' && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); pressE(); return; }
+      if (e.code === 'KeyG' && !e.repeat && myId && piece.by === myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { ask({ at: 'piece', act: 'drop' }, (answer) => addNote(answer.text)); return; }
       if (e.code === 'KeyQ' && !e.repeat && myId && !typing && !asking() && !isOpen(menu) && !e.ctrlKey && !e.metaKey && !e.altKey) { openWheel(); return; }
       if (e.code === 'Space' && document.pointerLockElement) e.preventDefault();
       const nth = card && /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
@@ -1147,6 +1148,10 @@
         const { d, angle } = off(r.target.x, r.target.z);
         if (d <= 2.7 && angle <= 35 && (!best || angle < best.angle)) best = { at: id, label: r.data.name, angle };
       }
+      if (!piece.by && !piece.desk && camera.getWorldDirection(new THREE.Vector3()).y < -0.25 && Math.abs(plan.height(piece.x) - plan.height(p.x)) < 1.6) { // the chalk, lying on the floor
+        const it = off(piece.x, piece.z);
+        if (it.d <= 2.6 && (it.angle <= 25 || it.d < 0.4)) return { at: 'piece', label: 'Pick up the chalk' };
+      }
       const c = off(0, 0);
       if (c.d <= 2.7 && c.angle <= 35 && (!best || c.angle < best.angle)) best = { at: 'candles', label: lit ? 'Candles' : 'Candles (out)', angle: c.angle };
       const way = off(ROOM_HALF, DOOR.z);
@@ -1154,7 +1159,10 @@
       if (zone === 'landing') {
         for (const [at, q] of [['left', plan.LEFT], ['right', plan.RIGHT]]) { const o = off(q.x, q.z); if (o.d <= 2.7 && o.angle <= 40 && (!best || o.angle < best.angle)) best = { at, label: 'Locked door', angle: o.angle }; }
       }
-      if (zone === 'belfry' && camera.getWorldDirection(new THREE.Vector3()).y > 0.12 && off(plan.BELL.x, plan.BELL.z).d < 3.4) best ||= { at: 'bell', label: 'Bell' };
+      if (zone === 'belfry') {
+        const rope = off(plan.BELL.x, plan.BELL.z + 1);
+        if (off(plan.BELL.x, plan.BELL.z).d < 2.7 && (rope.angle < 25 || rope.d < 0.6 || camera.getWorldDirection(new THREE.Vector3()).y > 0.12)) best ||= { at: 'bell', label: 'Bell' };
+      }
       if (zone !== 'room') return best;
       const shelf = off(ROOM_HALF, BOOKS.z);
       if (shelf.d <= 2.7 && shelf.angle <= 40 && (!best || shelf.angle < best.angle)) best = { at: 'books', label: 'Bookshelf', angle: shelf.angle };
@@ -1170,7 +1178,7 @@
         if (far <= 4.4 && pane <= 1.35 && Math.abs(shortestAngle(ry, turned)) * DEG <= 50) return { at: 'mirror', label: 'Your reflection' };
       }
       if (!seat && ROOM_HALF + p.x <= 4.4 && Math.min(...[-10, 0, 10].map((k) => Math.abs(p.z - k))) <= 1.35 && Math.abs(shortestAngle(ry, Math.PI / 2)) * DEG <= 50 && !(stone && stone.on === 'floor')) return { at: 'window', label: 'Window' };
-      return stone ? { at: 'chalk', label: 'Write in chalk', spot: stone } : null;
+      return stone && piece.by === myId ? { at: 'chalk', label: 'Write in chalk', spot: stone } : null;
     }
     function closeCard() { card = null; cardEl.style.display = 'none'; }
     function ask(what, then) {
@@ -1186,6 +1194,7 @@
       const t = inFront();
       if (!t) return;
       if (t.at === 'chalk') { writeIn({ at: 'chalk', spot: { on: t.spot.on, x: t.spot.x, z: t.spot.z, along: t.spot.along, y: t.spot.y } }, `Write on the ${t.spot.on === 'floor' ? 'floor' : 'wall'} in chalk (Enter to write it, or to stop when empty)`, 120); return; }
+      if (t.at === 'piece') { ask({ at: 'piece', act: 'take' }, (answer) => addNote(answer.text)); return; }
       ask({ at: t.at }, (answer) => showCard(t.at, answer));
     }
     function writeIn(what, how, most) { openChat({ ask: how, most, then: (text) => ask({ ...what, text }, (answer) => addNote(answer.text)) }); }
@@ -1213,6 +1222,7 @@
       if (!['books', 'desk'].includes(at) || !choice.act) closeCard(); // a book stays open while the page turns
       if (choice.act) ask({ at, act: choice.act }, (answer) => {
         if (answer.title) { showCard(at, answer); return; }
+        closeCard();
         if (answer.seat) seat = answer.seat;
         addNote(answer.seat ? `${answer.text} Walk to get up.` : answer.text);
       });
@@ -1289,6 +1299,26 @@
     let bare = null;           // where the walls can be written on
     const rub = (id) => { const c = chalked.get(id); if (c) { eraseChalk(c.mesh); chalked.delete(id); } };
     const mark = (m) => { rub(m.id); const mesh = drawChalk(m); scene.add(mesh); chalked.set(m.id, { mark: m, mesh }); };
+    // The piece of chalk: on the desk, on the floor, or in someone's hand
+    let piece = { by: null, desk: true, x: 14.44, z: 3.52 };
+    const stick = makePiece(), holdingEl = document.getElementById('holding');
+    const setPiece = (now) => { piece = now; holdingEl.style.display = piece.by && piece.by === myId ? 'block' : 'none'; };
+    function placePiece() {
+      const holder = piece.by && (piece.by === myId ? ownBody : remotes.get(piece.by)?.group);
+      if (holder?.userData.hold) {
+        if (stick.userData.in !== holder) { holder.userData.hold(stick); stick.userData.in = holder; }
+        stick.layers.set(holder === ownBody ? OWN : 0);
+        return;
+      }
+      if (stick.parent !== scene) scene.add(stick);
+      stick.userData.in = null;
+      stick.visible = !piece.by;
+      stick.layers.set(0);
+      stick.rotation.set(Math.PI / 2, 0, 0.9);
+      const step = plan.HIGH / 105, up = plan.height(piece.x); // on the stair: on top of its step
+      stick.position.set(piece.x, piece.desk ? 0.838 : 0.013 + (up > 0 && up < plan.HIGH ? Math.ceil(up / step) * step : up), piece.z);
+    }
+    socket.on('piece', setPiece);
     socket.on('chalk', ({ add, gone }) => { for (const id of gone || []) rub(id); if (add) mark(add); });
 
     // Sitting on a window sill: you stay there until you walk or jump.
@@ -1389,6 +1419,7 @@
       closeCard();
       mine = avatar;
       wear();
+      setTimeout(() => setPiece(room.piece));
       if (!mine.look) chooseBody(); // the first time, if they have no figure of their own
       myId = id;
       wanted = name;
@@ -1586,6 +1617,8 @@
         gesturing(ownBody, dt);
         seated(ownBody, seat, heading());
       }
+      stick.visible = true;
+      placePiece();
       if (card && Math.hypot(p.x - card.x, p.z - card.z) > 0.8) closeCard(); // walked on
       const ahead = myId && !card && !wheel && !typing && !asking() && !isOpen(menu) ? inFront() : null;
       promptEl.style.display = ahead ? 'block' : 'none';

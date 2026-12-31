@@ -179,6 +179,16 @@ export function makeTower({ stone, slabs, oak, pointed }) {
   bell.add(new THREE.Mesh(mergeGeometries(bronze.map(bare)), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })));
   bell.position.set(BELL.x, HIGH + ROOF - 0.36, Z);
   all.add(bell);
+  // The arm at the bell's side, and the rope that hangs from it to where hands can reach
+  const lever = [], rope = [], HEMP = [0.42, 0.33, 0.2], REACH = 1.0;
+  solid(lever, new THREE.BoxGeometry(0.08, 0.1, REACH + 0.06).translate(0, 0, REACH / 2), openAir, DARK);
+  bell.add(new THREE.Mesh(mergeGeometries(lever.map(bare)), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
+  solid(rope, new THREE.CylinderGeometry(0.017, 0.017, 3.2, 8).translate(0, -1.6, 0), openAir, HEMP);
+  solid(rope, new THREE.CylinderGeometry(0.032, 0.03, 0.5, 10).translate(0, -2.85, 0), openAir, [0.3, 0.13, 0.1]);
+  solid(rope, new THREE.SphereGeometry(0.036, 10, 8).translate(0, -3.2, 0), openAir, HEMP);
+  const line = new THREE.Mesh(mergeGeometries(rope.map(bare)), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  line.position.set(BELL.x, HIGH + ROOF - 0.36, Z + REACH);
+  all.add(line);
 
   // Everything as it looks from outside: the flank of the stair, the shaft of the tower, and the roof and walls of the cathedral
   const { outside } = parts, coarse = (a, b, d, n, tint = 1) => sheet(outside, a, b, d, n, (p, q) => openAir(p, q).map((v) => v * tint), 6);
@@ -220,7 +230,7 @@ export function makeTower({ stone, slabs, oak, pointed }) {
       if (at === 'belfry') { lamp.position.set(BELL.x - 3, HIGH + 3, Z); lamp.intensity = 16; lamp.distance = 14; }
       else if (at === 'stair') { lamp.position.set(eye.x, eye.y + 0.9, Z); lamp.intensity = 5 * unsteady; lamp.distance = 9; }
       else { lamp.position.set(18, 2.4, Z); lamp.distance = 5; lamp.intensity = at === 'landing' || open ? 9 * unsteady : 0; }
-      if (swing > 0) { swing = Math.max(0, swing - dt); bell.rotation.x = 0.3 * Math.sin((7 - swing) * 2.6) * (swing / 7); }
+      if (swing > 0) { swing = Math.max(0, swing - dt); bell.rotation.x = 0.3 * Math.sin((7 - swing) * 2.6) * (swing / 7); line.position.y = HIGH + ROOF - 0.36 - Math.sin(bell.rotation.x) * REACH; }
     },
   };
 }

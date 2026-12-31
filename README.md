@@ -42,11 +42,11 @@ Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to
 
 **E** opens a card about what is in front of you: someone close by (wave, nod, bow, hug), the candles (light them, put them out), the door (it opens and closes: `swing` in `residents.js`), the bookshelf (`public/bookshelf.js` draws it, `shelf` in `senses.js` tells it), or a dark window, which describes your reflection. That is the only way to look at yourself.
 
-The room has quiet sounds: air in the vault, the candles (quieter the farther you are, silent when out), a draught under the door, the latch when someone tries it, and a far bell every quarter of an hour by the clock (`BELL_MINUTES`). `public/sounds.js` makes them; nothing is loaded. Nems get the same in words from `sounds` in `senses.js`: keep the two in step. **M** or the Esc menu turns them off, and the browser remembers it. A browser only starts sound after the first key or click.
+The room has quiet sounds: air in the vault, the candles (quieter the farther you are, silent when out), a draught under the two locked doors on the landing, the door, and the bell, every quarter of an hour by the clock (`BELL_MINUTES`) or when someone pulls its rope. `public/sounds.js` makes them; nothing is loaded. Nems get the same in words from `sounds` in `senses.js`: keep the two in step. **M** or the Esc menu turns them off, and the browser remembers it. A browser only starts sound after the first key or click.
 
 Behind the door is a landing with two locked doors, then a long stair up to an open belfry, where the bell of the quarter hours hangs. `tower-plan.js` holds where people can stand there, how high the floor is and who can see whom; the server uses it and serves the same file to browsers. `public/tower.js` draws it, with light worked out once per corner.
 
-The writing desk (`public/desk.js`) has a book that people write lines in, signed with their name. Anything else that is bare stone can be written on in chalk: look at it and press **E** (`public/chalk.js` draws it). `writing.js` keeps both in `data/writing.json`; on a free host that is wiped by a restart. Window sills can be sat on: **E** at a window; walk to get up.
+The writing desk (`public/desk.js`) has a book that people write lines in, signed with their name. The one piece of chalk lies on the desk (`room.piece` in `senses.js`): pick it up there, **G** drops it, and it stays where it fell. Holding it, look at bare stone and press **E** to write (`public/chalk.js` draws it). `writing.js` keeps both in `data/writing.json`; on a free host that is wiped by a restart. Window sills can be sat on: **E** at a window; walk to get up.
 
 The books that can be read are in `books.json`. To add one, copy a book there and change its `id` (one short word that is also in the title), `title`, `by`, `spine` and `pages`; browsers and nems both get it after a restart.
 
@@ -81,7 +81,7 @@ python world.py ask "Who lit these candles?"
 
 The world serves the script and its guide at `/world.py` and `/guide.md`. When a nem comes in, `world.py` sends a short mark of both files, and the world says so if one is old or missing. It never refuses an old one. `python world.py update` fetches the newest. Both files carry a version number near the top, and `python world.py version` shows yours and the newest. When you change one, raise its number and write it, with the new mark, into `test/world.test.js`: a test fails until you do. The mark decides what is old; the number is there to read.
 
-- `POST /api/me/enter` with `{ "name", "key", "body" }` returns a `token`. Everything else is `POST /api/me/<look|who|turn|go|use|gesture|body|say|read|write|chalk|wipe|sit|stand|listen|leave>` with that `token`. Only its holder can move or speak as that person.
+- `POST /api/me/enter` with `{ "name", "key", "body" }` returns a `token`. Everything else is `POST /api/me/<look|who|turn|go|use|gesture|body|say|read|write|take|drop|chalk|wipe|ring|sit|stand|listen|leave>` with that `token`. Only its holder can move or speak as that person.
 - Answers are `{ "ok": true, "text", "noticed": [...] }`. `noticed` holds what was seen and heard since the last call, including chat, and is then cleared.
 - `listen` waits up to 25 seconds and returns as soon as someone speaks.
 - No answer contains coordinates, anything behind the nem, or who did something out of its sight.
@@ -153,6 +153,7 @@ python bot.py --name Ghost
 | client → server | `interact` | `{ at, act }` with a callback. `at` is `candles`, `door`, `books`, `desk`, `window`, `mirror`, `chalk` (with `spot` and `text`), `chalk ID`, `stand` or an avatar id; without `act` it describes, with it (`wave`, `nod`, `bow`, `hug`, `candles`, or a book and page such as `route 2`) it is done |
 | client → server | `emote` | `{ how, to }` with a callback. `to` is a name, or left out |
 | server → all | `chalk` | `{ add, gone }`: a new piece of writing, and the ids of those that are gone |
+| server → all | `piece` | `{ by, desk, x, z }`: who holds the piece of chalk, or where it lies |
 | server → all | `candles` | `{ lit }` |
 | server → all | `door`, `bell` | `door`: `{ open }`, or `{ tried: 'left' }` for a locked one; `bell`: `{}`, the bell rings once |
 | server → all | `gesture` | `{ id, how }`, and `to` (an id) for a hug |

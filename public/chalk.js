@@ -1,6 +1,12 @@
 // Chalk on the floor and walls. Where it goes and how it is broken into lines is decided by the world (writing.js).
 import * as THREE from 'three';
 
+export const makePiece = () => { // the piece itself, 8 cm long
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.08, 10), new THREE.MeshStandardMaterial({ color: 0xf4efe2, roughness: 1, emissive: 0xf4efe2, emissiveIntensity: 0.14 }));
+  m.castShadow = true;
+  return m;
+};
+
 const TURN = { north: 0, south: Math.PI, west: Math.PI / 2, east: -Math.PI / 2 };
 
 export function drawChalk(m) {

@@ -104,8 +104,10 @@ export function makeSounds(ctx, to = ctx.destination) {
     }
   }), fire);
 
-  // A thin draught under the door.
-  chain(loop(19, 0.9, soft(0.6)), filter('bandpass', 900, 3), swaying(0.5, [[11, 0.25], [17, 0.2]]), at([DOOR[0], 0.1, DOOR[2]], 0.8, 2), master);
+  // A thin draught under each of the two locked doors on the landing.
+  const draught = gain(0.75);
+  chain(loop(19, 0.9, soft(0.6)), filter('bandpass', 900, 3), swaying(0.5, [[11, 0.25], [17, 0.2]]), draught);
+  for (const d of [plan.LEFT, plan.RIGHT]) chain(draught, at([d.x, 0.1, d.z], 0.8, 2), master);
 
   const knock = (when, tone, loud, long, into) => { // a short burst of filtered noise
     const n = Math.round(sr * long * 6), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0), s = ctx.createBufferSource();

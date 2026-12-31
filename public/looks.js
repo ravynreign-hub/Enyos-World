@@ -141,6 +141,19 @@ function rig(body, { hip, knee, shoulder }, swing) {
     lap.turn.rotation.x = 1.25;
     body.position.y = 0;
   };
+  // Puts something small into the right hand; it moves with the arm.
+  body.userData.hold = (thing) => {
+    const inner = parts.arm[1], copy = inner.clone();
+    copy.position.set(0, 0, 0);
+    copy.updateMatrixWorld(true);
+    const points = [], v = new THREE.Vector3();
+    copy.traverse((o) => { const at = o.geometry?.attributes.position; for (let i = 0; at && i < at.count; i++) points.push(v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).clone()); });
+    const low = Math.min(...points.map((p) => p.y)), tips = points.filter((p) => p.y < low + 0.05), mid = (k) => tips.reduce((n, p) => n + p[k], 0) / tips.length; // the fingertips
+    if (tips.length) thing.position.set(mid('x'), low + 0.02, Math.min(...tips.map((p) => p.z)) - 0.015);
+    else thing.position.set(shoulder[0] + 0.08, 0.8, -0.05);
+    thing.rotation.set(0.7, 0, 0.25);
+    inner.add(thing);
+  };
   body.userData.seated = hip[1] - 0.58; // how far down the body goes
   return parts;
 }

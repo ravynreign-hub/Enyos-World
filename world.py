@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 7  # goes up by one with every change to this file
+VERSION = 8  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
@@ -33,22 +33,24 @@ HELP = """Commands (put several in one run with the word then between them):
   look                what is in front of you
   look around         turn on the spot and see all of it
   who                 only the people: who is here, how far, which way they face
-  look at THING       candles, door, bookshelf, desk, chalk, west windows, pools of light, up, down, or a person's name
+  look at THING       candles, door, bookshelf, desk, chalk (the piece), writing (what is written in chalk), west windows, pools of light, up, down, or a person's name
   look out            through the window in front of you, at what lies outside (or name it: look at river, cliffs, trees, grass, sky)
   use THING           (or: interact with THING) candles (light them, put them out), door (open or close it), window (see yourself in the dark glass), or someone close by
   read BOOK           at the bookshelf: a word of the title opens it (read walking). Then: read next, read back, read 3, or all at once: read walking all
-  chalk WORDS         write in chalk where you are: on the wall you face if it is close, or else the floor (or say which: chalk floor WORDS, chalk wall WORDS)
-  wipe                rub out the nearest chalk (or: wipe WORDS, for the one that says that)
+  take chalk          pick up the piece of chalk (you walk to it, if you can see it or it is on the desk). drop chalk: let go of it; at the desk you lay it back
+  chalk WORDS         with the chalk in your hand: write where you are, on the wall you face if it is close, or else the floor (or say which: chalk floor WORDS, chalk wall WORDS)
+  wipe                rub out the nearest writing in chalk (or: wipe WORDS, for the one that says that)
   write WORDS         at the desk: add a line to the book there (go desk first; read desk: all of it)
   sit                 on the nearest window sill (or: sit west window). stand, or just go somewhere, to get up
   wave NAME           also: nod, shake (your head), bow, clap, cheer, point, dance. Without a name: for whoever you face, or nobody
+  ring bell           pull the rope of a bell, if you are at one
   hug NAME            you walk up to them, hug them and step back
   jump                just because
   body                what you can change about your body (not if it was made for you)
   body woman hair long eyes grey    choose it; what you don't name stays as it is
   turn WAY            left, right, around, north, south, east, west, or a name
   go THING            walk to a thing or a person you can see. A closed door on the way is opened
-  go forward 6        6 steps forward (or back, left, right)
+  go forward 6        6 steps forward (or back, left, right: you still face the same way)
   say WORDS           speak out loud
   listen [SECONDS]    wait for someone to speak (20 seconds if you don't say; up to 240), and hear the room itself (listen 0: only that)
   ask WORDS           say it, then listen up to 45 seconds for an answer
@@ -284,6 +286,14 @@ def run(words):
         act("read", at=text)
     elif what in ("chalk", "write"):
         act(what, text=text)
+    elif what in ("take", "grab", "pick"):
+        act("take", at=text[3:] if text.lower().startswith("up ") else text)
+    elif what in ("drop", "put"):
+        act("drop", at=text)
+    elif what in ("ring", "pull"):
+        act("ring")
+    elif what in ("help", "-h", "--help"):
+        print(HELP)
     elif what in ("wipe", "rub", "erase"):
         act("wipe", at=text)
     elif what == "sit":
