@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 4  # goes up by one with every change to this file
+VERSION = 5  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
@@ -36,6 +36,7 @@ HELP = """Commands (put several in one run with the word then between them):
   look at THING       candles, door, bookshelf, west windows, pools of light, up, down, or a person's name
   look out            through the window in front of you, at what lies outside (or name it: look at river, cliffs, trees, grass, sky)
   use THING           (or: interact with THING) candles (light them, put them out), door (try it), window (see yourself in the dark glass), or someone close by
+  read BOOK           at the bookshelf: a word of the title opens it (read walking). Then: read next, read back, read 3, or all at once: read walking all
   wave NAME           also: nod, shake (your head), bow, clap, cheer, point, dance. Without a name: for whoever you face, or nobody
   hug NAME            you walk up to them, hug them and step back
   jump                just because
@@ -275,6 +276,8 @@ def run(words):
         act("look", at=text[3:] if text.lower().startswith("at ") else text)
     elif what in ("use", "interact"):
         act("use", at=text[5:] if text.lower().startswith("with ") else text)
+    elif what in ("read", "open"):
+        act("read", at=text)
     elif what in EMOTES:
         act("gesture", how=what, to=text)
     elif what == "body":

@@ -32,6 +32,8 @@
     #wheel span.on { color: #fff3da; }
     #wheel #wheel-middle { left: 50%; top: 50%; font-size: 12px; color: #a88a66; text-align: center; }
     #card { display: none; position: fixed; right: 3%; bottom: 7%; width: min(340px, calc(100vw - 24px)); max-height: 80vh; overflow-y: auto; box-sizing: border-box; padding: 16px 22px; color: #f3dcb0; background: rgba(21, 14, 10, 0.9); border: 1px solid #5a3d22; z-index: 6; }
+    #card.book { width: min(470px, calc(100vw - 24px)); padding: 22px 30px; }
+    #card.book p { font-size: 15px; line-height: 1.65; }
     #card h2 { margin: 0 0 8px; font-size: 17px; font-weight: normal; color: #f0b860; }
     #card p { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-line; }
     #card-choices { display: flex; flex-wrap: wrap; gap: 8px 13px; margin-top: 12px; font-size: 14px; }
@@ -1156,10 +1158,14 @@
       if (card) { closeCard(); return; }
       const t = inFront();
       if (!t) return;
-      ask({ at: t.at }, ({ title, text, choices }) => {
+      ask({ at: t.at }, (answer) => showCard(t.at, answer));
+    }
+    function showCard(at, { title, text, choices, book }) {
         if (typing || asking() || isOpen(menu)) return;
         const p = controls.getObject().position;
-        card = { choices, at: t.at, x: p.x, z: p.z };
+        card = { choices, at, x: p.x, z: p.z };
+        cardEl.classList.toggle('book', !!book);
+        cardEl.scrollTop = 0;
         cardEl.querySelector('h2').textContent = title;
         cardEl.querySelector('p').textContent = text;
         document.getElementById('card-choices').replaceChildren(...[...choices, { label: 'Close' }].map((c, i) => {
@@ -1170,13 +1176,12 @@
           return b;
         }));
         cardEl.style.display = 'block';
-      });
     }
     function pick(choice) {
       if (!choice || !card) return;
       const { at } = card;
-      closeCard();
-      if (choice.act) ask({ at, act: choice.act }, ({ text }) => addNote(text));
+      if (at !== 'books' || !choice.act) closeCard(); // a book stays open while the page turns
+      if (choice.act) ask({ at, act: choice.act }, (answer) => (answer.title ? showCard(at, answer) : addNote(answer.text)));
     }
 
     // ---------- emotes: /wave in the chat, or hold Q, point with the mouse and let go

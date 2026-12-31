@@ -93,6 +93,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const step = Math.hypot(o.x - before.x, o.z - before.z);
     if (o.resident) for (const x of others(o)) o.resident.seen.set(x.id, s.sight(o, x)); // they turned or walked themself
     if (step < 0.01) return;
+    if (o.reading && !near(o, s.BOOKS)) o.reading = null; // the book stays at the shelf
     for (const me of live()) {
       if (me === o) continue;
       const was = me.resident.seen.get(o.id) || '', now = s.sight(me, o), { d } = s.from(me, o.x, o.z);
@@ -151,6 +152,59 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       }
     }
     return { text: 'You turn the iron ring and push. The latch rattles, but the door doesn\'t move. It is locked.' };
+  }
+
+  // Books: read standing at the shelf, a page at a time. `reading` is the one someone has in their hands.
+  const titles = () => s.LIBRARY.map((b) => `"${b.title}"`).join(' or ');
+  function page(me, book, n) {
+    if (!near(me, s.BOOKS)) { me.reading = null; return { error: 'The books are out of reach. Walk up to the bookshelf first.' }; }
+    n = Math.min(book.pages.length, Math.max(1, n));
+    if (!me.reading || me.reading.id !== book.id) {
+      record('act', me, { did: 'takes a book from the shelf' });
+      for (const x of live()) {
+        const how = x !== me && s.sight(x, me);
+        if (how) notice(x, 'people', `${how === 'clear' ? me.name : 'Someone'} takes a book from the shelf, ${direction(x, me)}.`);
+      }
+    }
+    me.reading = { id: book.id, page: n };
+    return { title: book.title, text: `${book.pages[n - 1].head}\n\n${book.pages[n - 1].text}\n\nPage ${n} of ${book.pages.length}`, n, last: n === book.pages.length };
+  }
+
+  // For nems: "walking book", "walking book 3", "walking book all", "next", "back", "4"
+  function readBook(me, words) {
+    if (!near(me, s.BOOKS)) { me.reading = null; return 'The books are out of reach. First: go bookshelf'; }
+    const w = words.toLowerCase().replace(/["',.:]/g, ' ').replace(/\b(?:the|a|an|from|of|page|by|her|book|books|journal)\b/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const open = me.reading && s.LIBRARY.find((b) => b.id === me.reading.id), end = w[w.length - 1];
+    const all = end === 'all', n = /^\d+$/.test(end) ? Number(end) : 0;
+    if (all || n) w.pop();
+    let book = open, to = n || 1;
+    if (w.length === 1 && /^(?:next|on|back|previous)$/.test(w[0])) {
+      if (!open) return `You have no book in your hands. You can read ${titles()}.`;
+      to = me.reading.page + (/^(?:next|on)$/.test(w[0]) ? 1 : -1);
+      if (to > open.pages.length) return 'That was the last page. The rest of the book is blank.';
+    } else if (w.length) {
+      const found = s.LIBRARY.filter((b) => w.every((x) => `${b.title} ${b.by} ${b.spine}`.toLowerCase().includes(x)));
+      if (found.length !== 1) return `${found.length ? 'That could be more than one of them.' : 'You find no such book that you can read.'} You can read ${titles()}.`;
+      [book] = found;
+    } else if (!open || !(all || n)) return `You can read ${titles()}. A word of the title is enough, such as: read ${s.LIBRARY[0].id}`;
+    if (n > book.pages.length) return `It has ${book.pages.length} written pages. The rest is blank.`;
+    const shown = page(me, book, all ? book.pages.length : to), head = `"${book.title}", ${book.by}`;
+    if (all) return `${head}\n\n${book.pages.map((p) => `${p.head}\n${p.text}`).join('\n\n')}\n\nThe rest of the book is blank.`;
+    return `${head}\n\n${shown.text}${shown.last ? '. The rest of the book is blank.' : '. To go on: read next'}`;
+  }
+
+  // The same for browsers: act is "shelf", or a book's id and a page, such as "route 2".
+  function books(me, act) {
+    if (!near(me, s.BOOKS)) return { error: 'You are too far from the bookshelf.' };
+    const [id, n] = String(act || '').split(' '), book = s.LIBRARY.find((b) => b.id === id);
+    if (!book) {
+      me.reading = null;
+      return { title: 'The bookshelf', text: s.shelf(0), choices: s.LIBRARY.map((b) => ({ act: `${b.id} 1`, label: `Read "${b.title}"` })) };
+    }
+    const p = page(me, book, Number(n) || 1);
+    return { title: p.title, text: p.text, book: true, choices: [
+      p.last ? { act: `${id} 1`, label: 'From the start' } : { act: `${id} ${p.n + 1}`, label: 'Next page' },
+      ...(p.n > 1 ? [{ act: `${id} ${p.n - 1}`, label: 'Page back' }] : []), { act: 'shelf', label: 'Put it back' }] };
   }
 
   // A bell outside, for everyone at once: every quarter of an hour by the clock, so that a restart doesn't put it off.
@@ -218,7 +272,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const r = tryDoor(me);
       return r.error ? r : { title: 'The door', text: `${s.door(0)}\n\n${r.text}`, choices: [] };
     }
-    if (at === 'books') return near(me, s.BOOKS) ? { title: 'The bookshelf', text: s.shelf(0), choices: [] } : { error: 'You are too far from the bookshelf.' };
+    if (at === 'books') return books(me, act);
     if (at === 'candles') {
       if (act) return candles(me);
       if (!near(me, CANDLES)) return { error: 'You are too far from the candles.' };
@@ -393,7 +447,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (t.shelf) {
         if (!near(me, t)) return 'You are too far from the bookshelf. First: go bookshelf';
         place(me, me.x, me.z, s.facing(me, t.x, t.z));
-        return `${s.shelf(0)}\nYou run a finger along the spines. The books stay on their shelves for now: there is nothing to read in them yet.`;
+        return `${s.shelf(0)}\nYou run a finger along the spines. To take one and open it: read ${s.LIBRARY[0].id}, or: read ${s.LIBRARY[1] ? s.LIBRARY[1].id : s.LIBRARY[0].id}`;
       }
       if (t.light) return 'You hold your hands in the light. It lies over them in red and amber, and weighs nothing.';
       const ry = s.facing(me, t.x, t.z);
@@ -427,6 +481,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const about = others(me).filter((o) => s.sight(me, o)).sort((a, b) => s.from(me, a.x, a.z).d - s.from(me, b.x, b.z).d)[0];
       return { text: `${done.text.slice(0, -1)}, to nobody in particular. ${about ? s.person(me, about) : 'You see nobody from here.'}` };
     },
+    read(me, { at = '' }) { return readBook(me, at); },
     leave(me) {
       removeAvatar(me, 'left');
       return 'You leave the room.';

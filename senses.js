@@ -2,6 +2,7 @@
 // Never coordinates, never what happens out of sight, never who did a thing unless it was witnessed.
 // The room is described here in words. Keep it in step with public/index.html.
 const LOOKS = require('./looks.json'); // figures made for someone, in words
+const LIBRARY = require('./books.json'); // the books that can be opened
 const design = require('./design');    // and those people put together themselves
 const HALF = 15;
 const STEP = 0.75;          // one walking step, in world units
@@ -106,7 +107,7 @@ const door = (d) => (d <= 4.5
   : `A pointed door of dark wood, small in the great wall. It is closed.`);
 
 const shelf = (d) => (d <= 4.5
-  ? 'A bookshelf of dark oak, much taller than a person, in two halves of five shelves each. It is full of old books bound in leather: brown, wine red, moss green, deep blue. Some have thin gold bands across their spines. A few lie flat in small piles, and here and there one leans over a gap. The titles are too worn to read.'
+  ? 'A bookshelf of dark oak, much taller than a person, in two halves of five shelves each. It is full of old books bound in leather: brown, wine red, moss green, deep blue. Some have thin gold bands across their spines. A few lie flat in small piles, and here and there one leans over a gap. Most of the titles are too worn to read. ' + `${LIBRARY.length === 1 ? 'One' : upper(NUMBER[LIBRARY.length] || String(LIBRARY.length))} can still be made out: ${LIBRARY.map((b) => `"${b.title}", ${b.spine}`).join('; and ')}.`
   : 'A tall, dark bookshelf, its shelves full of books.');
 
 // What the room sounds like from here, when nobody speaks. The same as public/sounds.js plays for browsers.
@@ -294,4 +295,4 @@ function who(me, others) {
   return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
 }
 
-module.exports = { who, room, OUTSIDE, DOOR, door, BOOKS, shelf, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+module.exports = { who, room, OUTSIDE, DOOR, door, BOOKS, LIBRARY, shelf, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };

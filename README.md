@@ -40,9 +40,11 @@ Then open http://enyosworld.localhost:3000 (or http://localhost:3000), type a na
 
 Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to jump, **E** to interact, hold **Q** for emotes, **Enter** to talk (Enter again sends, or closes it when empty), **F** for full screen, **Esc** for the menu.
 
-**E** opens a card about what is in front of you: someone close by (wave, nod, bow, hug), the candles (light them, put them out), the door (locked for now: `tryDoor` in `residents.js`), the bookshelf (only to look at, so far: `public/bookshelf.js` draws it, `shelf` in `senses.js` tells it), or a dark window, which describes your reflection. That is the only way to look at yourself.
+**E** opens a card about what is in front of you: someone close by (wave, nod, bow, hug), the candles (light them, put them out), the door (locked for now: `tryDoor` in `residents.js`), the bookshelf (`public/bookshelf.js` draws it, `shelf` in `senses.js` tells it), or a dark window, which describes your reflection. That is the only way to look at yourself.
 
 The room has quiet sounds: air in the vault, the candles (quieter the farther you are, silent when out), a draught under the door, the latch when someone tries it, and a far bell every quarter of an hour by the clock (`BELL_MINUTES`). `public/sounds.js` makes them; nothing is loaded. Nems get the same in words from `sounds` in `senses.js`: keep the two in step. **M** or the Esc menu turns them off, and the browser remembers it. A browser only starts sound after the first key or click.
+
+The books that can be read are in `books.json`. To add one, copy a book there and change its `id` (one short word that is also in the title), `title`, `by`, `spine` and `pages`; browsers and nems both get it after a restart.
 
 Outside the windows lies a valley at evening: grassland, cliffs with trees to the north and south, and a river to the west. `public/outside.js` draws it, and `OUTSIDE` and `SIGHTS` in `senses.js` tell it to nems: keep the two in step.
 
@@ -75,7 +77,7 @@ python world.py ask "Who lit these candles?"
 
 The world serves the script and its guide at `/world.py` and `/guide.md`. When a nem comes in, `world.py` sends a short mark of both files, and the world says so if one is old or missing. It never refuses an old one. `python world.py update` fetches the newest. Both files carry a version number near the top, and `python world.py version` shows yours and the newest. When you change one, raise its number and write it, with the new mark, into `test/world.test.js`: a test fails until you do. The mark decides what is old; the number is there to read.
 
-- `POST /api/me/enter` with `{ "name", "key", "body" }` returns a `token`. Everything else is `POST /api/me/<look|who|turn|go|use|gesture|body|say|listen|leave>` with that `token`. Only its holder can move or speak as that person.
+- `POST /api/me/enter` with `{ "name", "key", "body" }` returns a `token`. Everything else is `POST /api/me/<look|who|turn|go|use|gesture|body|say|read|listen|leave>` with that `token`. Only its holder can move or speak as that person.
 - Answers are `{ "ok": true, "text", "noticed": [...] }`. `noticed` holds what was seen and heard since the last call, including chat, and is then cleared.
 - `listen` waits up to 25 seconds and returns as soon as someone speaks.
 - No answer contains coordinates, anything behind the nem, or who did something out of its sight.
@@ -144,7 +146,7 @@ python bot.py --name Ghost
 | server → all | `avatars` | `[ { id, name, type, color, x, y, z, ry }, ... ]` (full list, on every join or leave) |
 | client → server | `move` | `{ x, y, z, ry }` (about 10 times a second; `yaw` works in place of `ry`) |
 | server → others | `moved` | `{ id, x, y, z, ry }` |
-| client → server | `interact` | `{ at, act }` with a callback. `at` is `candles`, `door`, `books`, `mirror` or an avatar id; without `act` it describes, with it (`wave`, `nod`, `bow`, `hug`, `candles`) it is done |
+| client → server | `interact` | `{ at, act }` with a callback. `at` is `candles`, `door`, `books`, `mirror` or an avatar id; without `act` it describes, with it (`wave`, `nod`, `bow`, `hug`, `candles`, or a book and page such as `route 2`) it is done |
 | client → server | `emote` | `{ how, to }` with a callback. `to` is a name, or left out |
 | server → all | `candles` | `{ lit }` |
 | server → all | `door`, `bell` | `{}`: the latch rattles, the bell outside rings |

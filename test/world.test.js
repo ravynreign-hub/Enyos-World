@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.before(async () => {
   // A copy, so that tests never write to the real event log.
-  for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'looks.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
+  for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
   fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -401,6 +401,29 @@ test('nobody walks through the bookshelf, and nobody gets stuck on it', () => {
   assert.match(s.view({ x: 5, z: 5, ry: -Math.PI / 2 }, []), /against the east wall: a tall bookshelf/);
 });
 
+test('books: opened at the shelf, page by page, by nems and browsers', async () => {
+  for (const b of s.LIBRARY) {
+    assert.ok(b.title.toLowerCase().includes(b.id) && b.by && b.spine && b.pages.length, b.id);
+    for (const p of b.pages) assert.ok(p.head && p.text.length < 1200, p.head);
+  }
+  const { token: t } = await me('enter', undefined, { name: 'Sorrel', key: '4'.repeat(48) }), read = async (at) => (await me('read', t, { at })).text;
+  await me('go', t, { to: 'candles' });
+  assert.match(await read('walking'), /out of reach\. First: go bookshelf/);
+  await me('go', t, { to: 'bookshelf' });
+  assert.match(await read('next'), /no book in your hands/); assert.match(await read(''), /You can read "Third Rope/);
+  assert.match(await read('the walking book'), /Ibbet Crake[^]*Day one, inside[^]*Page 1 of 6\. To go on: read next/);
+  assert.match(await read('next'), /Day two/); assert.match(await read('6'), /Day seven[^]*rest of the book is blank/);
+  assert.match(await read('next'), /last page/); assert.match(await read('back'), /Day six/);
+  assert.match(await read('route all'), /First day down[^]*Fifth day/); assert.match(await read('cookery'), /no such book/); assert.match(await read('route 9'), /5 written pages/);
+  const b = await browser('Teasel', '3'.repeat(48)), at = (x, z) => b.send(`42${JSON.stringify(['move', { x, y: 0, z, ry: -Math.PI / 2 }])}`);
+  await at(5, 6.85); assert.match((await b.ask('interact', { at: 'books', act: 'route 1' })).error, /too far/);
+  await at(12.8, 7.6); const shelf = await b.ask('interact', { at: 'books' }); assert.equal(shelf.choices.length, s.LIBRARY.length);
+  let p = await b.ask('interact', { at: 'books', act: shelf.choices[0].act }); assert.match(p.text, /First day down/);
+  for (let i = 0; i < 4; i++) p = await b.ask('interact', { at: 'books', act: p.choices[0].act });
+  assert.match(p.text, /Fifth day/); assert.deepEqual(p.choices.map((c) => c.label), ['From the start', 'Page back', 'Put it back']);
+  await me('leave', t); await b.send('42["leave"]');
+});
+
 test('a hug: walked up to, felt even from behind, and only from close by', async () => {
   const b = await browser('Bramble', '5'.repeat(48)), id = b.of('welcome').id;
   const { token: t } = await me('enter', undefined, { name: 'Fern', key: '6'.repeat(48) });
@@ -449,8 +472,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 4, mark: '162b457148881f17' },
-    'world-guide.md': { version: 4, mark: 'f353a69efac13ee0' },
+    'world.py': { version: 5, mark: '078849e2487d8118' },
+    'world-guide.md': { version: 5, mark: '6ccf6557e5be9686' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
