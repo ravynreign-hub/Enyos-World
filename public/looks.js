@@ -134,6 +134,14 @@ function rig(body, { hip, knee, shoulder }, swing) {
     }
     return !over;
   };
+  // Sitting, legs down over the edge. Drawn over the rest; `on` is false once they are up again.
+  body.userData.sit = (on) => {
+    if (!on) { lap.turn.rotation.x = 0; return; }
+    for (const [, upper, lower] of turns) { upper.rotation.x = 1.45; lower.rotation.x = -1.45; }
+    lap.turn.rotation.x = 1.25;
+    body.position.y = 0;
+  };
+  body.userData.seated = hip[1] - 0.58; // how far down the body goes
   return parts;
 }
 

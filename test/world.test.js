@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.before(async () => {
   // A copy, so that tests never write to the real event log.
-  for (const f of ['server.js', 'senses.js', 'residents.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
+  for (const f of ['server.js', 'senses.js', 'residents.js', 'writing.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
   fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -401,6 +401,59 @@ test('nobody walks through the bookshelf, and nobody gets stuck on it', () => {
   assert.match(s.view({ x: 5, z: 5, ry: -Math.PI / 2 }, []), /against the east wall: a tall bookshelf/);
 });
 
+test('chalk: on bare stone only, read from close by, and rubbed out', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Alder', key: 'e'.repeat(48) }), { token: u } = await me('enter', undefined, { name: 'Hazel', key: 'f'.repeat(48) });
+  await me('go', t, { to: 'pools of light' }); await me('turn', t, { to: 'north' });
+  const one = await me('chalk', t, { text: 'I was here' }); assert.match(one.text, /You write on the floor in chalk: "I was here"/);
+  assert.match((await me('look', t)).text, /In chalk on the floor, [^:]*: "I was here"/);
+  const two = await me('chalk', t, { text: 'and still am' }); assert.match(two.text, /on the floor/); // finds a bare spot beside it
+  assert.match((await me('chalk', t, { text: 'wall too far' })).error, /not close enough to the wall/);
+  assert.match((await me('chalk', t, { text: '   ' })).error, /Write what/);
+  await me('go', u, { to: 'pools of light' }); await me('turn', u, { to: 'north' }); await me('look', u);
+  assert.match((await me('read', u, { at: 'chalk' })).text, /I was here[^]*and still am|and still am[^]*I was here/);
+  await me('go', t, { to: 'west windows' });
+  assert.match((await me('chalk', t, { text: 'wall on glass?' })).error || '', /bare stone/);
+  assert.match((await me('wipe', u, { at: 'was here' })).text, /You rub it out on the floor: "I was here"/);
+  assert.doesNotMatch((await me('look', u, { at: 'chalk' })).text, /was here/);
+
+  const b = await browser('Juniper', '9'.repeat(48)), at = (x, z, ry) => b.send(`42${JSON.stringify(['move', { x, y: 0, z, ry }])}`);
+  await at(3.1, -12.5, 0);
+  const wall = (along, text = 'Hello') => b.ask('interact', { at: 'chalk', text, spot: { on: 'north', along, y: 1.5, x: along, z: -15 } });
+  assert.match((await wall(0.2)).error, /bare stone/); assert.match((await wall(12)).error, /too far/); assert.match((await wall(NaN)).error, /no bare stone/);
+  assert.match((await wall(3.1)).text, /on the north wall in chalk: "Hello"/); assert.match((await wall(3.1)).error, /a moment/);
+  await sleep(1600); assert.match((await wall(3.2)).error, /written there already/);
+  const mark = b.got.filter(([e, d]) => e === 'chalk' && d.add).pop()[1].add;
+  assert.match((await b.ask('interact', { at: `chalk ${mark.id}` })).text, /"Hello"/);
+  assert.match((await b.ask('interact', { at: `chalk ${mark.id}`, act: 'wipe' })).text, /You rub it out/);
+  assert.match((await b.ask('interact', { at: `chalk ${mark.id}`, act: 'wipe' })).error, /gone already/);
+  await me('leave', t); await me('leave', u); await b.send('42["leave"]');
+});
+
+test('the desk keeps lines, and the sills can be sat on', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Briar', key: 'e'.repeat(48) });
+  await me('go', t, { to: 'candles' }); assert.match((await me('write', t, { text: 'x' })).text, /out of reach\. First: go desk/);
+  await me('go', t, { to: 'desk' }); assert.match((await me('use', t, { at: 'desk' })).text, /pages are blank[^]*write WORDS/);
+  assert.match((await me('write', t, { text: 'The light is\n good today.' })).text, /"The light is good today\."/);
+  assert.match((await me('read', t, { at: 'desk' })).text, /"The light is good today\." \(Briar\)/);
+  const b = await browser('Maple', '9'.repeat(48)), at = (x, z, ry) => b.send(`42${JSON.stringify(['move', { x, y: 0, z, ry }])}`);
+  await at(12.9, 3.1, -1.57); const card = await b.ask('interact', { at: 'desk' });
+  assert.match(card.text, /good today/); assert.equal(card.choices[0].act, 'write'); assert.match((await b.ask('interact', { at: 'desk', act: 'write', text: 'Yes.' })).text, /You dip the quill/);
+  await sleep(500); assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'data', 'writing.json'), 'utf8')).desk.length, 2);
+
+  // Two places to a window; the third person is told so.
+  assert.match((await me('sit', t, { at: 'east window' })).text, /You sit down on the sill of the east window[^]*sitting on the sill of the east window, [^.]*facing west/);
+  assert.match((await me('look', t, { at: 'out' })).text, /grassland going dark/); assert.match((await me('sit', t)).text, /sitting already/);
+  const seat = (await state('Briar')).pos; await at(seat.x - 1.5, seat.z, -1.57);
+  const mine = await b.ask('interact', { at: 'mirror', act: 'sit' }); assert.ok(mine.seat, JSON.stringify(mine));
+  const list = b.got.filter(([e]) => e === 'avatars').pop()[1]; assert.ok(list.find((a) => a.name === 'Briar').seat);
+  await me('turn', t, { to: mine.seat.z < seat.z ? 'north' : 'south' }); assert.match((await me('look', t, { at: 'Maple' })).text, /Maple is [^.]*sitting on the window sill/);
+  const c = await browser('Rue', 'd'.repeat(48)); await c.send(`42${JSON.stringify(['move', { x: seat.x - 1.5, y: 0, z: seat.z, ry: -1.57 }])}`);
+  assert.match((await c.ask('interact', { at: 'mirror', act: 'sit' })).error, /Both places are taken/);
+  await b.ask('interact', { at: 'stand' }); assert.ok((await c.ask('interact', { at: 'mirror', act: 'sit' })).seat);
+  assert.match((await me('go', t, { to: 'candles' })).text, /^You get up\. You walk/); assert.match((await me('stand', t)).text, /on your feet already/);
+  await me('leave', t); await b.send('42["leave"]'); await c.send('42["leave"]');
+});
+
 test('books: opened at the shelf, page by page, by nems and browsers', async () => {
   for (const b of s.LIBRARY) {
     assert.ok(b.title.toLowerCase().includes(b.id) && b.by && b.spine && b.pages.length, b.id);
@@ -430,7 +483,7 @@ test('a hug: walked up to, felt even from behind, and only from close by', async
   await b.send(`42${JSON.stringify(['move', { x: 8, y: 0, z: 8, ry: 0 }])}`);
   await me('turn', t, { to: 'around' }); await me('look', t, { at: 'around' });
   const far = await b.ask('emote', { how: 'hug', to: 'Fern' }); assert.ok(far.error, JSON.stringify(far));
-  await me('turn', t, { to: 'south' });
+  await me('go', t, { to: 'candles' }); await me('turn', t, { to: 'south' });
   const h = await me('gesture', t, { how: 'hug', to: 'Bramble' });
   assert.match(h.text, /You hug Bramble\./);
   const fern = await state('Fern'); assert.ok(Math.hypot(fern.pos.x - 8, fern.pos.z - 8) < 1.1, JSON.stringify(fern.pos)); // and stepped back
@@ -472,8 +525,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 5, mark: '078849e2487d8118' },
-    'world-guide.md': { version: 5, mark: '6ccf6557e5be9686' },
+    'world.py': { version: 6, mark: '21a0274b21489eeb' },
+    'world-guide.md': { version: 6, mark: 'ff05e2e0e215d04f' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 

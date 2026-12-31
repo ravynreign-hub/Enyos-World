@@ -119,6 +119,8 @@
     import { makeSounds } from './sounds.js';
     import { makeOutside } from './outside.js';
     import { makeBookshelf, SHELF } from './bookshelf.js';
+    import { makeDesk, DESK } from './desk.js';
+    import { drawChalk, eraseChalk, stoneAhead, markAt } from './chalk.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -132,7 +134,7 @@
     const BAY = (ROOM_HALF * 2) / BAYS;
     const WIN = { w: 3.0, sill: 0.5, top: 9.4, arch: 3.2 }; // lancet window: rect to `top`, pointed arch above. It comes down almost to the floor, for the view and for the reflections
     const DOOR = { z: -3.2, hw: 0.85, spring: 2.1, rise: 0.95 }; // in the east wall, where the last sun falls. Keep z in step with senses.js and sounds.js
-    const BOOKS = { z: 6.85 }; // the bookshelf, against the east wall. Keep in step with senses.js
+    const BOOKS = { z: 6.85 }, TABLE = { z: 3.1 }; // the bookshelf and the desk, against the east wall. Keep in step with senses.js
     // Layers: 0 everything, 1 your own body (only mirrors show it), 2 names (mirrors leave them out)
     const OWN = 1, NAMES = 2;
     const PLAYER_RADIUS = 0.4;
@@ -483,7 +485,9 @@
       if (withDoor) {
         const books = makeBookshelf(rng);
         books.position.set(BOOKS.z, 0, WALL_T);
-        group.add(makeDoor(), books);
+        const table = makeDesk();
+        table.position.set(TABLE.z, 0, WALL_T);
+        group.add(makeDoor(), books, table);
       }
 
       // Engaged column shafts rising to the vault ribs at each bay division.
@@ -858,11 +862,11 @@
       const talk = e.key === 'Enter' && !e.repeat && !onButton;
       if (isOpen(menu) && (talk || e.code === 'KeyE') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
       if (talk && joined && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
-      if (e.code === 'KeyE' && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { pressE(); return; }
+      if (e.code === 'KeyE' && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); pressE(); return; }
       if (e.code === 'KeyQ' && !e.repeat && myId && !typing && !asking() && !isOpen(menu) && !e.ctrlKey && !e.metaKey && !e.altKey) { openWheel(); return; }
       if (e.code === 'Space' && document.pointerLockElement) e.preventDefault();
       const nth = card && /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-      if (nth) { pick(card.choices[nth[1] - 1]); return; }
+      if (nth) { e.preventDefault(); pick(card.choices[nth[1] - 1]); return; }
       keys[e.code] = true;
     });
     document.addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyQ') closeWheel(true); });
@@ -870,16 +874,21 @@
     // ---------- chat ----------
     const chatLog = document.getElementById('chat-log');
     const chatInput = document.getElementById('chat-input');
-    let typing = false;
+    let typing = false, writes = null; // writes: what the line is for, when it isn't something to say
+    const SAY = chatInput.placeholder;
 
-    function openChat() {
+    function openChat(instead = null) {
       typing = true;
+      writes = instead;
+      chatInput.placeholder = instead ? instead.ask : SAY;
+      chatInput.maxLength = instead ? instead.most : 500;
       for (const k in keys) keys[k] = false; // stop walking while typing
       chatInput.style.display = 'block';
       chatInput.focus();
     }
     function closeChat() {
       typing = false;
+      writes = null;
       chatInput.value = '';
       chatInput.style.display = 'none';
       chatInput.blur();
@@ -889,7 +898,8 @@
       if (e.key === 'Enter') {
         if (e.repeat || e.isComposing) return; // still held down from opening it, or choosing a letter
         const text = chatInput.value.trim();
-        if (text.startsWith('/')) slash(text);
+        if (writes) { if (text) writes.then(text); }
+        else if (text.startsWith('/')) slash(text);
         else if (text && myId) socket.emit('say', { text });
         closeChat();
       } else if (e.key === 'Escape') {
@@ -1138,12 +1148,19 @@
       if (way.d <= 2.7 && way.angle <= 40 && (!best || way.angle < best.angle)) best = { at: 'door', label: 'Door', angle: way.angle };
       const shelf = off(ROOM_HALF, BOOKS.z);
       if (shelf.d <= 2.7 && shelf.angle <= 40 && (!best || shelf.angle < best.angle)) best = { at: 'books', label: 'Bookshelf', angle: shelf.angle };
+      const table = off(ROOM_HALF, TABLE.z);
+      if (table.d <= 2.7 && table.angle <= 40 && (!best || table.angle < best.angle)) best = { at: 'desk', label: 'Writing desk', angle: table.angle };
+      if (best && best.angle <= 25) return best;
+      const stone = stoneAhead(camera.position, camera.getWorldDirection(new THREE.Vector3()), bare), mark = stone && markAt(stone, [...chalked.values()].map((c) => c.mark));
+      if (mark) return { at: `chalk ${mark.id}`, label: 'Chalk writing' };
       if (best) return best;
       for (const [far, along, turned] of [[ROOM_HALF + p.z, p.x, 0], [ROOM_HALF - p.z, p.x, Math.PI], [ROOM_HALF - p.x, p.z, -Math.PI / 2]]) {
+        if (stone && stone.on === 'floor') break; // looking down
         const pane = Math.min(...[-10, 0, 10].map((k) => Math.abs(along - k)));
         if (far <= 4.4 && pane <= 1.35 && Math.abs(shortestAngle(ry, turned)) * DEG <= 50) return { at: 'mirror', label: 'Your reflection' };
       }
-      return null;
+      if (!seat && ROOM_HALF + p.x <= 4.4 && Math.min(...[-10, 0, 10].map((k) => Math.abs(p.z - k))) <= 1.35 && Math.abs(shortestAngle(ry, Math.PI / 2)) * DEG <= 50 && !(stone && stone.on === 'floor')) return { at: 'window', label: 'Window' };
+      return stone ? { at: 'chalk', label: 'Write in chalk', spot: stone } : null;
     }
     function closeCard() { card = null; cardEl.style.display = 'none'; }
     function ask(what, then) {
@@ -1158,8 +1175,10 @@
       if (card) { closeCard(); return; }
       const t = inFront();
       if (!t) return;
+      if (t.at === 'chalk') { writeIn({ at: 'chalk', spot: { on: t.spot.on, x: t.spot.x, z: t.spot.z, along: t.spot.along, y: t.spot.y } }, `Write on the ${t.spot.on === 'floor' ? 'floor' : 'wall'} in chalk (Enter to write it, or to stop when empty)`, 120); return; }
       ask({ at: t.at }, (answer) => showCard(t.at, answer));
     }
+    function writeIn(what, how, most) { openChat({ ask: how, most, then: (text) => ask({ ...what, text }, (answer) => addNote(answer.text)) }); }
     function showCard(at, { title, text, choices, book }) {
         if (typing || asking() || isOpen(menu)) return;
         const p = controls.getObject().position;
@@ -1180,8 +1199,13 @@
     function pick(choice) {
       if (!choice || !card) return;
       const { at } = card;
-      if (at !== 'books' || !choice.act) closeCard(); // a book stays open while the page turns
-      if (choice.act) ask({ at, act: choice.act }, (answer) => (answer.title ? showCard(at, answer) : addNote(answer.text)));
+      if (choice.ask) { closeCard(); writeIn({ at, act: choice.act }, choice.ask, choice.most); return; }
+      if (!['books', 'desk'].includes(at) || !choice.act) closeCard(); // a book stays open while the page turns
+      if (choice.act) ask({ at, act: choice.act }, (answer) => {
+        if (answer.title) { showCard(at, answer); return; }
+        if (answer.seat) seat = answer.seat;
+        addNote(answer.seat ? `${answer.text} Walk to get up.` : answer.text);
+      });
     }
 
     // ---------- emotes: /wave in the chat, or hold Q, point with the mouse and let go
@@ -1250,6 +1274,23 @@
       socket.emit('emote', { how: 'jump' }, () => {});
     }
 
+    // Chalk, as the world has it
+    const chalked = new Map(); // id -> { mark, mesh }
+    let bare = null;           // where the walls can be written on
+    const rub = (id) => { const c = chalked.get(id); if (c) { eraseChalk(c.mesh); chalked.delete(id); } };
+    const mark = (m) => { rub(m.id); const mesh = drawChalk(m); scene.add(mesh); chalked.set(m.id, { mark: m, mesh }); };
+    socket.on('chalk', ({ add, gone }) => { for (const id of gone || []) rub(id); if (add) mark(add); });
+
+    // Sitting on a window sill: you stay there until you walk or jump.
+    let seat = null; // { sx, sz: where your body is, ry }
+    const SEATED = 1.24; // how high your eyes are then
+    function getUp(p) {
+      p.x = seat.x - Math.sin(seat.ry) * 0.6; p.z = seat.z - Math.cos(seat.ry) * 0.6;
+      seat = null;
+      sendPlace();
+      socket.emit('interact', { at: 'stand' }, () => {});
+    }
+
     // The candles, as the world has them; the light fades up and down.
     let lit = true, glow = 1;
     socket.on('candles', (now) => { lit = now.lit; });
@@ -1274,6 +1315,14 @@
       if (doing.how === 'jump') group.position.y = height(doing.t);
       const on = g.gesture ? g.gesture(doing.how, doing.t) : doing.t < HOP;
       if (!on) g.doing = null;
+    }
+
+    function seated(group, q, looks) { // legs down, and the head turned the way they look
+      const g = group.userData;
+      if (!q && !g.sat) return;
+      g.sat = !!q;
+      g.sit?.(g.sat);
+      if (q && g.head) g.head.rotation.y += Math.max(-1.2, Math.min(1.2, shortestAngle(q.ry, looks)));
     }
 
     // ---------- networking ----------
@@ -1318,6 +1367,10 @@
 
     socket.on('welcome', ({ id, name, avatar, room }) => {
       lit = room.lit;
+      bare = room.bare;
+      seat = null;
+      for (const id of [...chalked.keys()]) rub(id);
+      for (const m of room.chalk) mark(m);
       closeCard();
       mine = avatar;
       wear();
@@ -1340,7 +1393,7 @@
         if (a.id === myId) continue;
         if (remotes.has(a.id) && lookKey(remotes.get(a.id).data) !== lookKey(a)) removeRemote(a.id); // they chose another body
         if (!remotes.has(a.id)) addRemote(a);
-        else { const r = remotes.get(a.id); r.target.set(a.x, a.y, a.z); r.targetRy = a.ry; }
+        else { const r = remotes.get(a.id); r.target.set(a.x, a.y, a.z); r.targetRy = a.ry; r.data = a; }
       }
       for (const id of [...remotes.keys()]) if (!seen.has(id)) removeRemote(id);
       renderList(list);
@@ -1413,7 +1466,8 @@
       const time = clock.elapsedTime;
 
       const p = controls.getObject().position;
-      if (controls.isLocked) {
+      if (seat && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.Space)) { getUp(p); keys.Space = false; }
+      if (controls.isLocked && !seat) {
         const forward = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
         const right = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
         if (forward || right) {
@@ -1436,8 +1490,10 @@
       // Collision: room boundaries, the bookshelf and the candle stand.
       p.x = Math.max(-limit, Math.min(limit, p.x));
       p.z = Math.max(-limit, Math.min(limit, p.z));
-      const inX = p.x - (limit - SHELF.d), inZ = SHELF.w / 2 + PLAYER_RADIUS - Math.abs(p.z - BOOKS.z);
-      if (inX > 0 && inZ > 0) { if (inX <= inZ) p.x -= inX; else p.z += p.z < BOOKS.z ? -inZ : inZ; }
+      for (const [z, w, deep] of [[BOOKS.z, SHELF.w, SHELF.d], [TABLE.z, DESK.w, DESK.d]]) {
+        const inX = p.x - (limit - deep), inZ = w / 2 + PLAYER_RADIUS - Math.abs(p.z - z);
+        if (inX > 0 && inZ > 0) { if (inX <= inZ) p.x -= inX; else p.z += p.z < z ? -inZ : inZ; }
+      }
       const d = Math.hypot(p.x, p.z), minD = STAND_RADIUS + PLAYER_RADIUS;
       if (d < minD) {
         const k = d > 1e-4 ? minD / d : 0;
@@ -1446,15 +1502,19 @@
       if (hopping !== null) { hopping += dt; if (hopping >= HOP) hopping = null; }
       else if (keys.Space && controls.isLocked && !typing) hop();
       p.y = EYE_HEIGHT + (hopping === null ? 0 : height(hopping));
+      if (seat) p.set(seat.sx, SEATED, seat.sz);
 
       // Smoothly interpolate remote avatars toward their latest known position.
       const t = 1 - Math.exp(-12 * dt);
       for (const r of remotes.values()) {
-        r.group.position.lerp(r.target, t);
-        r.group.rotation.y += shortestAngle(r.group.rotation.y, r.targetRy) * t;
-        r.group.userData.live?.(time);
+        const q = r.data.seat, g = r.group.userData;
+        if (q) r.group.position.lerp(new THREE.Vector3(q.sx, -(g.seated || 0.35), q.sz), t);
+        else r.group.position.lerp(r.target, t);
+        r.group.rotation.y += shortestAngle(r.group.rotation.y, q ? q.ry : r.targetRy) * t;
+        g.live?.(time);
         stride(r.group, dt);
         gesturing(r.group, dt);
+        seated(r.group, q, r.targetRy);
       }
       if (made) { // on the stage of the body maker: walking on the spot, slowly turning
         made.rotation.y += dt * 0.5;
@@ -1499,11 +1559,12 @@
       // Your own body follows you, for the mirrors only. A mirror fades in as you come near, and costs nothing from afar.
       if (ownBody) {
         const p = controls.getObject().position;
-        ownBody.position.set(p.x, 0, p.z);
-        ownBody.rotation.y = heading();
+        ownBody.position.set(p.x, seat ? -(ownBody.userData.seated || 0.35) : 0, p.z);
+        ownBody.rotation.y = seat ? seat.ry : heading();
         ownBody.userData.live?.(time);
         stride(ownBody, dt);
         gesturing(ownBody, dt);
+        seated(ownBody, seat, heading());
       }
       if (card && Math.hypot(p.x - card.x, p.z - card.z) > 0.8) closeCard(); // walked on
       const ahead = myId && !card && !wheel && !typing && !asking() && !isOpen(menu) ? inFront() : null;

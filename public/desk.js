@@ -1,0 +1,52 @@
+// The writing desk: dark oak, with a lamp, an inkwell, a quill and an open book. It stands with its back to z = 0 and faces +z.
+// senses.js tells nems the same in words (`desk`): keep the two in step.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const DESK = { w: 1.5, d: 0.7 };
+
+export function makeDesk() {
+  const all = new THREE.Group(), parts = [], c = new THREE.Color();
+  function add(g, color, x, y, z) {
+    if (g.index) g = g.toNonIndexed();
+    g.translate(x, y, z);
+    c.set(color);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
+    parts.push(g);
+  }
+  const box = (w, h, d, color, x, y, z) => add(new THREE.BoxGeometry(w, h, d), color, x, y, z);
+  const OAK = 0x5a3a22, DARK = 0x3a2415, BRASS = 0xb08a3a, { w, d } = DESK, mid = 0.2 + (d - 0.2) / 2;
+  box(w, 0.05, d, OAK, 0, 0.8, d / 2);
+  box(w - 0.12, 0.14, d - 0.26, DARK, 0, 0.705, mid);
+  for (const x of [-0.34, 0.34]) { box(0.56, 0.1, 0.02, OAK, x, 0.705, d - 0.02); add(new THREE.SphereGeometry(0.018, 8, 6), BRASS, x, 0.705, d); }
+  for (const x of [-(w / 2) + 0.07, w / 2 - 0.07]) {
+    for (const z of [0.27, d - 0.07]) add(new THREE.CylinderGeometry(0.036, 0.026, 0.64, 8), OAK, x, 0.32, z);
+    box(0.035, 0.035, d - 0.34, DARK, x, 0.16, mid);
+  }
+  box(w - 0.14, 0.035, 0.035, DARK, 0, 0.16, mid);
+  // the open book, a little toward whoever stands there
+  box(0.56, 0.018, 0.36, 0x54301c, 0, 0.835, 0.44);
+  for (const s of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.262, 0.026, 0.33).rotateZ(s * 0.07), 0xd9c9a4, s * 0.134, 0.856, 0.44);
+    for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(0.19 - (i % 3) * 0.02, 0.001, 0.004).rotateZ(s * 0.07), 0x8a7a5c, s * 0.134, 0.8705, 0.33 + i * 0.035);
+  }
+  add(new THREE.CylinderGeometry(0.034, 0.042, 0.055, 10), 0x1c2030, 0.42, 0.852, 0.36);
+  add(new THREE.ConeGeometry(0.016, 0.26, 5).rotateZ(-0.5), 0xd8d2c4, 0.475, 0.98, 0.36);
+  // the lamp
+  add(new THREE.CylinderGeometry(0.05, 0.07, 0.03, 14), BRASS, -0.52, 0.84, 0.3);
+  add(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 8), BRASS, -0.52, 0.91, 0.3);
+  add(new THREE.SphereGeometry(0.05, 14, 10).scale(1, 0.7, 1), BRASS, -0.52, 0.98, 0.3);
+
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+  material.onBeforeCompile = (shader) => { // a little of its own color, as on the bookshelf
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(0.12, 0.1, 0.08);');
+  };
+  const body = new THREE.Mesh(mergeGeometries(parts), material);
+  body.castShadow = body.receiveShadow = true;
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8).scale(1, 2, 1), new THREE.MeshBasicMaterial({ color: 0xffd58a, toneMapped: false }));
+  flame.position.set(-0.52, 1.06, 0.3);
+  const light = new THREE.PointLight(0xffb060, 1.5, 6, 1.8);
+  light.position.set(-0.45, 1.22, 0.42);
+  all.add(body, flame, light);
+  return all;
+}

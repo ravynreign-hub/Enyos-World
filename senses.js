@@ -14,7 +14,9 @@ const BODY = 0.4;
 const REACH = 2.8;          // near enough to do something with the candles, or with someone
 const DOOR = { x: HALF, z: -3.2, goal: [13, -3.2] }; // in the east wall, between two windows
 const BOOKS = { x: HALF, z: 6.85, goal: [13.2, 6.85], half: 1.25, deep: 0.47 }; // the bookshelf, against the east wall. public/index.html has the same
-const room = { lit: true }; // what can change in here: the candles
+const DESK = { x: HALF, z: 3.1, goal: [13.1, 3.1], half: 0.75, deep: 0.7 }; // the writing desk, between the bookshelf and the middle window
+// What can change in here: the candles, what is written in chalk, and the lines in the book on the desk (writing.js)
+const room = { lit: true, chalk: [], desk: [] };
 
 // What is said about someone's figure. -> { near, far, self, glass } or undefined
 const figure = (o) => (o.look === 'made' ? design.words(o.design, COLOR_WORDS[o.color] || 'grey') : LOOKS[o.look]);
@@ -35,6 +37,25 @@ const nearest = (v) => PANES.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v)
 const GLASS = 0.5;          // the panes sit this deep in the wall
 const NUMBER = ['no', 'one', 'two', 'three'];
 const COMPASS = { north: 0, west: Math.PI / 2, south: Math.PI, east: -Math.PI / 2 };
+
+// The bare stone of each wall that can be written on: between windows, pillars, door and furniture.
+const STRIPS = [[-14.5, -11.75], [-8.25, -5.45], [-4.55, -1.75], [1.75, 4.55], [5.45, 8.25], [11.75, 14.5]];
+const BARE = { north: STRIPS, south: STRIPS, west: STRIPS, east: [STRIPS[0], STRIPS[1], STRIPS[5]] };
+const onWall = (wall, along) => WALLS[wall].at(along);
+function bareFloor(x, z) {
+  if (Math.abs(x) > 14.7 || Math.abs(z) > 14.7 || Math.hypot(x, z) < STAND.radius + 0.05) return false;
+  return ![BOOKS, DESK].some((f) => Math.abs(z - f.z) < f.half + 0.05 && x > HALF - f.deep - 0.05);
+}
+
+// The window sills are low and deep enough to sit on, two to each window, on either side of the stone bar.
+const OUT = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
+function seats(wall) {
+  const [nx, nz] = OUT[wall];
+  return PANES.flatMap((c) => [c - 0.72, c + 0.72]).map((k) => ({
+    wall, x: nx ? nx * 14.6 : k, z: nz ? nz * 14.6 : k,          // where they are, for the world
+    sx: nx ? nx * 14.92 : k, sz: nz ? nz * 14.92 : k, ry: Math.atan2(nx, nz), // where their body is drawn, with their back to the glass
+  }));
+}
 
 // Where a point is, for someone at `me`: how far, and at what angle (0 ahead, positive to the right).
 function from(me, x, z) {
@@ -136,6 +157,24 @@ const SIGHTS = {
   stars: { east: 'A few first stars, small and white, in the dark blue over the hills.' },
   hills: { east: 'Low hills, far off, with a dark line of trees on them.' },
 };
+const desk = (d) => {
+  if (d > 4.5) return 'A small writing desk with a lamp burning on it.';
+  const n = room.desk.length;
+  return `A small writing desk of dark oak. On it are a brass lamp with a steady little flame, an inkwell, a quill, and a thick book lying open. ${n ? `${n === 1 ? 'One line has' : `${n} lines have`} been written in it.` : 'Its pages are blank.'}`;
+};
+// The lines in the book on the desk, the newest last.
+const lines = (from, to) => room.desk.slice(from, to).map((l) => `"${l.text}" (${l.name})`).join('\n');
+
+// Chalk near enough to read is read; from farther off you only see that it is there.
+const surface = (m) => (m.on === 'floor' ? 'on the floor' : `on the ${m.on} wall`);
+const readable = (me, m) => from(me, m.x, m.z).d <= 5.5;
+const written = (me, m) => { const { d, angle } = from(me, m.x, m.z); return `In chalk ${surface(m)}, ${where(angle)}, ${far(d)}: "${m.text}"`; };
+function chalked(me, wide) {
+  const seen = room.chalk.map((m) => ({ m, ...from(me, m.x, m.z) })).filter((o) => o.d < 1 || Math.abs(o.angle) <= wide).sort((a, b) => a.d - b.d);
+  const near = seen.filter((o) => readable(me, o.m)), rest = seen.length - Math.min(6, near.length);
+  return [...near.slice(0, 6).map((o) => written(me, o.m)), ...(rest ? [`${near.length ? 'More is' : 'Something is'} written in chalk ${near.length > 6 ? 'around you' : 'farther off'}${near.length ? '' : `, ${where(seen[0].angle)}`}. ${near.length > 6 ? 'To read it: look at chalk' : 'You would have to go closer to read it.'}`] : [])];
+}
+
 const outside = (wall, d) => (d <= 6 ? OUTSIDE[wall] : wall === 'west' ? 'Behind the glass is the evening sky, gold and rose. Up close you could see what lies below it.'
   : 'Behind the glass it is dusk. Up close you could see more.');
 
@@ -171,13 +210,13 @@ function person(me, o, turning) {
   if (how === 'edge') return `Someone is at the edge of your sight, ${where(angle)}.`;
   if (how === 'far') return `Someone is far off, ${where(angle)}, too far to make out who.`;
   const theirs = Math.abs(from(o, me.x, me.z).angle);
-  return `${o.name} is ${where(angle)}, ${far(d)}, ${theirs <= 35 ? 'facing you' : theirs >= 125 ? 'with their back to you' : 'looking another way'}.`;
+  return `${o.name} is ${where(angle)}, ${far(d)},${o.seat ? ' sitting on the window sill,' : ''} ${theirs <= 35 ? 'facing you' : theirs >= 125 ? 'with their back to you' : 'looking another way'}.`;
 }
 
 // The whole view from here, or all the way around.
 function view(me, others, turning = false) {
   const wide = turning ? 180 : CLEAR;
-  const out = [`${turning ? 'You turn slowly on the spot, all the way around. At the end you' : 'You'} are facing ${compass(me.ry)}${inSunlight(me) ? ', standing in colored light from a west window' : ''}.`];
+  const out = [`${turning ? 'You turn slowly on the spot, all the way around. At the end you' : 'You'} are ${me.seat ? `sitting on the sill of the ${me.seat.wall} window, ` : ''}facing ${compass(me.ry)}${inSunlight(me) ? ', standing in colored light from a west window' : ''}.`];
   const c = from(me, STAND.x, STAND.z);
   if (Math.abs(c.angle) <= wide) out.push(`${upper(where(c.angle))}, ${far(c.d)}: ${lower(candles(c.d))}`);
   for (const [name, w] of Object.entries(WALLS)) {
@@ -191,6 +230,9 @@ function view(me, others, turning = false) {
   if (Math.abs(way.angle) <= wide) out.push(`${upper(where(way.angle))}, ${far(way.d)}, between two windows of the east wall: a pointed door of dark wood, closed.`);
   const books = from(me, BOOKS.x, BOOKS.z);
   if (Math.abs(books.angle) <= wide) out.push(`${upper(where(books.angle))}, ${far(books.d)}, against the east wall: a tall bookshelf of dark oak, full of books.`);
+  const table = from(me, DESK.x, DESK.z);
+  if (Math.abs(table.angle) <= wide) out.push(`${upper(where(table.angle))}, ${far(table.d)}, against the east wall: a small writing desk with a lamp burning on it.`);
+  out.push(...chalked(me, wide));
   // The pools of light lie on the floor from a third of the way in, all the way to the east wall.
   const pools = [-11, -6, 2, 10].map((x) => from(me, x, -0.14 * (x + HALF))).some((s) => Math.abs(s.angle) <= wide);
   if (pools) out.push('Long pools of colored light lie across the stone floor.');
@@ -233,6 +275,11 @@ function thing(word, me) {
   if (/^(?:candles?|candle ?stand|candlelight|stand|flames?|middle|cent(?:er|re))$/.test(w)) return { name: 'candles', x: STAND.x, z: STAND.z, stop: 1.5 };
   if (/^(?:(?:closed|locked|wooden|oak|old|dark|pointed) )*(?:doors?|doorway|door ?handle|handle|latch|iron ring|keyhole|exit|way out)$/.test(w)) return { name: 'door', door: true, ...DOOR };
   if (/^(?:(?:tall|dark|oak|old|my|your|enyo's) )*(?:book ?(?:shelf|shelves|case)|shelf|shelves|books?|library)$/.test(w)) return { name: 'bookshelf', shelf: true, ...BOOKS };
+  if (/^(?:(?:writing|small|oak) )*(?:desk|table|lectern|desk book|ink(?:well)?|quill|lamp)$/.test(w)) return { name: 'desk', desk: true, ...DESK };
+  if (me && /^(?:(?:the )?(?:chalk|writing|written)(?: writing| words)?|words|scribbles?|marks?)$/.test(w)) {
+    const m = [...room.chalk].sort((a, b) => from(me, a.x, a.z).d - from(me, b.x, b.z).d)[0];
+    return m ? { name: 'chalk', chalk: true, x: m.x, z: m.z, stop: 1.3 } : null;
+  }
   const wall = /^(north|south|east|west)(?:ern)?(?: (?:wall|windows?|side))?$/.exec(w);
   if (wall) { // the window of that wall which is closest to them
     const side = WALLS[wall[1]], c = me ? nearest(wall[1] === 'north' || wall[1] === 'south' ? me.x : me.z) : 0;
@@ -242,7 +289,7 @@ function thing(word, me) {
     return thing(darkWall(me), me);
   }
   if (/^(?:windows?|stained glass|sunset|sun)$/.test(w)) return thing('west windows');
-  if (me && /^(?:out|outside|outdoors|view|valley|landscape|scenery|out (?:of )?(?:the )?windows?)$/.test(w)) return { ...thing(`${compass(me.ry)} windows`, me), out: true }; // the side they face
+  if (me && /^(?:out|outside|outdoors|view|valley|landscape|scenery|out (?:of )?(?:the )?windows?)$/.test(w)) return { ...thing(`${me.seat ? me.seat.wall : compass(me.ry)} windows`, me), out: true }; // the side they face, or sit at
   const far = /^(?:(river|water)|(cliffs?|rocks?)|(trees?|woods?|forest|firs?)|(grass(?:land)?|fields?|meadow)|(sky|clouds?)|(stars?)|(hills?))$/.exec(w);
   if (me && far) { // seen through the window they are at, or else the one they face
     const what = Object.keys(SIGHTS)[far.slice(1).findIndex(Boolean)], from = Object.keys(SIGHTS[what]);
@@ -261,19 +308,21 @@ function describe(me, t, others = []) {
   if (t.name === 'candles') return candles(d);
   if (t.door) return door(d);
   if (t.shelf) return shelf(d);
+  if (t.desk) return desk(d);
+  if (t.chalk) return room.chalk.filter((m) => readable(me, m)).sort((a, b) => from(me, a.x, a.z).d - from(me, b.x, b.z).d).map((m) => written(me, m)).join('\n') || `Something is written there in chalk, ${far(d)}. You would have to go closer to read it.`;
   if (t.light) return `Where the west windows shine in, red, blue, green and amber lie across the flagstones in long shapes. Dust drifts in the beams.${inSunlight(me) ? ' You are standing in it.' : ''}`;
   const back = t.wall === 'west' ? '' : `\n${reflection(me, t.wall, others) || 'From here the glass gives nothing back. Up close, in front of one of the windows, it would.'}`;
   if (t.out) return t.sight && d <= 6 ? `Through the glass: ${lower(SIGHTS[t.sight][t.wall])}` : outside(t.wall, d);
   return `${upper(windows(t.wall, 3, d))}. ${outside(t.wall, d)}${back}`;
 }
 
-// Out of the candle stand and the bookshelf, and inside the walls.
+// Out of the candle stand, the bookshelf and the desk, and inside the walls.
 function placed(x, z) {
   const lim = HALF - BODY, least = STAND.radius + BODY;
   x = Math.min(lim, Math.max(-lim, x));
   z = Math.min(lim, Math.max(-lim, z));
   const d = Math.hypot(x, z);
-  if (Math.abs(z - BOOKS.z) < BOOKS.half + BODY) x = Math.min(x, HALF - BOOKS.deep - BODY);
+  for (const f of [BOOKS, DESK]) if (Math.abs(z - f.z) < f.half + BODY) x = Math.min(x, HALF - f.deep - BODY);
   if (d < least) [x, z] = d > 1e-4 ? [(x * least) / d, (z * least) / d] : [0, least];
   return [x, z];
 }
@@ -295,4 +344,4 @@ function who(me, others) {
   return `You look all the way around for people.\n${near.length ? near.map((o) => person(me, o, true)).join('\n') : 'You see nobody else in the room.'}`;
 }
 
-module.exports = { who, room, OUTSIDE, DOOR, door, BOOKS, LIBRARY, shelf, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };
+module.exports = { who, room, OUTSIDE, DOOR, door, BOOKS, LIBRARY, shelf, DESK, desk, lines, BARE, bareFloor, onWall, seats, surface, written, compass, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route };

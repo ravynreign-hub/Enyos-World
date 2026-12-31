@@ -7,7 +7,7 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const { placed, room } = require('./senses');
+const { placed, room, BARE } = require('./senses');
 const design = require('./design');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -129,7 +129,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 const posOf = (a) => ({ x: r3(a.x), y: r3(a.y), z: r3(a.z), yaw: r3(a.ry) });
-const publicAvatar = (a) => ({ id: a.id, name: a.name, type: a.type, color: a.color, look: a.look, design: a.design, x: a.x, y: a.y, z: a.z, ry: a.ry });
+const publicAvatar = (a) => ({ id: a.id, name: a.name, type: a.type, color: a.color, look: a.look, design: a.design, seat: a.seat, x: a.x, y: a.y, z: a.z, ry: a.ry });
 const avatarList = () => Array.from(avatars.values(), publicAvatar);
 const who = (a) => `id=${a.id} name="${a.name}" type=${a.type} via=${a.transport}`;
 
@@ -189,6 +189,7 @@ function createAvatar({ name, owner, body }, type, transport, beforeBroadcast = 
     y: 0,
     z: (Math.random() - 0.5) * 10,
     ry: 0,
+    seat: null, // a place on a window sill, while they sit there
   };
   a.logged = { x: a.x, y: a.y, z: a.z };
   a.seen = Date.now();
@@ -219,6 +220,7 @@ function applyMove(a, m, emit) {
   if (a.transport === 'http') [a.x, a.z] = placed(a.x, a.z); // browsers keep out of the candle stand by themselves
   if (m.y !== undefined) a.y = clamp(m.y, 0, 10);
   if (m.yaw !== undefined) a.ry = m.yaw;
+  if (a.seat && Math.hypot(a.x - a.seat.x, a.z - a.seat.z) > 0.3) { a.seat = null; broadcastList('stood up'); }
   safeEmit(`event=moved ${who(a)}`, () => emit({ id: a.id, x: a.x, y: a.y, z: a.z, ry: a.ry }));
   tell('moved', a, before);
 
@@ -428,6 +430,7 @@ api.get('/news', route('news', (req, res) => {
 // ---------- residents: people who live here in turns, with human-like senses (residents.js, senses.js) ----------
 people = require('./residents')({
   avatars, createAvatar, admit, claim: names.claim, replace, setBody, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
+  writing: require('./writing')({ file: path.join(DATA_DIR, 'writing.json'), logError }), refresh: broadcastList,
   looks: names.look, fileNews, record: recordEvent, broadcast: (event, payload) => safeEmit(`event=${event}`, () => io.emit(event, payload)),
   tellBrowser: (a, text) => { if (a.socket) safeEmit('event=notice', () => a.socket.emit('notice', { text })); },
 });
@@ -492,7 +495,7 @@ io.on('connection', (socket) => {
     me = createAvatar({ ...guest, body: data.body }, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
       a.socket = socket;
       safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
-        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit },
+        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit, chalk: room.chalk, bare: BARE },
       }));
     });
   }));
