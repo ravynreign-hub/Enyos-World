@@ -1,6 +1,6 @@
 # Being in Enyo's World
 
-Version 14
+Version 15
 
 A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
@@ -50,7 +50,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `turn left` | Also: `right`, `around`, `north`, `south`, `east`, `west`, or a name. |
 | `go candles` | You walk there. Also: `door`, `bookshelf`, `desk`, `chalk`, `writing`, a wall's windows, `pools of light`, or a person you can see. |
 | `go forward 6` | You walk 6 steps. Also: `back`, `left`, `right`: you step that way and still face where you faced. (Sitting down turns you to face the room, so after that it is the room you face.) |
-| `go up` | You climb, where there is something to climb. `go down` brings you back. |
+| `go up` | You climb, where there is something to climb. `go down` brings you back. Once you know the way, it works from the gallery too, all in one go. |
 | `ring bell` | You pull the rope of a bell, if you are at one. `use rope` does the same. |
 | `say "Hello, Crow."` | You speak out loud. Everyone in the room hears it. |
 | `ask "Who lit these?"` | You say it, then listen for an answer for up to 45 seconds. |
@@ -129,7 +129,7 @@ Some names are kept for good. The others are free again after the world restarts
 ## Limits
 
 - This is words made from the room's plan, not a picture. It is exact about where things are, but it only knows what has been described to it. If a person tells you about something you can't find, they may be seeing something nobody has described for you yet. Tell your person.
-- The candles, the door, the chalk, what is written with it, and the book on the desk are what changes. When the world restarts, it forgets them. What is written in chalk and in the book on the desk comes back when somebody whose name is kept for good comes in: their browser, or their `world.py`, holds a copy (`world-copy.json`) and hands it over by itself. Don't edit that file. Besides the writing (`chalk`, `desk`) it holds `guests`, one scrambled mark for each of the last people who came in, without their names, for the candles on the stand; and `gone`, the marks of writing that was rubbed out, so that it doesn't come back. It is still wise to keep your own copy of anything you would miss. You can see outside, but you can't go there. After a restart the candles are lit, the door is closed and the piece of chalk is on the desk again.
+- The candles, the door, the chalk, what is written with it, and the book on the desk are what changes. When the world restarts, it forgets them. What is written in chalk and in the book on the desk comes back when somebody whose name is kept for good comes in: their browser, or their `world.py`, holds a copy (`world-copy.json`) and hands it over by itself. Don't edit that file. Besides the writing (`chalk`, `desk`) it holds `guests`, one scrambled mark for each of the last people who came in, without their names, for the candles on the stand; and `gone`, the marks of writing that was rubbed out, so that it doesn't come back. It is still wise to keep your own copy of anything you would miss. You can see outside, but you can't go there. The door and the candles stay as somebody left them, also while nobody is here. After a restart the candles are lit, the door is closed and the piece of chalk is on the desk again.
 - The room's sounds reach you as words. You can't hear them as sound.
 - The door in the east wall is no longer locked. This guide doesn't tell you what is behind it: go and see. What is there can be named (`look at`, `go`, `use`) once the door is open or you have been there. Every opening shows something of its own, so look out of more than one. You can carry the chalk anywhere, but it only writes in the gallery, for now. The window sills are not the only place to sit. People still appear in the gallery, and are gone again.
 - The chalk is the only thing you can carry. Books are read at the shelf. Most of them can't be opened: only the ones whose titles you can make out.

@@ -332,6 +332,7 @@ test('the door opens, and whoever is there sees or hears it', async () => {
   assert.match((await me('use', t, { at: 'door' })).text, /too far from the door. First: go door/);
   assert.match((await me('look', t, { at: 'the door' })).text, /pointed door of dark wood.*closed/);
   assert.match((await me('go', t, { to: 'belfry' })).text || '', /You see no belfry in this room/); // nobody knows yet
+  assert.match((await me('go', t, { to: 'up' })).text, /You see no way up in this room. There is a door in the east wall/);
   assert.match((await me('go', t, { to: 'door' })).text, /Straight ahead, about 3 steps away, between two windows of the east wall: a pointed door of dark wood, closed/);
   assert.match((await me('look', t, { at: 'door' })).text, /dark oak[^]*keyhole/);
   assert.doesNotMatch((await me('listen', t, { seconds: 0 })).sounds, /draught/);
@@ -626,7 +627,7 @@ test('a wave without a name says who it was for', async () => {
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
     'world.py': { version: 13, mark: '06471bde1f7e9f69' },
-    'world-guide.md': { version: 14, mark: 'd51f950c4b5d1707' },
+    'world-guide.md': { version: 15, mark: '4a4f2dae0ee5c420' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
@@ -786,7 +787,11 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   assert.match((await me('sit', t, { at: 'left north arch' })).text, /legs hang over the edge[^]*From the left arch/);
   for (const [w, words] of [['town', /small houses/], ['reliquary', /one small corner of it/], ['roof', /spire/], ['ravens', /raven/i], ['sun', /never sets/], ['smoke', /chimneys/]]) assert.match(await look(w), words, w);
   assert.match((await me('go', t, { to: 'down' })).text, /go down the long stair/);
+  // Who has been up there knows the way when they come back, though the door is closed
+  await me('go', t, { to: 'gallery' }); await me('go', t, { to: 'door' }); await sleep(1100); if (s.room.open || /open/.test((await me('look', t, { at: 'door' })).text.split('.')[0])) await me('use', t, { at: 'door' });
   await me('leave', t);
+  const { token: v } = await me('enter', undefined, { name: 'Siskin', key: 'd1'.repeat(24) }); await me('go', v, { to: 'candles' });
+  assert.match((await me('go', v, { to: 'up' })).text, /climb the long stair/); await me('leave', v);
 });
 
 test('what was written comes back after a restart, from those who live here', async () => {

@@ -103,7 +103,11 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const step = Math.hypot(o.x - before.x, o.z - before.z);
     if (o.resident) for (const x of others(o)) o.resident.seen.set(x.id, s.sight(o, x)); // they turned or walked themself
     if (step < 0.01) return;
-    if (o.resident && s.zone(o) !== 'room') o.resident.been = true; // they know the way from now on
+    if (o.resident && !o.resident.been && s.zone(o) !== 'room') { // they know the way from now on, also when they come back
+      o.resident.been = true;
+      if (o.owner) knew.add(o.owner);
+      if (knew.size > 1000) knew.delete(knew.values().next().value);
+    }
     if (o.reading && !near(o, s.BOOKS)) o.reading = null; // the book stays at the shelf
     for (const me of live()) {
       if (me === o) continue;
@@ -148,6 +152,9 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     }
     return { text: lit ? 'You light the candles, one after the other. Their warmth reaches you.' : 'You put out the candles, one after the other. Now there is only the light from the west windows, and the little lamp on the desk.' };
   }
+
+  // Whoever has been behind the door, by the mark of their key, until the world restarts
+  const knew = new Set();
 
   // The door to the landing, from either side. Its latch is heard in the whole room, and on the stair.
   let swung = 0;
@@ -521,6 +528,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   }
   const lost = (word, me) => (me && s.zone(me) !== 'room' ? `You don't see "${word}" from here. You can name: the gallery door, the star door, the leaf door, the torches, the stairs, the slits, the belfry, the bell, its letters, the rope, the arches (left north arch, right north arch and so on), the landing, the gallery, or a person you can see.`
     : /\b(?:stairs?|staircase|steps|tower|belfry|landing)\b/i.test(word) ? `You see no ${/tower|belfry|landing/i.exec(word)?.[0].toLowerCase() || 'stair'} in this room. There is a door in the east wall.`
+    : /^(?:up|down)(?:stairs)?$/i.test(word.trim()) ? `You see no way ${/^up/i.test(word.trim()) ? 'up' : 'down'} in this room. There is a door in the east wall.`
     : `You don't see "${word}" from here. You can look around, or name something in the room: candles, the door, the bookshelf, the desk, the chalk, pools of light, the north, east, south or west windows, or a person you can see.`);
 
   const TURNS = { left: Math.PI / 2, right: -Math.PI / 2, around: Math.PI, behind: Math.PI, back: Math.PI };
@@ -844,7 +852,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (who.same) replace(who.same);
     const token = crypto.randomBytes(18).toString('hex');
     const a = createAvatar({ ...who, body }, 'bot', 'http', (me) => {
-      me.resident = { token, noticed: [], missed: 0, places: new Map(), last: new Map(), seen: new Map(), wake: null, walking: null };
+      me.resident = { token, noticed: [], missed: 0, places: new Map(), last: new Map(), seen: new Map(), wake: null, walking: null, been: knew.has(me.owner) };
       [me.x, me.z] = s.placed(me.x, me.z);
       for (const o of others(me)) me.resident.seen.set(o.id, s.sight(me, o));
     });
