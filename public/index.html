@@ -22,6 +22,11 @@
     #chat { position: fixed; left: 12px; bottom: 12px; width: min(420px, calc(100vw - 24px)); font-size: 13px; z-index: 5; }
     #chat-log div { margin-top: 3px; padding: 4px 9px; background: rgba(14, 9, 6, 0.6); border-left: 2px solid #8a5a2a; transition: opacity 2s; overflow-wrap: anywhere; }
     #chat-log div.old { opacity: 0.35; }
+    #chat:not(.open) #chat-log div:not(:nth-last-child(-n+8)) { display: none; } /* closed: only the newest. Open: all of them, to scroll through */
+    #chat.open #chat-log { max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; cursor: grab; user-select: none; scrollbar-color: #8a5a2a rgba(14, 9, 6, 0.6); }
+    #chat.open #chat-log.held { cursor: grabbing; }
+    #chat.open #chat-log div { background: rgba(14, 9, 6, 0.8); }
+    #chat.open #chat-log div.old { opacity: 1; }
     #chat-log b { color: #f0b860; font-weight: normal; }
     #chat-input { display: none; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 6px 9px; font: inherit; color: #f3dcb0; background: rgba(13, 9, 8, 0.9); border: 1px solid #8a5a2a; outline: none; }
     #hint { display: none; position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 16px; font-size: 14px; color: #f3dcb0; background: rgba(14, 9, 6, 0.75); border: 1px solid #5a3d22; pointer-events: none; z-index: 5; }
@@ -832,17 +837,18 @@
     document.addEventListener('pointerlockerror', () => {
       if (!mayRetry) return;
       mayRetry = false;
-      mouseRetry = setTimeout(() => { if (joined && !isOpen(menu) && !asking() && document.hasFocus()) takeMouse(false); }, 1300);
+      mouseRetry = setTimeout(() => { if (joined && !isOpen(menu) && !asking() && document.hasFocus() && !typing) takeMouse(false); }, 1300);
     });
+    controls.addEventListener('lock', () => { if (typing) controls.unlock(); }); // it came too late: the chat is open by now
     controls.addEventListener('unlock', () => {
-      closeChat();
+      if (typing) return; // let go for the chat, which needs a pointer
       setTimeout(() => { if (document.hasFocus()) openMenu(); }, 100); // no focus: they went to another window
     });
     renderer.domElement.addEventListener('click', () => { if (joined && !controls.isLocked) takeMouse(); });
     menu.addEventListener('click', (e) => { if (e.target === menu) { closeMenu(); takeMouse(); } });
     const choose = (id, then) => document.getElementById(id).addEventListener('click', (e) => { e.currentTarget.blur(); closeMenu(); then(); });
     choose('menu-back', () => takeMouse());
-    choose('menu-talk', () => { takeMouse(); openChat(); });
+    choose('menu-talk', () => openChat());
     choose('menu-full', () => { takeMouse(); fullScreen(); });
     choose('menu-body', chooseBody);
     choose('menu-name', () => { nameNote.style.display = 'none'; nameInput.value = wanted; askName(); nameInput.select(); });
@@ -878,7 +884,7 @@
     const chatLog = document.getElementById('chat-log');
     const chatInput = document.getElementById('chat-input');
     let typing = false, writes = null; // writes: what the line is for, when it isn't something to say
-    const SAY = chatInput.placeholder;
+    const SAY = chatInput.placeholder, chatEl = document.getElementById('chat');
 
     function openChat(instead = null) {
       typing = true;
@@ -886,15 +892,22 @@
       chatInput.placeholder = instead ? instead.ask : SAY;
       chatInput.maxLength = instead ? instead.most : 500;
       for (const k in keys) keys[k] = false; // stop walking while typing
+      chatEl.classList.add('open');
       chatInput.style.display = 'block';
+      chatLog.scrollTop = chatLog.scrollHeight;
       chatInput.focus();
+      if (controls.isLocked) controls.unlock(); // a pointer, to drag with
     }
-    function closeChat() {
+    function closeChat(back = false) { // back: the mouse looks around again
       typing = false;
+      held = null;
+      chatLog.classList.remove('held');
+      chatEl.classList.remove('open');
       writes = null;
       chatInput.value = '';
       chatInput.style.display = 'none';
       chatInput.blur();
+      if (back && joined) takeMouse();
     }
     chatInput.addEventListener('keydown', (e) => {
       e.stopPropagation(); // keep typed letters from moving the player
@@ -904,20 +917,51 @@
         if (writes) { if (text) writes.then(text); }
         else if (text.startsWith('/')) slash(text);
         else if (text && myId) socket.emit('say', { text });
-        closeChat();
+        closeChat(true);
       } else if (e.key === 'Escape') {
-        closeChat();
+        closeChat(true);
       }
     });
-    chatInput.addEventListener('blur', () => { if (typing) closeChat(); });
+    chatInput.addEventListener('blur', () => { if (typing && !held) closeChat(); }); // a click in the world closes it, and takes the mouse
+
+    // Scrolling back: the wheel works wherever the pointer is; or take hold of the messages, or of the bar beside them.
+    let held = null; // { y, bar }
+    document.addEventListener('wheel', (e) => {
+      if (!typing || e.ctrlKey) return;
+      e.preventDefault();
+      chatLog.scrollTop += e.deltaY * [1, 18, chatLog.clientHeight][e.deltaMode];
+    }, { passive: false });
+    chatLog.addEventListener('pointerdown', (e) => {
+      if (!typing || e.button !== 0) return;
+      held = { y: e.clientY, bar: e.target === chatLog && e.offsetX >= chatLog.clientWidth };
+      if (!held.bar) chatLog.classList.add('held');
+    });
+    chatLog.addEventListener('mousedown', (e) => { if (held && !held.bar) e.preventDefault(); }); // the line you are typing stays where it is
+    window.addEventListener('pointermove', (e) => {
+      if (!held || held.bar) return;
+      chatLog.scrollTop -= e.clientY - held.y;
+      held.y = e.clientY;
+    });
+    for (const what of ['pointerup', 'pointercancel']) window.addEventListener(what, () => {
+      if (!held) return;
+      held = null;
+      chatLog.classList.remove('held');
+      if (typing && document.hasFocus()) chatInput.focus();
+    });
+    window.addEventListener('blur', () => { if (held) closeChat(); });
+    function addRow(row) {
+      const low = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 30; // reading further up: stay there
+      chatLog.appendChild(row);
+      while (chatLog.children.length > 500) chatLog.firstChild.remove();
+      if (low) chatLog.scrollTop = chatLog.scrollHeight;
+    }
 
     function addChat({ name, type, text }) {
       const row = document.createElement('div');
       const who = document.createElement('b');
       who.textContent = `${name}${type === 'bot' ? ' [bot]' : ''}: `;
       row.append(who, document.createTextNode(text));
-      chatLog.appendChild(row);
-      while (chatLog.children.length > 8) chatLog.firstChild.remove();
+      addRow(row);
       setTimeout(() => row.classList.add('old'), 20000);
     }
 
@@ -926,8 +970,7 @@
       const row = document.createElement('div');
       row.className = 'note';
       row.textContent = text;
-      chatLog.appendChild(row);
-      while (chatLog.children.length > 8) chatLog.firstChild.remove();
+      addRow(row);
       setTimeout(() => row.classList.add('old'), 20000);
     }
 
