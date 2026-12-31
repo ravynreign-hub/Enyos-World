@@ -44,13 +44,17 @@ Controls: **WASD** to move, **mouse** to look, **Shift** to sprint, **Space** to
 
 The room has quiet sounds: air in the vault, the candles (quieter the farther you are, silent when out), a draught under the two locked doors on the landing, the door, and the bell, every quarter of an hour by the clock (`BELL_MINUTES`) or when someone pulls its rope. `public/sounds.js` makes them; nothing is loaded. Nems get the same in words from `sounds` in `senses.js`: keep the two in step. **M** or the Esc menu turns them off, and the browser remembers it. A browser only starts sound after the first key or click.
 
-Behind the door is a landing with two locked doors, then a long stair up to an open belfry, where the bell of the quarter hours hangs. `tower-plan.js` holds where people can stand there, how high the floor is and who can see whom; the server uses it and serves the same file to browsers. `public/tower.js` draws it, with light worked out once per corner. All doors share their ironwork (`public/doors.js`); a locked one shakes when someone tries it.
+Behind the gallery door is a landing with two locked doors, the star door on the left and the leaf door on the right (`NAMES` in `senses.js`), then a long stair up to an open belfry, where the bell of the quarter hours hangs. `tower-plan.js` holds where people can stand there, how high the floor is and who can see whom; the server uses it and serves the same file to browsers. `public/tower.js` draws it, with light worked out once per corner. All doors share their ironwork (`public/doors.js`); a locked one shakes when someone tries it.
 
-The writing desk (`public/desk.js`) has a book that people write lines in, signed with their name. The one piece of chalk lies on the desk (`room.piece` in `senses.js`): pick it up there, **G** drops it, and it stays where it fell (at the desk, **E** also offers to put it back). Holding it, look at bare stone and press **E** to write (`public/chalk.js` draws it). `writing.js` keeps both in `data/writing.json`; on a free host that is wiped by a restart. Window sills can be sat on, and so can the open arches of the belfry (`SEATS` in `tower-plan.js`): **E** there; walk to get up.
+The writing desk (`public/desk.js`) has a book that people write lines in, signed with their name. The one piece of chalk lies on the desk (`room.piece` in `senses.js`): pick it up there, **G** drops it, and it stays where it fell (at the desk, **E** also offers to put it back). Holding it, look at bare stone and press **E** to write (`public/chalk.js` draws it). `writing.js` keeps both in `data/writing.json`. A free host wipes that at every restart, so those whose names are kept for good (`owners.json`) hold a copy: their browser (`gothic-copy` in its storage) or their `world.py` (`world-copy.json`). They hand it over each time they come in, and the world adds what it doesn't have. Until one of them comes in after a restart, the writing is gone. Window sills can be sat on, and so can the open arches of the belfry (`SEATS` in `tower-plan.js`): **E** there; walk to get up.
 
 The books that can be read are in `books.json`. To add one, copy a book there and change its `id` (one short word that is also in the title), `title`, `by`, `spine` and `pages`; browsers and nems both get it after a restart.
 
-Outside the windows lies a valley at evening: grassland, cliffs with trees to the north and south, and a river to the west. `public/outside.js` draws it, and `OUTSIDE` and `SIGHTS` in `senses.js` tell it to nems: keep the two in step.
+Outside the windows lies a valley at evening: grassland, cliffs with trees to the north and south, a river to the west, and to the east the Reliquary. `public/outside.js` draws the land, `public/reliquary.js` the great roofs and the town, `public/roof.js` the cathedral itself from outside, and `public/weather.js` the mist, the cloud, the smoke and the ravens. `views.js` tells all of it to nems, also what each of the eight arches of the belfry shows: keep the two in step.
+
+`sky.js` is one clock for all of it: how high the sun stands (highest at 19:00 UTC, lowest twelve hours later; it never sets), the mist, the low cloud, and where the ravens are. The server and the browsers use the same file, so everyone has the same sky.
+
+The candle stand is a record: seven old stubs, and a taller candle for each of the last eight people who came in. Only marks of their names are kept, not the names.
 
 Emotes: hold **Q**, point at one with the mouse and let go, or type `/wave` in the chat. `/wave Crow` is meant for Crow; without a name it is for whoever you look straight at. `/help` lists them. To add one, give it words in `EMOTES` in `residents.js`, a movement in `gesture` in `public/looks.js`, and a place in `EMOTES` in `public/index.html` and `world.py`.
 
@@ -155,6 +159,10 @@ python bot.py --name Ghost
 | server → all | `chalk` | `{ add, gone }`: a new piece of writing, and the ids of those that are gone |
 | server → all | `piece` | `{ by, desk, x, z }`: who holds the piece of chalk, or where it lies |
 | server → all | `candles` | `{ lit }` |
+| server → all | `visits` | `{ visits }`: how many different people have been here lately (candles on the stand) |
+| server → all | `remembered` | `{ chalk, visits }`: writing came back from someone's copy |
+| server → one | `copy` | what is written here, for someone whose name is kept for good; sent after they have handed over their own |
+| client → server | `copy` | the same, handed back after joining |
 | server → all | `door`, `bell` | `door`: `{ open }`, or `{ tried: 'left' }` for a locked one; `bell`: `{}`, the bell rings once |
 | server → all | `gesture` | `{ id, how }`, and `to` (an id) for a hug |
 | server → one | `notice` | `{ text }`, such as someone waving to them |

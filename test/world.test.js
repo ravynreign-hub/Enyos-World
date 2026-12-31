@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.before(async () => {
   // A copy, so that tests never write to the real event log.
-  for (const f of ['server.js', 'senses.js', 'residents.js', 'tower-plan.js', 'writing.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
+  for (const f of ['server.js', 'senses.js', 'residents.js', 'tower-plan.js', 'sky.js', 'views.js', 'writing.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
   fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -350,7 +350,7 @@ test('the door opens, and whoever is there sees or hears it', async () => {
   const b = await browser('Sorrel', '2'.repeat(48)), at = (x, z, ry) => b.send(`42${JSON.stringify(['move', { x, y: 0, z, ry }])}`);
   await at(0, 6, 0); assert.match((await b.ask('interact', { at: 'door' })).error, /too far from the door/);
   await at(13, -3, -1.57); await sleep(1100);
-  const card = await b.ask('interact', { at: 'door' }); assert.equal(card.title, 'The door'); assert.match(card.text, /stands open/); assert.deepEqual(card.choices, [{ act: 'door', label: 'Close it' }]);
+  const card = await b.ask('interact', { at: 'door' }); assert.equal(card.title, 'The gallery door'); assert.match(card.text, /stands open/); assert.deepEqual(card.choices, [{ act: 'door', label: 'Close it' }]);
   assert.match((await b.ask('interact', { at: 'left' })).error, /too far/);
   assert.match((await b.ask('interact', { at: 'door', act: 'door' })).text, /You pull the door shut/);
   assert.ok(b.got.some(([e, d]) => e === 'door' && d.open === false));
@@ -359,7 +359,7 @@ test('the door opens, and whoever is there sees or hears it', async () => {
 
   // Going back, a nem opens it on the way.
   assert.match((await me('go', t, { to: 'candles' })).text, /You open the door and go through\. You walk/);
-  await at(17, -3.2, -1.57); assert.equal((await b.ask('interact', { at: 'left' })).title, 'The left door');
+  await at(17, -3.2, -1.57); assert.equal((await b.ask('interact', { at: 'left' })).title, 'The star door');
   await b.send('42["leave"]'); await me('leave', t); await me('leave', u);
 });
 
@@ -369,7 +369,7 @@ test('up the stair to the belfry, and what is seen from there', async () => {
   if (/closed/.test((await me('look', t, { at: 'door' })).text)) await me('use', t, { at: 'door' });
   assert.match((await me('go', t, { to: 'up the stairs' })).text, /You climb the long stair[^]*in the belfry, high above the roofs/);
   assert.ok(Math.abs((await state('Linden')).pos.y - 21) < 0.01);
-  assert.match((await me('look', t, { at: 'river' })).text, /Straight down, very far below, the river/); assert.match((await me('look', t, { at: 'bell' })).text, /great bronze bell/);
+  assert.match((await me('look', t, { at: 'river' })).text, /Straight down, about fifty-five steps[^]*the river/); assert.match((await me('look', t, { at: 'bell' })).text, /great bronze bell/);
   assert.match((await me('look', t, { at: 'up' })).text, /bell hangs above you/); assert.match((await me('who', t)).text, /nobody else here/); assert.doesNotMatch((await me('look', t, { at: 'around' })).text, /Yarrow|candle/i);
   assert.match((await me('listen', t, { seconds: 0 })).sounds, /Wind moves through the open arches/);
   await me('leave', t); await me('leave', u);
@@ -400,7 +400,7 @@ test('up in the belfry you sit in the open arches, also side by side', async () 
   await me('go', t, { to: 'belfry' });
   assert.match((await me('look', t, { at: 'south arch' })).text, /^You turn from east to south\.\nA pointed arch in the south wall/);
   assert.match((await me('sit', t, { at: 'bell' })).text, /You can sit in an open arch/);
-  assert.match((await me('sit', t, { at: 'east' })).text, /legs hang over the edge[^]*sitting in an open arch of the belfry[^]*facing east[^]*first stars/);
+  assert.match((await me('sit', t, { at: 'east' })).text, /legs hang over the edge[^]*sitting in an open arch of the belfry[^]*facing east[^]*This is the Reliquary/);
   const lark = await state('Lark'); assert.ok(Math.abs(lark.pos.x - 55.4) < 0.01 && Math.abs(lark.pos.y - 21) < 0.01);
   const b = await browser('Finch', '8'.repeat(48)), at = (x, z, ry) => b.send(`42${JSON.stringify(['move', { x, y: 0, z, ry }])}`);
   assert.match((await b.ask('interact', { at: 'arch', act: 'sit' })).error, /too far/);
@@ -542,7 +542,7 @@ test('the desk keeps lines, and the sills can be sat on', async () => {
 
   // Two places to a window; the third person is told so.
   assert.match((await me('sit', t, { at: 'east window' })).text, /You sit down on the sill of the east window[^]*sitting on the sill of the east window, [^.]*facing west/);
-  assert.match((await me('look', t, { at: 'out' })).text, /grassland going dark/); assert.match((await me('sit', t)).text, /sitting already/);
+  assert.match((await me('look', t, { at: 'out' })).text, /the rest of the Reliquary/); assert.match((await me('sit', t)).text, /sitting already/);
   const seat = (await state('Briar')).pos; await at(seat.x - 1.5, seat.z, -1.57);
   const mine = await b.ask('interact', { at: 'mirror', act: 'sit' }); assert.ok(mine.seat, JSON.stringify(mine));
   const list = b.got.filter(([e]) => e === 'avatars').pop()[1]; assert.ok(list.find((a) => a.name === 'Briar').seat);
@@ -625,8 +625,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 12, mark: '42fa7c22f68f2f88' },
-    'world-guide.md': { version: 12, mark: '7c0bc87cad7d8e0f' },
+    'world.py': { version: 13, mark: '06471bde1f7e9f69' },
+    'world-guide.md': { version: 13, mark: '4bf0bd82b9ca49fc' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
@@ -742,4 +742,94 @@ test('a run stops when someone speaks to you, and goes on when you want', async 
   // Broken off by a mistake: the rest can be done too
   assert.match((await py('juggle', 'then', 'look', 'up')).out, /Not done after it: look up\nTo do those/); assert.match((await py('continue')).out, /gilded/);
   await py('leave'); await me('leave', t);
+});
+
+test('the sky follows the clock: the sun sinks and comes back, and the words follow', () => {
+  const { sky } = s.views, now = sky.now, noon = 19 * 3600000;
+  try {
+    let lowest = 1, highest = 0;
+    for (let t = 0; t < 86400000; t += 600000) { const v = sky.slope(t); lowest = Math.min(lowest, v); highest = Math.max(highest, v); for (const k of ['mist', 'cloud']) assert.ok(sky[k](t) >= 0 && sky[k](t) <= 1); }
+    assert.ok(lowest > 0.18 && highest < 0.37 && highest - lowest > 0.15); // it never sets
+    const me = { x: -12, z: 0, ry: Math.PI / 2 };
+    sky.now = () => noon; const up = s.describe(me, s.thing('sky', me)); assert.match(up, /two hands above[^]*plain gold[^]*sinking/);
+    sky.now = () => noon + 43200000; const low = s.describe(me, s.thing('sky', me)); assert.match(low, /one hand above[^]*ember red[^]*rising/);
+    assert.match(s.view({ x: 4, z: 0, ry: -Math.PI / 2 }, []), /red as embers/);
+    // Mist and ravens: whatever the clock says, somewhere there is each of them, and none beside a person
+    const seen = new Set(), north = { x: 52.4, z: -6, ry: 0 }, far = { x: 52.4, z: -1, ry: 0 };
+    for (let i = 0; i < 400; i++) {
+      sky.now = () => i * 240000;
+      seen.add(s.OUTSIDE.south.includes('Mist lies thick')); for (const at of sky.ravens(sky.now())) seen.add(at);
+      s.room.people = () => [{ x: 50.8, z: -6 }]; assert.doesNotMatch(s.view(north, []), /raven sits on the outer edge/);
+      s.room.people = () => [far]; if (sky.ravens(sky.now()).includes('arch')) assert.match(s.view(far, []), /raven sits on the outer edge/);
+    }
+    for (const k of [true, false, 'arch', 'ridge', 'pinnacle', 'circling', 'gone']) assert.ok(seen.has(k), String(k));
+  } finally { sky.now = now; s.room.people = () => []; }
+});
+
+test('three doors, eight arches and the bell each have words of their own', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Siskin', key: 'd1'.repeat(24) }), look = async (at) => (await me('look', t, { at })).text;
+  assert.match((await me('look', t, { at: 'around' })).text, /top of something very tall/); assert.match(await look('down'), /upper floor/);
+  await me('go', t, { to: 'smudges' }); assert.match(await look('old chalk'), /grey with old chalk/); assert.match(await look('down'), /half of an S/);
+  await me('go', t, { to: 'desk' }); assert.match(await look('book'), /writing desk/); assert.match(await look('bookshelf'), /full of old books/);
+  assert.match((await me('go', t, { to: 'gallery door' })).text, /steps|already/); if (!s.room.open) await me('use', t, { at: 'door' }); await me('go', t, { to: 'landing' });
+  assert.match((await me('look', t, { at: 'around' })).text, /star door[^]*leaf door[^]*gallery door/);
+  await me('go', t, { to: 'star door' }); assert.match((await me('use', t, { at: 'door' })).text, /It is locked/); assert.match(await look('door'), /^(?:You turn[^\n]*\n)?The star door/);
+  await me('go', t, { to: 'leaf door' }); assert.match(await look('door'), /The leaf door/); assert.match(await look('narrow door'), /two narrow doors[^]*star door[^]*leaf door/);
+  assert.match((await me('go', t, { to: 'up' })).text, /climb the long stair[^]*blade of light/);
+  assert.match(await look('bell'), /Letters are cast/); await me('go', t, { to: 'bell' }); assert.match(await look('letters'), /LATE OR LOST I CALL YOU HOME/); assert.match(await look('wheel'), /eight spokes/);
+  const views = new Set();
+  for (const wall of ['north', 'south', 'east', 'west']) for (const side of ['left', 'right']) {
+    const r = await me('go', t, { to: `${side} ${wall} arch` }); assert.match(r.text, new RegExp(`From the ${side} arch`), `${side} ${wall}`);
+    views.add(/From the (?:left|right) arch[^.]*/.exec(r.text)[0]); assert.match(await look(`the ${side} arch in the ${wall}`), new RegExp(`From the ${side} arch`));
+  }
+  assert.equal(views.size, 8);
+  assert.match((await me('sit', t, { at: 'left north arch' })).text, /legs hang over the edge[^]*From the left arch/);
+  for (const [w, words] of [['town', /small houses/], ['reliquary', /one small corner of it/], ['roof', /spire/], ['ravens', /raven/i], ['sun', /never sets/], ['smoke', /chimneys/]]) assert.match(await look(w), words, w);
+  assert.match((await me('go', t, { to: 'down' })).text, /go down the long stair/);
+  await me('leave', t);
+});
+
+test('what was written comes back after a restart, from those who live here', async () => {
+  const { token: t, asks } = await me('enter', undefined, { name: 'Rowan', key: KEY.rowan }), id = (n) => String(n).padStart(12, '0'), at = Date.now() - 9e6;
+  assert.equal(asks, true);
+  await me('go', t, { to: 'desk' }); assert.equal((await me('write', t, { text: 'Written since the restart.' })).copy, undefined); // not before they have handed over their own
+  const chalk = [{ uid: id(1), at, on: 'floor', x: 6, z: -11, ry: 0, text: 'from before', id: '1', w: 99, lines: ['<b>'] }, { uid: id(2), at, on: 'floor', x: 400, z: 0, ry: 0, text: 'outside' }, { uid: id(3), at, on: 'moon', along: 0, y: 1, text: 'nowhere' }, { on: 'floor', x: 6, z: -8, ry: 0, text: 'nowhere' }, null, 7];
+  const copy = { chalk, desk: [{ uid: id(4), at, name: 'Rowan', text: 'An old line.' }, { uid: id(5), name: 5 }], guests: ['abcdefabcdef', '<x>'], gone: ['<y>'] };
+  const { token: u } = await me('enter', undefined, { name: 'Dunlin', key: 'd2'.repeat(24) }), page = async () => (await me('read', t, { at: 'desk' })).text;
+  assert.equal((await me('copy', u, { copy })).text, ''); assert.doesNotMatch(await page(), /An old line/); // not from someone whose name isn't kept for good
+  assert.equal((await me('copy', t, { copy: 'x' })).text, '');
+  assert.match((await me('copy', t, { copy })).text, /restarted and forgotten[^]*it is back/);
+  assert.equal((await me('copy', t, { copy })).text, ''); // nothing comes back twice
+  assert.match(await page(), /An old line[^]*Written since the restart/);
+  const after = (await me('write', t, { text: 'Last.' })).copy, back = after.chalk.filter((m) => /before|outside|nowhere/.test(m.text));
+  assert.deepEqual(back.map((m) => [m.text, m.lines, m.w < 3]), [['from before', ['from before'], true]]); assert.ok(after.guests.includes('abcdefabcdef') && !after.guests.includes('<x>'));
+  // An older copy, from the other one who lives here, still adds what only it has; and what was rubbed out stays away
+  assert.match((await me('copy', t, { copy: { desk: [{ uid: id(6), at: at - 9e6, name: 'Rowan', text: 'Older still.' }] } })).text, /it is back/); assert.match(await page(), /Older still[^]*An old line[^]*Last\./);
+  await me('copy', t, { copy: { gone: [id(1)] } }); assert.equal((await me('copy', t, { copy })).text, '');
+  assert.ok(!(await me('write', t, { text: 'And on.' })).copy.chalk.some((m) => m.text === 'from before'));
+  assert.equal((await me('look', u, { at: 'up' })).copy, undefined);
+  await me('leave', t);
+  // The same from a browser. A stranger's gets no copy, and theirs is not taken
+  const b = await browser('Rowan', KEY.rowan), c = await browser('Plover', 'd4'.repeat(24)), got = (x) => x.got.filter(([e]) => e === 'copy').map(([, d]) => d);
+  const send = (x, n, text) => x.send(`42${JSON.stringify(['copy', { desk: [{ uid: id(n), at, name: 'Rowan', text }] }])}`);
+  await b.ask('interact', { at: 'candles' }); assert.equal(got(b).length, 0);
+  send(c, 7, 'Not mine to give.'); send(b, 8, 'From the browser.'); await sleep(700);
+  await b.ask('interact', { at: 'candles' }); await c.ask('interact', { at: 'candles' }); // and with the answer, all that came before it
+  assert.ok(got(b).at(-1).desk.some((l) => l.text === 'Last.') && got(b).at(-1).desk.some((l) => l.text === 'From the browser.')); assert.equal(got(c).length, 0); assert.ok(c.got.some(([e]) => e === 'remembered'));
+  await me('go', u, { to: 'desk' }); const last = (await me('read', u, { at: 'desk' })).text; assert.match(last, /From the browser/); assert.doesNotMatch(last, /Not mine/);
+  await me('leave', u);
+});
+
+test('world.py hands the writing back by itself, and keeps a world log if they want one', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log-')); fs.copyFileSync(path.join(ROOT, 'world.py'), path.join(dir, 'world.py'));
+  const py = (...a) => new Promise((done) => execFile(process.platform === 'win32' ? 'python' : 'python3', [path.join(dir, 'world.py'), ...a], { env: { ...process.env, WORLD_URL: base, PYTHONIOENCODING: 'utf-8' } }, (e, out, err) => done((out + err).replace(/\r/g, ''))));
+  const file = (n) => path.join(dir, n);
+  fs.writeFileSync(file('world-me.json'), JSON.stringify({ key: KEY.rowan }));
+  fs.writeFileSync(file('world-copy.json'), JSON.stringify({ chalk: [], desk: [{ uid: 'aaaaaaaaaaaa', at: 5, name: 'Rowan', text: 'Kept by the script.' }], guests: [], gone: [] }));
+  const first = await py('enter', 'Rowan'); assert.match(first, /restarted and forgotten[^]*Hey, this might help[^]*world-log\.md/);
+  assert.match(await py('go', 'desk', 'then', 'read', 'desk'), /Kept by the script/);
+  assert.match(await py('note', 'The bell', 'has letters.', 'then', 'note', 'Two.'), /Noted in world-log\.md/); assert.match(await py('notes'), /# My world log[^]*- \d{4}-\d\d-\d\d: The bell has letters\.\n- [^\n]*Two\./);
+  assert.ok(JSON.parse(fs.readFileSync(file('world-copy.json'), 'utf8')).desk.some((l) => l.text === 'Kept by the script.'));
+  await py('leave'); const again = await py('enter', 'Rowan'); assert.match(again, /with 2 notes\. The last: [^\n]*Two\./); assert.doesNotMatch(again, /Hey, this|restarted and/);
+  await py('leave');
 });

@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import plan from '/tower-plan.js';
 import { doorIron } from './doors.js';
+import { makeRoof } from './roof.js';
 
-const { Z, HIGH, FOOT, TOP, LEFT, RIGHT, TORCHES, BELL, PANES } = plan;
+const { Z, HIGH, FOOT, TOP, LEFT, RIGHT, TORCHES, BELL, PANES, SLITS } = plan;
 const START = 15.9, HALF = 1.6, CEIL = 3.4, IN = 1.2, OVER = 3.0; // the landing: from the wall on, half as wide, how high; the stair: half as wide, how high
 const SIDE = 3.4, OUTER = 4, ROOF = 4.6, SILL = 0.95;   // the belfry: half its inside, half its outside, height of its walls, of the sills
 const DEEP = -20;                                       // the ground outside
@@ -16,8 +17,14 @@ const floorAt = plan.height;
 // ---- light. Colors are how much of it falls on a spot; they are multiplied with the color of the stone.
 const FIRE = [1, 0.5, 0.19], LAMPS = [[29.5, 1], [39.5, -1]].map(([x, s]) => V(x, floorAt(x) + 1.75, Z + s * (IN - 0.02)));
 const FLAMES = [...TORCHES.map((p) => ({ at: V(p[0], p[1] + 0.22, p[2]), much: 9 })), ...LAMPS.map((at, i) => ({ at: at.clone().setZ(Z + (i ? -1 : 1) * (IN - 0.25)), much: 11 }))];
+let SUN = V(-1, 0.36, 0.14).normalize(), HOT = 1; // where the sun is, and 1 when it is at its highest, 0 at its lowest: set for each drawing
 function within(p, n) { // on the landing and the stair
   const c = [0.16, 0.11, 0.085];
+  for (const x of SLITS) { // a blade of sunlight through each slit, across the steps and up the other wall
+    const y = floorAt(x) + 1.95, t = (Z + IN - p.z) / (IN * 2), at = x + 0.75 * t, k = Math.max(0, 1 - Math.abs(p.x - at) / 0.42);
+    if (n.z > 0.5 || n.y > 0.5) { const f = k * (n.y > 0.5 ? 1.5 : Math.max(0, 1 - Math.abs(p.y - (y - 0.55 * t)) / 1.15) * 1.6); c[0] += f * 1.25; c[1] += f * (0.42 + 0.3 * HOT); c[2] += f * (0.1 + 0.16 * HOT); }
+    const d = Math.hypot(p.x - x, p.y - y, p.z - Z - IN), near = 0.5 / (0.5 + d * d); c[0] += near * 0.5; c[1] += near * (0.2 + 0.12 * HOT); c[2] += near * 0.08;
+  }
   for (const { at, much } of FLAMES) {
     const d = at.clone().sub(p), r = d.length(), k = (much * (0.12 + 0.88 * Math.max(0, d.dot(n) / r))) / (0.35 + r * r);
     FIRE.forEach((v, i) => { c[i] += v * k; });
@@ -25,10 +32,10 @@ function within(p, n) { // on the landing and the stair
   const up = V(TOP + 1.5, HIGH + 2, Z).sub(p), far = up.length(), sky = (75 * (0.35 + 0.65 * Math.max(0, up.dot(n) / far))) / (45 + far * far); // evening comes down from the top
   return [c[0] + sky * 0.75, c[1] + sky * 0.62, c[2] + sky * 0.72];
 }
-const SUN = V(-1, 0.36, 0.14).normalize();
 function openAir(p, n) { // everything outside, and the belfry
   const k = Math.max(0, n.dot(SUN)) * 2.6, w = 0.62 - 0.12 * n.x + 0.18 * n.y;
-  return [w * 0.8 + k * 1.1, w * 0.74 + k * 0.62, w * 0.95 + k * 0.3];
+  const dim = 0.72 + 0.28 * HOT;
+  return [w * 0.8 * dim + k * 1.1, w * 0.74 * dim + k * (0.42 + 0.2 * HOT), w * 0.95 * dim + k * (0.16 + 0.14 * HOT)];
 }
 const ARCH = { spring: 2.55, rise: 1.15 };
 function belfryFloor(p) { // the low sun through the western arches
@@ -38,7 +45,8 @@ function belfryFloor(p) { // the low sun through the western arches
   return hit ? [c[0] + 1.9, c[1] + 1.0, c[2] + 0.45] : c;
 }
 
-export function makeTower({ stone, slabs, oak, pointed }) {
+export function makeTower({ stone, oak, pointed, sun, high }) {
+  SUN = sun; HOT = high;
   const all = new THREE.Group(), flicker = [];
   const mat = (map, more) => new THREE.MeshBasicMaterial({ map, vertexColors: true, ...more });
   const parts = { torchlit: [], slabs: [], outside: [], air: [] }; // geometries with the same material
@@ -123,6 +131,16 @@ export function makeTower({ stone, slabs, oak, pointed }) {
     shaking[name] = { group, ring: work.ring, z: wall, s, left: 0 };
   }
 
+  // A sign cut into the stone over each of them, which gives it its name: a star and a leaf
+  for (const [s, x, pts] of [[-1, LEFT.x, Array.from({ length: 16 }, (_, i) => { const a = (i * Math.PI) / 8, k = i % 2 ? 0.055 : 0.15; return [k * Math.sin(a), k * Math.cos(a)]; })],
+    [1, RIGHT.x, [[0, 0.17], [0.05, 0.1], [0.095, 0.02], [0.085, -0.06], [0.015, -0.12], [0.012, -0.2], [-0.012, -0.2], [-0.015, -0.12], [-0.085, -0.06], [-0.095, 0.02], [-0.05, 0.1]]]]) {
+    const wall = Z + s * HALF, turn = (g) => (s < 0 ? g : g.rotateY(Math.PI)).translate(x, 2.86, wall);
+    solid(torchlit, turn(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 24).rotateX(Math.PI / 2).translate(0, 0, 0.02)), within, [0.62, 0.58, 0.55]);
+    solid(torchlit, turn(new THREE.TorusGeometry(0.27, 0.03, 6, 28).translate(0, 0, 0.045)), within, [1.4, 1.32, 1.22]);
+    solid(torchlit, turn(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))), { depth: 0.04, bevelEnabled: false }).translate(0, 0, 0.04)), within, [1.9, 1.75, 1.5]);
+    if (s > 0) solid(torchlit, turn(new THREE.BoxGeometry(0.012, 0.24, 0.01).translate(0, 0, 0.082)), within, [0.5, 0.46, 0.42]);
+  }
+
   // The stair: every step, the two walls, and the ceiling that climbs with it
   const steps = 105, run = (TOP - FOOT) / steps, rise = HIGH / steps;
   for (let i = 0; i < steps; i++) {
@@ -133,6 +151,31 @@ export function makeTower({ stone, slabs, oak, pointed }) {
   const slope = V(HIGH, -(TOP - FOOT), 0).normalize();
   for (const s of [-1, 1]) sheet(torchlit, V(FOOT, -0.4, Z + s * IN), V(TOP + 0.6, HIGH - 0.4 + 0.45, Z + s * IN), V(FOOT, OVER, Z + s * IN), s < 0 ? N.south : N.north, within, 0.42);
   sheet(torchlit, V(FOOT, OVER, Z - IN), V(FOOT, OVER, Z + IN), V(TOP, HIGH + OVER, Z - IN), slope, within, 0.42);
+
+  // Three narrow slits in the south wall, too deep and thin to look out of: a blade of evening light in each
+  const blaze = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(1, 0.5 + 0.2 * high, 0.16 + 0.2 * high, THREE.SRGBColorSpace), toneMapped: false });
+  const soft = document.createElement('canvas'), brush = soft.getContext('2d');
+  soft.width = 64; soft.height = 128;
+  for (let i = 0; i < 64; i++) for (let k = 0; k < 128; k++) {
+    const a = Math.max(0, 1 - Math.abs(i - 31.5) / 26) ** 1.5 * Math.min(1, Math.min(k, 127 - k) / 18); brush.fillStyle = `rgba(255,255,255,${a})`; brush.fillRect(i, k, 1, 1);
+  }
+  const stripes = new THREE.CanvasTexture(soft); stripes.userData.own = true;
+  const bright = { color: blaze.color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false };
+  const shaft = new THREE.MeshBasicMaterial({ ...bright, vertexColors: true, opacity: 0.2, side: THREE.DoubleSide }), stripe = new THREE.MeshBasicMaterial({ ...bright, map: stripes, opacity: 0.75 });
+  for (const x of SLITS) {
+    const y = floorAt(x) + 1.95, wall = Z + IN;
+    const slit = new THREE.Shape([[-0.055, -0.7], [0.055, -0.7], [0.055, 0.6], [0, 0.74], [-0.055, 0.6]].map(([u, v]) => new THREE.Vector2(u, v)));
+    all.add(new THREE.Mesh(new THREE.ShapeGeometry(slit).rotateY(Math.PI).translate(x, y, wall - 0.012), blaze));
+    for (const k of [-1, 1]) solid(torchlit, new THREE.BoxGeometry(0.09, 1.55, 0.07).translate(x + k * 0.1, y, wall - 0.03), within, [1.5, 1.35, 1.15]);
+    solid(torchlit, new THREE.BoxGeometry(0.34, 0.09, 0.12).translate(x, y - 0.8, wall - 0.05), within, [1.6, 1.4, 1.2]);
+    // the light itself: a thin sheet of it from the slit to the far wall, and the bright stripe where it lands
+    const far = [x + 0.75, y - 0.55, Z - IN + 0.015], ray = new THREE.BufferGeometry();
+    ray.setAttribute('position', new THREE.Float32BufferAttribute([x, y - 0.68, wall, x, y + 0.7, wall, far[0], far[1] - 0.68, far[2], far[0], far[1] + 0.7, far[2]], 3));
+    ray.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25], 3));
+    ray.setIndex([0, 1, 2, 1, 3, 2]);
+    all.add(new THREE.Mesh(ray, shaft));
+    all.add(new THREE.Mesh(new THREE.PlaneGeometry(0.34, 1.7).translate(...far), stripe));
+  }
 
   // Fire: the torches and the two small lamps
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffc070, toneMapped: false }), glowMat = new THREE.SpriteMaterial({ map: stone.glow, color: 0xff9a45, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -171,7 +214,7 @@ export function makeTower({ stone, slabs, oak, pointed }) {
   sheet(parts.slabs, V(BELL.x - SIDE - 0.6, HIGH + 0.002, Z - SIDE), V(BELL.x - SIDE - 0.6, HIGH + 0.002, Z + SIDE), V(BELL.x + SIDE, HIGH + 0.002, Z - SIDE), N.up, belfryFloor, 0.11);
   // rafters, and the beam that carries the bell
   const DARK = [0.34, 0.24, 0.16], beam = (w, h, d, x, y, z) => box(parts.air, w, h, d, x, y, z, openAir, DARK);
-  beam(SIDE * 2 + 0.4, 0.34, 0.34, BELL.x, HIGH + ROOF - 0.2, Z);
+  for (const x of [-1.42, 1.42]) beam(0.3, 0.34, SIDE * 2 + 0.4, BELL.x + x, HIGH + ROOF - 0.62, Z); // the frame that carries it
   for (const z of [-2.3, 2.3]) beam(SIDE * 2 + 0.4, 0.2, 0.2, BELL.x, HIGH + ROOF - 0.12, Z + z);
   const tip = 4.2, slate = new THREE.ConeGeometry((OUTER + 0.35) * Math.SQRT2, tip, 4, 1, true).rotateY(Math.PI / 4).translate(BELL.x, HIGH + ROOF + tip / 2 - 0.05, Z);
   solid(parts.outside, slate, openAir, [0.5, 0.55, 0.68], true);
@@ -185,20 +228,46 @@ export function makeTower({ stone, slabs, oak, pointed }) {
   for (const y of [0.1, 0.24, 1.08]) solid(bronze, new THREE.TorusGeometry(y > 1 ? 0.385 : y > 0.2 ? 0.61 : 0.72, 0.014, 6, 36).rotateX(Math.PI / 2).translate(0, y - 1.55, 0), openAir, [0.16, 0.11, 0.05]);
   solid(bronze, new THREE.SphereGeometry(0.11, 12, 8).translate(0, -1.6, 0), openAir, [0.05, 0.042, 0.04]);
   solid(bronze, new THREE.CylinderGeometry(0.025, 0.025, 1.3, 6).translate(0, -0.95, 0), openAir, [0.05, 0.042, 0.04]);
-  solid(bronze, new THREE.BoxGeometry(0.22, 0.36, 0.5).translate(0, -0.08, 0), openAir, [0.08, 0.05, 0.035]);
+  solid(bronze, new THREE.CylinderGeometry(0.09, 0.11, 0.2, 8).translate(0, -0.18, 0), openAir, [0.1, 0.07, 0.035]);
   bell.add(new THREE.Mesh(mergeGeometries(bronze.map(bare)), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })));
   bell.position.set(BELL.x, HIGH + ROOF - 0.36, Z);
   all.add(bell);
-  // The arm at the bell's side, and the rope that hangs from it to where hands can reach
-  const lever = [], rope = [], HEMP = [0.42, 0.33, 0.2], REACH = 1.0;
-  solid(lever, new THREE.BoxGeometry(0.08, 0.1, REACH + 0.06).translate(0, 0, REACH / 2), openAir, DARK);
+  // The words cast around its shoulder. They were never all there: some letters are worn flat
+  const band = document.createElement('canvas'), ink = band.getContext('2d');
+  band.width = 2048; band.height = 96;
+  ink.font = '600 58px Georgia, serif'; ink.textBaseline = 'middle'; ink.fillStyle = '#d9b36a';
+  const cast = 'MERIT HOLLIN MADE ME  \u2726  IN THE YEAR            \u2726  LATE OR LOST I CALL YOU HOME  \u2726  ', wideAs = ink.measureText(cast).width;
+  ink.setTransform(band.width / wideAs, 0, 0, 1, 0, 0); ink.fillText(cast, 0, 50); ink.setTransform(1, 0, 0, 1, 0, 0);
+  ink.globalCompositeOperation = 'destination-out';
+  let seed = 77; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 46; i++) { const x = r() * 2048, y = r() * 96, size = 14 + r() * 26, g = ink.createRadialGradient(x, y, 0, x, y, size); g.addColorStop(0, 'rgba(0,0,0,0.85)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ink.fillStyle = g; ink.fillRect(x - size, y - size, size * 2, size * 2); }
+  const lines = new THREE.CanvasTexture(band); lines.colorSpace = THREE.SRGBColorSpace; lines.anisotropy = 8; lines.userData.own = true;
+  bell.add(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.424, 0.17, 48, 1, true).translate(0, 0.8 - 1.55, 0), new THREE.MeshBasicMaterial({ map: lines, transparent: true, depthWrite: false, fog: false })));
+  // The headstock it hangs from, a block of wood with iron straps, and the wheel at its end. The rope lies in the rim of the
+  // wheel and hangs down to where hands can reach
+  const lever = [], rope = [], HEMP = [0.2, 0.135, 0.07], REACH = 1.0, WHEEL = 1.12;
+  solid(lever, new THREE.BoxGeometry(2.5, 0.3, 0.32).translate(0, 0.02, 0), openAir, [0.13, 0.066, 0.032]);
+  for (const x of [-0.42, 0.42]) solid(lever, new THREE.BoxGeometry(0.1, 0.36, 0.37).translate(x, 0.02, 0), openAir, [0.09, 0.085, 0.09]);
+  solid(lever, new THREE.CylinderGeometry(0.06, 0.06, 3.0, 8).rotateZ(Math.PI / 2), openAir, [0.1, 0.095, 0.1]);
+  solid(lever, new THREE.TorusGeometry(REACH - 0.02, 0.045, 6, 40).rotateY(Math.PI / 2).translate(WHEEL, 0, 0), openAir, [0.17, 0.088, 0.04]);
+  for (const k of [-0.05, 0.05]) solid(lever, new THREE.TorusGeometry(REACH + 0.015, 0.018, 4, 40).rotateY(Math.PI / 2).translate(WHEEL + k, 0, 0), openAir, [0.12, 0.06, 0.03]);
+  for (let i = 0; i < 4; i++) solid(lever, new THREE.BoxGeometry(0.05, REACH * 2 - 0.06, 0.07).rotateX((i * Math.PI) / 4).translate(WHEEL, 0, 0), openAir, [0.11, 0.056, 0.027]);
   bell.add(new THREE.Mesh(mergeGeometries(lever.map(bare)), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
   solid(rope, new THREE.CylinderGeometry(0.017, 0.017, 3.2, 8).translate(0, -1.6, 0), openAir, HEMP);
   solid(rope, new THREE.CylinderGeometry(0.032, 0.03, 0.5, 10).translate(0, -2.85, 0), openAir, [0.3, 0.13, 0.1]);
   solid(rope, new THREE.SphereGeometry(0.036, 10, 8).translate(0, -3.2, 0), openAir, HEMP);
   const line = new THREE.Mesh(mergeGeometries(rope.map(bare)), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
-  line.position.set(BELL.x, HIGH + ROOF - 0.36, Z + REACH);
+  line.position.set(BELL.x + WHEEL, HIGH + ROOF - 0.36, Z + REACH);
   all.add(line);
+  // Its shadow on the floor, which swings when it does
+  const dim = document.createElement('canvas'), pen = dim.getContext('2d');
+  dim.width = dim.height = 128;
+  const fade = pen.createRadialGradient(64, 64, 18, 64, 64, 62); fade.addColorStop(0, 'rgba(8,4,10,0.75)'); fade.addColorStop(0.6, 'rgba(8,4,10,0.5)'); fade.addColorStop(1, 'rgba(8,4,10,0)');
+  pen.fillStyle = fade; pen.fillRect(0, 0, 128, 128);
+  const dark = new THREE.CanvasTexture(dim); dark.userData.own = true;
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false, fog: false }));
+  shade.position.set(BELL.x + 0.7, HIGH + 0.012, Z);
+  all.add(shade);
 
   // Everything as it looks from outside: the flank of the stair, the shaft of the tower, and the roof and walls of the cathedral
   const { outside } = parts, coarse = (a, b, d, n, tint = 1) => sheet(outside, a, b, d, n, (p, q) => openAir(p, q).map((v) => v * tint), 6);
@@ -211,11 +280,9 @@ export function makeTower({ stone, slabs, oak, pointed }) {
   coarse(V(FOOT, OVER + 0.3, Z - IN - 0.3), V(FOOT, OVER + 0.3, Z + IN + 0.3), V(TOP + 0.05, HIGH + OVER + 0.3, Z - IN - 0.3), slope.clone().negate(), 0.8);
   coarse(V(START, CEIL + 0.3, Z - HALF - 0.3), V(START, CEIL + 0.3, Z + HALF + 0.3), V(FOOT + 0.3, CEIL + 0.3, Z - HALF - 0.3), N.up, 0.8);
   solid(outside, new THREE.BoxGeometry(OUTER * 2, HIGH - DEEP, OUTER * 2).translate(BELL.x, (HIGH + DEEP) / 2 - 0.01, Z), openAir);
-  const E = 15.9;
-  coarse(V(-E, 19.02, -E), V(-E, 19.02, E), V(E, 19.02, -E), N.up, 0.75);
-  for (const [w, d, x, z] of [[0.5, E * 2 + 0.6, -E, 0], [0.5, E * 2 + 0.6, E, 0], [E * 2 + 0.6, 0.5, 0, -E], [E * 2 + 0.6, 0.5, 0, E]]) box(outside, w, 0.8, d, x, 19.3, z, openAir);
-  for (let x = -12; x <= 12; x += 4) box(outside, 0.08, 0.07, E * 2 - 0.4, x, 19.05, 0, openAir, [0.7, 0.75, 0.85]); // seams in the lead
-  solid(outside, new THREE.BoxGeometry(E * 2, -DEEP - 0.1, E * 2).translate(0, DEEP / 2 - 0.05, 0), openAir);
+  for (const x of SLITS) box(outside, 0.16, 1.5, 0.08, x, floorAt(x) + 1.95, Z + IN + 0.3, openAir, [0.1, 0.09, 0.1]); // the slits of the stair, from outside
+  const amber = makeRoof({ outside, sheet, solid, box, air: openAir, arch });
+  all.add(new THREE.Mesh(mergeGeometries(amber), new THREE.MeshBasicMaterial({ color: 0xffa040, fog: false, toneMapped: false, side: THREE.DoubleSide })));
 
   for (const k of ['wall', 'floor']) { stone[k] = stone[k].clone(); stone[k].repeat.set(0.25, 0.25); } // a tile is 4 m, as in the gallery
   const lit = { torchlit: mat(stone.wall), slabs: mat(stone.floor), air: mat(stone.wall, { fog: false }), outside: mat(stone.wall, { fog: false }) };
@@ -246,7 +313,7 @@ export function makeTower({ stone, slabs, oak, pointed }) {
       if (at === 'belfry') { lamp.position.set(BELL.x - 3, HIGH + 3, Z); lamp.intensity = 16; lamp.distance = 14; }
       else if (at === 'stair') { lamp.position.set(eye.x, eye.y + 0.9, Z); lamp.intensity = 5 * unsteady; lamp.distance = 9; }
       else { lamp.position.set(18, 2.4, Z); lamp.distance = 5; lamp.intensity = at === 'landing' || open ? 9 * unsteady : 0; }
-      if (swing > 0) { swing = Math.max(0, swing - dt); bell.rotation.x = 0.3 * Math.sin((7 - swing) * 2.6) * (swing / 7); line.position.y = HIGH + ROOF - 0.36 - Math.sin(bell.rotation.x) * REACH; }
+      if (swing > 0) { swing = Math.max(0, swing - dt); bell.rotation.x = 0.3 * Math.sin((7 - swing) * 2.6) * (swing / 7); line.position.y = HIGH + ROOF - 0.36 - Math.sin(bell.rotation.x) * REACH; shade.position.z = Z - Math.sin(bell.rotation.x) * 3.2; }
     },
   };
 }

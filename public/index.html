@@ -125,10 +125,11 @@
     import { makeOutside } from './outside.js';
     import { makeBookshelf, SHELF } from './bookshelf.js';
     import { makeDesk, DESK } from './desk.js';
-    import { drawChalk, eraseChalk, stoneAhead, markAt, makePiece } from './chalk.js';
+    import { drawChalk, drawSmudge, eraseChalk, stoneAhead, markAt, makePiece } from './chalk.js';
     import { makeTower } from './tower.js';
     import { doorIron } from './doors.js';
     import plan from '/tower-plan.js';
+    import sky from '/sky.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -152,9 +153,8 @@
     const SPRINT_SPEED = 8;
     const SEND_INTERVAL = 100;   // ms, ~10Hz
 
-    // Low sun just below the horizon to the west: direction pointing *toward* the sun.
-    const SUN_DIR = new THREE.Vector3(-1, 0.36, 0.14).normalize();
-    const SUN_COLOR = 0xffb066;
+    // The low sun in the west sinks a little through the day and rises again (sky.js). SUN_DIR points toward it.
+    const SUN_DIR = new THREE.Vector3(...sky.sun(sky.now())).normalize();
     const CANDLE_COLOR = 0xffa04a;
 
     // Palette: dark warm stone, amber light, muted jewel-toned glass.
@@ -556,18 +556,39 @@
       }
     });
 
-    scene.add(makeOutside(SUN_DIR));
-    const tower = makeTower({ stone: { wall: wallTex, floor: floorTex, glow: glowTex }, oak: oakTex, pointed });
-    scene.add(tower.all);
+    // Everything outside, and the tower, is drawn for where the sun is, and drawn again whenever the sun has moved on a little.
+    let outside = null, tower = null, drawnAt = null;
+    function drop(all) {
+      all.removeFromParent();
+      all.traverse((o) => { o.geometry?.dispose(); if (o.material) { if (o.material.map?.userData.own) o.material.map.dispose(); o.material.dispose(); } });
+    }
+    function drawOutside(now) {
+      const before = [outside, tower], high = sky.high(now);
+      drawnAt = sky.slope(now);
+      SUN_DIR.set(...sky.sun(now)).normalize();
+      outside = makeOutside(SUN_DIR, high, glowTex);
+      tower = makeTower({ stone: { wall: wallTex, floor: floorTex, glow: glowTex }, oak: oakTex, pointed, sun: SUN_DIR.clone(), high });
+      scene.add(outside.all, tower.all);
+      for (const o of before) if (o) drop(o.all);
+      shineIn(high);
+    }
 
     // ---------- sunset through the west windows ----------
     // One spotlight per window, far outside, projecting that window's glass as colored light.
     // The wall's shadow cuts the beam into the window's arched shape.
     const SUN_DIST = 30;
-    const beamDir = SUN_DIR.clone().negate();
+    const beamDir = SUN_DIR.clone().negate(), beams = [];
+    function shineIn(high) { // the light through the windows, for where the sun is now
+      beamDir.copy(SUN_DIR).negate();
+      for (const { win, spot, shaft } of beams) {
+        spot.position.copy(win.center).addScaledVector(SUN_DIR, SUN_DIST);
+        spot.color.setRGB(1, 0.27 + 0.16 * high, 0.05 + 0.085 * high); // gold, down to ember
+        spot.intensity = 5.6 + 1.4 * high;
+        shaft();
+      }
+    }
     for (const win of sunlitWindows) {
-      const spot = new THREE.SpotLight(SUN_COLOR, 7, 0, Math.atan2((WIN_APEX - WIN.sill) * 0.62, SUN_DIST), 0.2, 0);
-      spot.position.copy(win.center).addScaledVector(SUN_DIR, SUN_DIST);
+      const spot = new THREE.SpotLight(0xffb066, 7, 0, Math.atan2((WIN_APEX - WIN.sill) * 0.62, SUN_DIST), 0.2, 0);
       spot.target.position.copy(win.center);
       spot.map = win.tex;
       spot.castShadow = true;
@@ -579,6 +600,8 @@
       scene.add(spot, spot.target);
 
       // Faint shaft of hazy light: the window outline swept along the sun direction, fading out.
+      const shaftGeo = new THREE.BufferGeometry();
+      function shaft() {
       const L = 34, verts = [], cols = [];
       const near = new THREE.Color(0.02, 0.012, 0.005), far = new THREE.Color(0, 0, 0);
       const o = win.worldOutline;
@@ -590,14 +613,19 @@
           cols.push(c.r, c.g, c.b);
         }
       }
-      const shaftGeo = new THREE.BufferGeometry();
       shaftGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
       shaftGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      shaftGeo.computeBoundingSphere();
+      }
+      beams.push({ win, spot, shaft });
       scene.add(new THREE.Mesh(shaftGeo, new THREE.MeshBasicMaterial({
         vertexColors: true, transparent: true, blending: THREE.AdditiveBlending,
         depthWrite: false, side: THREE.DoubleSide, fog: false,
       })));
     }
+
+    drawOutside(sky.now());
+    plan.SMUDGES.forEach((q, i) => scene.add(drawSmudge(q, i)));
 
     // Dust drifting in the sunbeams.
     const DUST = 700;
@@ -679,23 +707,50 @@
       return m;
     };
     addPart(new THREE.CylinderGeometry(0.5, 0.65, 0.25, 20), trimMat, 0.125);
-    addPart(new THREE.CylinderGeometry(0.1, 0.15, 1.3, 12), bronzeMat, 0.9);
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.55, metalness: 0.6 });
+    addPart(new THREE.CylinderGeometry(0.07, 0.13, 1.3, 12), ironMat, 0.9);
     addPart(new THREE.TorusGeometry(0.12, 0.04, 8, 16), goldMat, 0.6).rotation.x = Math.PI / 2;
-    addPart(new THREE.CylinderGeometry(0.5, 0.18, 0.12, 20), bronzeMat, 1.6).castShadow = false; // or the floor around it would lie in the dark
+    addPart(new THREE.CylinderGeometry(0.52, 0.18, 0.12, 20), ironMat, 1.6).castShadow = false; // or the floor around it would lie in the dark
     const flames = [];
-    const candleMat = new THREE.MeshStandardMaterial({ color: 0xe8d8b0, roughness: 0.6, emissive: 0x6a3a10, emissiveIntensity: 0.4 });
+    const candleMat = new THREE.MeshStandardMaterial({ color: 0xe8d8b0, roughness: 0.6, emissive: 0xc07a38, emissiveIntensity: 0.55 });
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd08a });
-    [[0, 0, 0.42], [0.3, 0.12, 0.3], [-0.3, -0.12, 0.32], [0.05, 0.32, 0.26], [-0.1, -0.33, 0.28]].forEach(([x, z, hgt]) => {
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, hgt, 10), candleMat);
-      c.position.set(x, 1.66 + hgt / 2, z);
-      stand.add(c);
-      const f = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), flameMat);
-      f.scale.set(1, 2.4, 1);
-      f.position.set(x, 1.66 + hgt + 0.07, z);
-      f.userData.phase = Math.random() * 10;
-      stand.add(f);
-      flames.push(f);
-    });
+    // The candles are a record: seven old ones, burnt down to stubs, and a taller one for each of the last people who came in.
+    // Theirs are shorter the longer ago that was.
+    const PLACES = [[0, 0], ...Array.from({ length: 5 }, (_, i) => [0.21, i * 1.257 + 0.4]), ...Array.from({ length: 9 }, (_, i) => [0.42, i * 0.698])].map(([d, a]) => [d * Math.cos(a), d * Math.sin(a)]);
+    const STUBS = [[6, 0.05], [9, 0.09], [2, 0.12], [12, 0.045], [4, 0.17], [14, 0.07], [8, 0.13]], FRESH = [0, 1, 7, 3, 10, 5, 13, 11];
+    const waxMat = new THREE.MeshStandardMaterial({ color: 0xb8a57c, roughness: 0.6, emissive: 0x7a5228, emissiveIntensity: 0.4 });
+    const burning = new THREE.Group();
+    stand.add(burning);
+    function setVisits(count) {
+      for (const o of [...burning.children]) { o.removeFromParent(); o.geometry.dispose(); }
+      flames.length = 0;
+      const n = Math.min(FRESH.length, count), all = [...STUBS, ...FRESH.slice(0, n).map((at, i) => [at, 0.42 - 0.042 * (n - 1 - i)])];
+      for (const [at, hgt] of all) {
+        const [x, z] = PLACES[at], low = hgt < 0.18, c = new THREE.Mesh(new THREE.CylinderGeometry(low ? 0.05 : 0.043, low ? 0.062 : 0.048, hgt, 10), candleMat);
+        c.position.set(x, 1.66 + hgt / 2, z);
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(low ? 0.085 : 0.06, 10, 6).scale(1, 0.22, 1), waxMat);
+        foot.position.set(x, 1.665, z);
+        const f = new THREE.Mesh(new THREE.SphereGeometry(low ? 0.024 : 0.03, 8, 6), flameMat);
+        f.scale.set(1, 2.4, 1);
+        f.position.set(x, 1.66 + hgt + 0.06, z);
+        f.userData.phase = at * 1.7;
+        burning.add(c, foot, f);
+        flames.push(f);
+      }
+    }
+    setVisits(0);
+    // Wax has run over the edge of the dish, down the stem, and pooled on the foot
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.4, long = 0.07 + 0.17 * ((i * 0.618) % 1), run = new THREE.Mesh(new THREE.CapsuleGeometry(0.014 + 0.006 * (i % 3), long, 3, 6), waxMat);
+      run.position.set(0.515 * Math.cos(a), 1.65 - long / 2, 0.515 * Math.sin(a));
+      stand.add(run);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + 0.3, long = 0.35 + 0.5 * ((i * 0.38) % 1), run = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, long, 3, 6), waxMat), pool = new THREE.Mesh(new THREE.SphereGeometry(0.1 + 0.05 * (i % 3), 12, 6).scale(1, 0.18, 1), waxMat);
+      run.position.set(0.105 * Math.cos(a), 0.32 + long / 2, 0.105 * Math.sin(a));
+      pool.position.set(0.24 * Math.cos(a), 0.255, 0.24 * Math.sin(a));
+      stand.add(run, pool);
+    }
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb060, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     halo.position.y = 2.05;
     halo.scale.set(1.8, 1.8, 1);
@@ -1195,12 +1250,12 @@
       const c = off(0, 0);
       if (c.d <= 2.7 && c.angle <= 35 && (!best || c.angle < best.angle)) best = { at: 'candles', label: lit ? 'Candles' : 'Candles (out)', angle: c.angle };
       const way = off(ROOM_HALF, DOOR.z);
-      if (way.d <= 2.7 && way.angle <= 40 && (!best || way.angle < best.angle)) best = { at: 'door', label: door.open ? 'Door (open)' : 'Door', angle: way.angle };
+      if (way.d <= 2.7 && way.angle <= 40 && (!best || way.angle < best.angle)) best = { at: 'door', label: door.open ? 'Gallery door (open)' : 'Gallery door', angle: way.angle };
       if (zone === 'landing') {
-        for (const [at, q] of [['left', plan.LEFT], ['right', plan.RIGHT]]) { const o = off(q.x, q.z); if (o.d <= 2.7 && o.angle <= 40 && (!best || o.angle < best.angle)) best = { at, label: 'Locked door', angle: o.angle }; }
+        for (const [at, q] of [['left', plan.LEFT], ['right', plan.RIGHT]]) { const o = off(q.x, q.z); if (o.d <= 2.7 && o.angle <= 40 && (!best || o.angle < best.angle)) best = { at, label: at === 'left' ? 'Star door' : 'Leaf door', angle: o.angle }; }
       }
       if (zone === 'belfry') {
-        const rope = off(plan.BELL.x, plan.BELL.z + 1);
+        const rope = off(plan.ROPE.x, plan.ROPE.z);
         if (off(plan.BELL.x, plan.BELL.z).d < 2.7 && (rope.angle < 25 || rope.d < 0.6 || camera.getWorldDirection(new THREE.Vector3()).y > 0.12)) best ||= { at: 'bell', label: 'Bell' };
         const { BELL, PANES } = plan, ahead = { x: -Math.sin(ry), z: -Math.cos(ry) };
         for (const [nx, nz] of best || seat ? [] : [[0, -1], [0, 1], [-1, 0], [1, 0]]) { // an arch to sit in
@@ -1364,6 +1419,10 @@
       stick.position.set(piece.x, piece.desk ? 0.838 : 0.013 + (up > 0 && up < plan.HIGH ? Math.ceil(up / step) * step : up), piece.z);
     }
     socket.on('piece', setPiece);
+    // What is written in the room, for the browsers of those who live here: if the world restarts and has forgotten, it asks for it back.
+    socket.on('copy', (copy) => { try { localStorage.setItem('gothic-copy', JSON.stringify(copy)); } catch { /* no room for it here */ } });
+    socket.on('remembered', ({ chalk, visits }) => { for (const id of [...chalked.keys()]) rub(id); chalk.forEach(mark); setVisits(visits); });
+    socket.on('visits', ({ visits }) => setVisits(visits));
     socket.on('chalk', ({ add, gone }) => { for (const id of gone || []) rub(id); if (add) mark(add); });
 
     // Sitting on a window sill, or in an open arch of the belfry: you stay there until you walk or jump.
@@ -1457,6 +1516,12 @@
 
     socket.on('welcome', ({ id, name, avatar, room }) => {
       lit = room.lit;
+      setVisits(room.visits || 0);
+      if (room.asks) { // the copy of what was written here goes back every time; the world takes only what it doesn't have
+        let copy = {};
+        try { copy = JSON.parse(localStorage.getItem('gothic-copy')) || {}; } catch { /* none that can be read */ }
+        socket.emit('copy', copy);
+      }
       door.open = room.open;
       bare = room.bare;
       seat = null;
@@ -1635,7 +1700,10 @@
         door.leaf.rotation.y = a;
         door.ring.rotation.z = Math.sin(door.turn * Math.PI) * 0.5;
       }
+      const now = sky.now();
+      if (Math.abs(sky.slope(now) - drawnAt) > 0.006) drawOutside(now); // about every half hour
       tower.update(time, dt, camera.position, door.turn > 0.02);
+      outside.update(time, dt, now, myId ? [p, ...[...remotes.values()].map((r) => r.target)] : []);
       if (sounds) {
         const f = camera.getWorldDirection(new THREE.Vector3());
         sounds.place(camera.position.toArray(), f.toArray());
@@ -1685,7 +1753,7 @@
     } else {
       askName();
     }
-    window.gothic = { scene, camera, controls, renderer }; // handy from the devtools console
+    window.gothic = { scene, camera, controls, renderer, sky, drawOutside, setVisits }; // handy from the devtools console
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;

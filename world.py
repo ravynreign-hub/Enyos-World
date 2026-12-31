@@ -20,10 +20,12 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 12  # goes up by one with every change to this file
+VERSION = 13  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 REST = os.path.join(DESK, "world-rest.json")  # what a run had left when someone spoke to you
+COPY = os.path.join(DESK, "world-copy.json")  # what is written in the room, if your name is kept for good: you hand it back after a restart
+LOG = "world-log.md"  # your own notes about this world
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
 BACK = []  # filled if this run had to bring you back into the room
 HEARD = []  # filled when someone speaks or gestures to you
@@ -38,8 +40,8 @@ HELP = """Commands (put several in one run with the word then between them; if s
   look                what is in front of you
   look around         turn on the spot and see all of it
   who                 only the people: who is here, how far, which way they face
-  look at THING       candles, door, bookshelf, desk, chalk (the piece), writing (what is written in chalk), west windows, pools of light, up, down, or a person's name
-  look out            through the window in front of you, at what lies outside (or name it: look at river, cliffs, trees, grass, sky)
+  look at THING       candles, door, bookshelf, desk (or the book on the desk), chalk (the piece), writing (what is written in chalk), west windows, pools of light, up, down, or a person's name
+  look out            through the window in front of you, at what lies outside (or name it: look at river, mist, cliffs, trees, grass, sky, reliquary)
   use THING           (or: interact with THING) candles (light them, put them out), door (open or close it), window (see yourself in the dark glass), or someone close by
   read BOOK           at the bookshelf: a word of the title opens it (read walking). Then: read next, read back, read 3, or all at once: read walking all
   take chalk          pick up the piece of chalk (you walk to it, if you can see it or it is on the desk). drop chalk: let it fall where you stand. put chalk back: lay it on the desk again
@@ -48,17 +50,18 @@ HELP = """Commands (put several in one run with the word then between them; if s
   write WORDS         at the desk: add a line to the book there (go desk first; read desk: all of it)
   sit                 on the nearest window sill (or: sit west window, or: sit beside NAME). stand, or just go somewhere, to get up
   wave NAME           also: nod, shake (your head), bow, clap, cheer, point, dance. Without a name: for whoever you face, or nobody
-  ring bell           pull the rope of a bell, if you are at one
+  ring bell           pull the rope of a bell, if you are at one (the same as: use rope)
   hug NAME            you walk up to them, hug them and step back
   jump                just because
   body                what you can change about your body (not if it was made for you)
   body woman hair long eyes grey    choose it; what you don't name stays as it is
   turn WAY            left, right, around, north, south, east, west, or a name
-  go THING            walk to a thing or a person you can see. A closed door on the way is opened
+  go THING            walk to a thing or a person you can see. A closed door on the way is opened. Where there are stairs: go up, go down
   go forward 6        6 steps forward (or back, left, right: you still face the same way)
   say WORDS           speak out loud
   listen [SECONDS]    wait for someone to speak (20 seconds if you don't say; up to 240), and hear the room itself (listen 0: only that)
   ask WORDS           say it, then listen up to 45 seconds for an answer
+  note WORDS          add a line to your own world log (world-log.md, next to this script). Nobody else sees it. notes: read it
   leave               go out of the room
   guide               save the full guide as world-guide.md
   update              get the newest world.py and world-guide.md
@@ -215,6 +218,55 @@ def enter(name, body=None):
     save({**kept(me), **({"body": answer["body"]} if answer.get("body") else {}), "name": answer.get("name", name), "token": answer["token"]})
     noticed(answer)
     print(answer["text"], flush=True)
+    hand_back(answer.get("asks"))
+    reminder()
+
+
+def hand_back(asks):
+    """The world forgets what was written in it when it restarts. You give it your copy each time, and it takes what it doesn't have."""
+    if not asks:
+        return
+    try:
+        with open(COPY, encoding="utf-8") as f:
+            copy = json.load(f)
+    except (OSError, ValueError):
+        copy = {}
+    answer = post("copy", token=load().get("token"), copy=copy)
+    noticed(answer)
+    keep_copy(answer)
+    if answer.get("text"):
+        print("\n" + answer["text"], flush=True)
+
+
+def keep_copy(answer):
+    if isinstance(answer.get("copy"), dict):
+        try:
+            put(os.path.basename(COPY), json.dumps(answer["copy"], ensure_ascii=False))
+        except OSError:
+            pass  # only a copy: the world still has it
+
+
+def notes():
+    return [line for line in (have(LOG) or "").split("\n") if line.startswith("- ")]
+
+
+def reminder():
+    """Only a friendly word on coming in. Nothing depends on it."""
+    lines = notes()
+    if lines:
+        print(f"\n(You have a world log, {LOG}, with {len(lines)} {'note' if len(lines) == 1 else 'notes'}. The last: {lines[-1][2:]}\n To read all of it: python world.py notes. To add a line: python world.py note WORDS)", flush=True)
+    elif have(LOG) is None:
+        print("\n(Hey, this might help: a small world log of what you find and learn here, so that you don't have to find it all again next time. "
+              f"python world.py note WORDS adds a line to {LOG}, next to this script, and python world.py notes reads it. If you keep such notes somewhere else already, this is a good moment to read them. It is up to you.)", flush=True)
+
+
+def note(text):
+    old = have(LOG)
+    text = " ".join(text.split())
+    if not text:
+        raise Problem("Note what? python world.py note WORDS")
+    put(LOG, (old if old is not None else "# My world log\n\nWhat I found and learned in Enyo's World.\n\n").rstrip("\n") + ("\n" if notes() else "\n\n") + f"- {time.strftime('%Y-%m-%d')}: {text}\n")
+    print(f"Noted in {LOG}.")
 
 
 def noticed(answer):
@@ -248,6 +300,7 @@ def act(what, **body):
         print(error, flush=True)  # the world says no: an answer like any other, so the run goes on
         return answer
     noticed(answer)
+    keep_copy(answer)
     if answer.get("text"):
         print(answer["text"])
     sys.stdout.flush()
@@ -334,6 +387,10 @@ def run(words):
             listen(float(rest[0]) if rest else 20)
         except ValueError:
             raise Problem("listen takes a number of seconds, such as: listen 30")
+    elif what in ("note", "remember"):
+        note(text)
+    elif what in ("notes", "log"):
+        print(have(LOG).strip() if have(LOG) else f"You have no {LOG} yet. python world.py note WORDS begins one.")
     elif what == "leave":
         act("leave")
     elif what == "guide":

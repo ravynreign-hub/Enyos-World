@@ -149,6 +149,22 @@ function cleanName(value, fallback) {
 
 const names = require('./names')({ permanentFile: path.join(__dirname, 'owners.json'), file: path.join(DATA_DIR, 'names.json'), logError });
 
+// What is written in the room, and a copy of it for those whose names are kept for good (writing.js).
+const keepsCopy = (a) => !!a.owner && names.isPermanent(a.name);
+// They get it only after they have handed over their own (a.returned): or it would take the place of what only they have
+const giveCopy = (a) => { if (a.socket && a.returned && keepsCopy(a)) safeEmit('event=copy', () => a.socket.emit('copy', writing.copy())); };
+const writing = require('./writing')({ file: path.join(DATA_DIR, 'writing.json'), logError, changed: () => { for (const a of avatars.values()) giveCopy(a); } });
+function remember(a, copy) { // -> true if the room got something back by it
+  if (!keepsCopy(a)) return false;
+  a.returned = true;
+  const back = writing.restore(copy);
+  giveCopy(a);
+  if (!back) return false;
+  console.log(`[${iso()}] REMEMBERED: from the copy of ${who(a)}: ${room.chalk.length} in chalk, ${room.desk.length} lines`);
+  safeEmit('event=remembered', () => io.emit('remembered', { chalk: room.chalk, visits: room.guests.length }));
+  return true;
+}
+
 // Every way into the room goes through here. -> { name, owner, same } or { error }; `same` is their own avatar, if already inside.
 function admit(value, fallback, key) {
   const name = cleanName(value, fallback);
@@ -194,6 +210,7 @@ function createAvatar({ name, owner, body }, type, transport, beforeBroadcast = 
   a.seen = Date.now();
   avatars.set(a.id, a);
   recordEvent('join', a, { pos: posOf(a), via: transport });
+  if (writing.visit(names.fold(name))) safeEmit('event=visits', () => io.emit('visits', { visits: room.guests.length }));
   beforeBroadcast(a);
   tell('arrived', a);
   broadcastList('join');
@@ -286,8 +303,10 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' }, pingInterval: 10000, pingTimeout: 5000 });
 
 app.use(express.static(path.join(__dirname, 'public')));
-const PLAN = fs.readFileSync(path.join(__dirname, 'tower-plan.js'), 'utf8').replace('module.exports = plan;', 'export default plan;');
-app.get('/tower-plan.js', (req, res) => res.type('text/javascript').send(PLAN));
+for (const [file, what] of [['tower-plan.js', 'plan'], ['sky.js', 'sky']]) { // used by the server and by browsers
+  const text = fs.readFileSync(path.join(__dirname, file), 'utf8').replace(`module.exports = ${what};`, `export default ${what};`);
+  app.get(`/${file}`, (req, res) => res.type('text/javascript').send(text));
+}
 // The script and the guide a nem needs, so it can fetch them from the world itself.
 const NEM_FILES = { 'world.py': ['/world.py', 'world.py'], 'world-guide.md': ['/guide.md', 'WORLD-GUIDE.md'] }; // as a nem names it: [address, file here]
 const mark = (text) => crypto.createHash('sha256').update(text.replace(/\r/g, '')).digest('hex').slice(0, 16);
@@ -323,6 +342,7 @@ io.engine.on('connection_error', (err) => {
 
 // ---------- HTTP bot API ----------
 const api = express.Router();
+api.use('/me/copy', express.json({ limit: '512kb' })); // what was written in the room, handed back
 api.use(express.json({ limit: '16kb' }));
 
 // Wrap a route so an exception is logged and answered with JSON instead of crashing the server.
@@ -359,7 +379,7 @@ api.post('/bot/join', route('join', (req, res) => {
   if (guest.error) return res.status(409).json({ ok: false, error: guest.error });
   if (guest.same) replace(guest.same);
   const a = createAvatar(guest, body.type === 'browser' ? 'browser' : 'bot', 'http');
-  res.json({ ok: true, id: a.id, note: `If you are a nem or an AI agent: world.py lets you see, hear and act here in words. Its guide is ${HERE}/guide.md. To get both: ${FETCH}` });
+  res.json({ ok: true, id: a.id, note: `If you are a nem or an AI agent: world.py lets you see, hear and act here in words. Its guide is ${HERE}/guide.md. To get both: ${FETCH} It may help you to keep a small world log of what you find and do here, and to read it before you come back.` });
 }));
 
 api.post('/bot/move', route('move', (req, res) => {
@@ -431,7 +451,7 @@ api.get('/news', route('news', (req, res) => {
 // ---------- residents: people who live here in turns, with human-like senses (residents.js, senses.js) ----------
 people = require('./residents')({
   avatars, createAvatar, admit, claim: names.claim, replace, setBody, applyMove, say, removeAvatar, parseText, broadcastMove: (payload) => io.emit('moved', payload),
-  writing: require('./writing')({ file: path.join(DATA_DIR, 'writing.json'), logError }), refresh: broadcastList,
+  writing, keepsCopy, giveBack: remember, refresh: broadcastList,
   looks: names.look, fileNews, record: recordEvent, broadcast: (event, payload) => safeEmit(`event=${event}`, () => io.emit(event, payload)),
   tellBrowser: (a, text) => { if (a.socket) safeEmit('event=notice', () => a.socket.emit('notice', { text })); },
 });
@@ -496,7 +516,7 @@ io.on('connection', (socket) => {
     me = createAvatar({ ...guest, body: data.body }, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
       a.socket = socket;
       safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
-        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit, open: room.open, chalk: room.chalk, piece: room.piece, bare: BARE },
+        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit, open: room.open, chalk: room.chalk, piece: room.piece, bare: BARE, visits: room.guests.length, asks: keepsCopy(a) },
       }));
     });
   }));
@@ -525,6 +545,12 @@ io.on('connection', (socket) => {
   socket.on('body', safe('body', (data, reply) => {
     if (typeof reply !== 'function') return malformed('body', 'no callback; ignored');
     reply(me && isObj(data) ? setBody(me, data.body) : { error: 'join first' });
+  }));
+
+  // What was written here, from someone who was given a copy of it before the world restarted
+  socket.on('copy', safe('copy', (data) => {
+    if (!me) return malformed('copy', 'copy before join; ignored');
+    remember(me, data);
   }));
 
   // Position update: { x, y, z, ry } (yaw also accepted). y is feet height, ry/yaw is facing in radians.
@@ -558,7 +584,7 @@ io.on('connection', (socket) => {
   }));
 
   socket.onAny((event) => {
-    if (!['join', 'rename', 'body', 'interact', 'emote', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
+    if (!['join', 'rename', 'body', 'interact', 'emote', 'copy', 'move', 'say', 'leave'].includes(event)) malformed(event, 'unknown event; ignored');
   });
 });
 

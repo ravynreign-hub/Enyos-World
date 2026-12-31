@@ -8,6 +8,10 @@ const WALL = 15.45;  // the door leaf
 const LEFT = { x: 18.5, z: Z - 1.6 }, RIGHT = { x: 18.5, z: Z + 1.6 }; // the two locked doors, as you come in
 const TORCHES = [[19.6, 1.95, Z - 1.42], [19.6, 1.95, Z + 1.42]];     // one beside each of them
 const BELL = { x: 52.4, z: Z };
+const ROPE = { x: 53.52, z: Z + 1 }; // it hangs from the wheel beside the bell
+const SLITS = [26, 34.5, 43]; // narrow openings in the south wall of the stair (x)
+// Where people have written in chalk for so long that it never quite came off the floor of the gallery: x, z, how it is turned, how wide
+const SMUDGES = [[-6.2, 5.4, 0.3, 2.2], [4.6, -7.4, -0.5, 2.6], [8.2, 9.3, 0.9, 1.9], [-9.4, -9.8, -0.2, 2.4], [-2.6, 11.6, 0.1, 2.0]];
 // The open arches of the belfry on each side: their middle, and half their width. In the west the head of the stair is between them.
 const PANES = { side: [[-1.6, 1.05], [1.6, 1.05]], west: [[-2.55, 0.68], [2.55, 0.68]] };
 // Places to sit in them, legs over the edge, looking out: two to an arch, or one in the narrow ones.
@@ -54,5 +58,5 @@ function way(a, b) {
   return i <= k ? GATES.slice(i, k).flat() : GATES.slice(k, i).flat().reverse();
 }
 
-const plan = { Z, HIGH, FOOT, TOP, WALL, LEFT, RIGHT, TORCHES, BELL, PANES, SEATS, zone, height, inside, apart, way };
+const plan = { Z, HIGH, FOOT, TOP, WALL, LEFT, RIGHT, TORCHES, BELL, ROPE, SLITS, SMUDGES, PANES, SEATS, zone, height, inside, apart, way };
 module.exports = plan;

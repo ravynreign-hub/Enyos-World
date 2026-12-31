@@ -5,6 +5,8 @@ const LOOKS = require('./looks.json'); // figures made for someone, in words
 const LIBRARY = require('./books.json'); // the books that can be opened
 const design = require('./design');    // and those people put together themselves
 const T = require('./tower-plan');       // the landing, the stair and the belfry behind the door
+const views = require('./views');       // what lies outside, in words
+const { OUTSIDE, SIGHTS, OPEN, FARTHER, ARCHES, archAt, birds, sky } = views;
 const HALF = 15;
 const STEP = 0.75;          // one walking step, in world units
 const CLEAR = 60;           // degrees to either side that are seen properly
@@ -17,7 +19,8 @@ const DOOR = { x: HALF, z: -3.2, goal: [13, -3.2] }; // in the east wall, betwee
 const BOOKS = { x: HALF, z: 6.85, goal: [13.2, 6.85], half: 1.25, deep: 0.47 }; // the bookshelf, against the east wall. public/index.html has the same
 const DESK = { x: HALF, z: 3.1, goal: [13.1, 3.1], half: 0.75, deep: 0.7 }; // the writing desk, between the bookshelf and the middle window
 // What can change in here: the candles, what is written in chalk, and the lines in the book on the desk (writing.js)
-const room = { lit: true, open: false, chalk: [], desk: [], piece: { by: null, desk: true, x: 14.44, z: 3.52 } }; // piece: the one stick of chalk: in someone's hand (by: their id), on the desk, or where it was dropped
+// guests: a mark for each person who has been here, the newest last. people: everyone inside, as a list (residents.js)
+const room = { lit: true, open: false, chalk: [], desk: [], guests: [], people: () => [], piece: { by: null, desk: true, x: 14.44, z: 3.52 } }; // piece: the one stick of chalk: in someone's hand (by: their id), on the desk, or where it was dropped
 
 // What is said about someone's figure. -> { near, far, self, glass } or undefined
 const figure = (o) => (o.look === 'made' ? design.words(o.design, COLOR_WORDS[o.color] || 'grey') : LOOKS[o.look]);
@@ -103,21 +106,21 @@ const compass = (ry) => Object.keys(COMPASS).reduce((best, k) => {
 // The low sun comes through the three west windows and falls to the east. Is this spot in one of the beams?
 function inSunlight({ x, z }) {
   if (x > HALF) return false;
-  const height = 0.36 * (x + HALF);
+  const height = sky.slope(sky.now()) * (x + HALF);
   return height > 0.5 && height < 11 && [-10, 0, 10].some((c) => Math.abs(z - (c - 0.14 * (x + HALF))) < 1.4);
 }
 
+// Seven stubs, and a taller candle for each of the last people who came in (at most eight).
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 function candles(d) {
-  if (!room.lit) {
-    return d <= 3 ? 'Five candles of different heights stand on a shallow bronze dish, all of them out. The wicks are black, and there is a smell of wax and smoke. Under the dish is a slim bronze stem with a gold ring, on a round stone foot.'
-      : 'A tall bronze stand with a handful of candles, none of them lit.';
-  }
+  const n = Math.min(8, room.guests.length);
   if (d <= 3) {
-    return 'Five candles of different heights burn on a shallow bronze dish. Under it is a slim bronze stem with a gold ring, on a round '
-      + 'stone foot. The flames waver a little. You can feel their warmth.';
+    return `${room.lit ? 'Candles of every height burn on a shallow iron dish.' : 'Candles of every height stand on a shallow iron dish, all of them out. The wicks are black, and there is a smell of wax and smoke.'} Seven are old, guttered down to stubs, and the lowest is no taller than a finger is wide. `
+      + `${n ? `Among them ${n === 1 ? 'stands one that is newer and taller' : `stand ${COUNT[n]} newer ones, the tallest as long as your hand, and each of the others a little shorter than the next, as if they had been put there one after another`}. ` : ''}Under the dish is a slim iron stem with a gold ring, on a round stone foot. Wax has run over the edge and down the stem, layer over layer, and lies in a pale pool around the foot. That took many more candles than these.`
+      + (room.lit ? ' The flames waver a little. You can feel their warmth.' : '');
   }
-  return d <= 9 ? 'A tall bronze stand with a handful of lit candles, and a soft glow around them.'
-    : 'A small, warm point of candlelight on a tall stand.';
+  if (!room.lit) return 'A tall iron stand crowded with candles of different heights, none of them lit.';
+  return d <= 9 ? 'A tall iron stand crowded with lit candles of different heights, and a soft glow around them.' : 'A small, warm point of candlelight on a tall stand.';
 }
 
 function windows(wall, n, d) {
@@ -129,7 +132,7 @@ function windows(wall, n, d) {
 }
 
 const door = (d) => (d <= 4.5
-  ? 'A door of dark oak, set deep in the stone under a pointed arch and a little taller than a person. Two long iron hinges reach across the planks between rows of nails. It has a heavy iron ring for a handle, and a keyhole under it. ' + (room.open ? 'It stands open, swung away from the gallery. Behind it is a small landing in torchlight.' : 'It is closed.')
+  ? 'The gallery door: a door of dark oak, set deep in the stone under a pointed arch and a little taller than a person. Two long iron hinges reach across the planks between rows of nails. It has a heavy iron ring for a handle, and a keyhole under it. ' + (room.open ? 'It stands open, swung away from the gallery. Behind it is a small landing in torchlight.' : 'It is closed.')
   : `A pointed door of dark wood, small in the great wall. It ${room.open ? 'stands open, and torchlight shows behind it' : 'is closed'}.`);
 
 const shelf = (d) => (d <= 4.5
@@ -146,23 +149,6 @@ function sounds(me) {
   return out.join(' ');
 }
 
-// What lies outside, as seen through the glass. The same as public/outside.js draws.
-const OUTSIDE = {
-  west: 'Through the colored glass you look out over a wide valley in the last evening light. Open grassland lies far below. Tree-covered cliffs stand on both sides of it, and straight ahead, in the distance, a river winds away toward the low sun, as gold as the sky.',
-  north: 'Through the dim glass you see a high cliff across the grassland, covered in trees and already in dusk. Above it the sky is deep blue.',
-  south: 'Through the dim glass you see a high cliff, covered in trees and already in dusk. The river runs far below, near its foot.',
-  east: 'Through the dim glass you see grassland going dark, and a line of trees on low hills far off. Over them stand the first stars. Close by, a long stone flank climbs away from the wall, toward a square tower with open arches at its top.',
-};
-// What can be made out from each side, by name.
-const SIGHTS = {
-  river: { west: 'The river comes from the left, bends through the grass and winds away west until it meets the sky. It is as gold as the light on it.', south: 'The river runs far below, near the foot of the cliff. It holds a little of the sky\'s light.' },
-  cliffs: { west: 'The cliffs stand on both sides of the valley, steep grey rock with a ledge halfway up. Trees grow on the ledges and along the top. Far off they fade into the haze.', north: 'The cliff rises straight across the grassland, higher than this gallery. Trees crowd its ledge and its top. The rock is already grey with dusk.', south: 'The cliff rises beyond the river, higher than this gallery, with trees on its ledge and along its top. The rock is already grey with dusk.' },
-  trees: { west: 'Dark firs and rounder trees grow thick on the cliffs. A few stand alone in the grass, far below.', north: 'Dark firs and rounder trees grow thick along the ledge and the top of the cliff.', south: 'Dark firs and rounder trees grow thick along the ledge and the top of the cliff.', east: 'The trees stand close together on the low hills, one dark line against the sky.' },
-  grassland: { west: 'The grass lies far below, green going to gold, open all the way down the valley.', north: 'The grass lies far below, dim and green, and ends at the foot of the cliff.', south: 'A strip of dim grass lies far below, this side of the river.', east: 'The grass goes dark toward the hills.' },
-  sky: { west: 'The sky is gold low down, around the sun, then rose, then deep blue. Thin clouds lie across it, lit from below.', north: 'The sky above the cliff is deep blue, a little warmer toward the west.', south: 'The sky above the cliff is deep blue, a little warmer toward the west.', east: 'The sky is dark blue here, away from the sun, and the first stars are out.' },
-  stars: { east: 'A few first stars, small and white, in the dark blue over the hills.' },
-  hills: { east: 'Low hills, far off, with a dark line of trees on them.' },
-};
 const desk = (d) => {
   if (d > 4.5) return 'A small writing desk with a lamp burning on it.';
   const n = room.desk.length;
@@ -174,6 +160,9 @@ const lines = (from, to) => room.desk.slice(from, to).map((l) => `"${l.text}" ($
 // The piece of chalk: who has it, or whether it can be seen from here.
 const holds = (o) => o.id !== undefined && room.piece.by === o.id;
 const pieceSeen = (me) => !room.piece.by && !apart(me, room.piece) && from(me, room.piece.x, room.piece.z).d <= (room.piece.desk ? 40 : KNOW);
+// Old chalk that never quite came off the floor: the nearest place
+const SMUDGE = 'The stone here is grey with old chalk, rubbed out and written over and rubbed out again, until it went into the grain. A letter shows here and there: an R, half of an S, something that may be an H. No word of it can be read. Whatever is written here now lies on top of all that.';
+const smudge = (me) => (zone(me) !== 'room' ? null : T.SMUDGES.map(([x, z]) => ({ x, z, ...from(me, x, z) })).sort((a, b) => a.d - b.d)[0]);
 function pieceHere(me, wide) { // the line in a view, for when it lies about or is in their hand
   if (holds(me)) return ['The chalk is in your hand.'];
   const { d, angle } = from(me, room.piece.x, room.piece.z);
@@ -252,7 +241,10 @@ function view(me, others, turning = false) {
   out.push(...pieceHere(me, wide), ...chalked(me, wide));
   // The pools of light lie on the floor from a third of the way in, all the way to the east wall.
   const pools = [-11, -6, 2, 10].map((x) => from(me, x, -0.14 * (x + HALF))).some((s) => Math.abs(s.angle) <= wide);
-  if (pools) out.push('Long pools of colored light lie across the stone floor.');
+  if (pools) out.push(`Long pools of colored light lie across the stone floor${['', ', reaching far across the room now that the sun is lower', ', red as embers, and stretched all the way to the east wall by the low sun'][views.stage()]}.`);
+  const worn = smudge(me);
+  if (worn && worn.d <= 6 && (worn.d < 1 || Math.abs(worn.angle) <= wide)) out.push(`On the floor, ${where(worn.angle)}, ${far(worn.d)}: a wide grey smear in the stone, as if chalk had been rubbed out there many times.`);
+  if (turning) out.push('This room is the top of something very tall. Outside every window the ground lies about twenty-five steps below the floor you stand on.');
   const people = others.filter((o) => sight(me, o, turning)).sort((a, b) => from(me, a.x, a.z).d - from(me, b.x, b.z).d);
   out.push(...people.map((o) => person(me, o, turning)));
   if (!people.length) out.push(turning ? 'You see nobody else in the room.' : 'You see nobody from here.');
@@ -260,7 +252,8 @@ function view(me, others, turning = false) {
 }
 
 const UP = (me) => (zone(me) !== 'room' ? TOWER_UP[zone(me)] : 'High above, stone ribs cross in pointed arches and meet at gilded knobs. The vault is more than twenty steps up, and mostly in shadow.');
-const down = (me) => (zone(me) === 'stair' ? 'Stone steps, each a little hollow in the middle from many feet.' : 'Worn flagstones, fitted close together.')
+const down = (me) => (zone(me) === 'stair' ? 'Stone steps, each a little hollow in the middle from many feet.' : zone(me) === 'belfry' ? 'Worn slabs of stone, gritty with what the wind brings in. Under them the tower goes down about fifty-five steps before there is ground.' : zone(me) === 'landing' ? 'Plain flagstones, swept clean by the draught.'
+  : `Worn flagstones, fitted close together. They feel as solid as the ground, but this is an upper floor: the grass outside the windows is about twenty-five steps below them.${(smudge(me) || { d: 9 }).d <= 1.7 ? ` ${SMUDGE}` : ''}`)
   + (inSunlight(me) ? ' Red, blue and amber light from the window lies over them, and over you.' : '');
 
 // Yourself, in the dark window you stand before; or '' if you are not standing before one.
@@ -292,7 +285,14 @@ function thing(word, me) {
   const there = me && towerThing(w, me);
   if (there) return there;
   if (/^(?:candles?|candle ?stand|candlelight|stand|flames?|middle|cent(?:er|re))$/.test(w)) return { name: 'candles', x: STAND.x, z: STAND.z, stop: 1.5 };
-  if (/^(?:(?:closed|locked|wooden|oak|old|dark|pointed) )*(?:doors?|doorway|door ?handle|handle|latch|iron ring|keyhole|exit|way out)$/.test(w)) return { name: 'door', door: true, ...DOOR, ...(me && zone(me) !== 'room' ? { goal: [17, T.Z] } : {}) };
+  if (me && zone(me) === 'landing' && /^(?:doors?|door ?handle|handle|latch|iron ring|keyhole)$/.test(w)) { // three of them here: the one they stand at, or else the one they face
+    const all = [['gallery door', DOOR], ['star door', T.LEFT], ['leaf door', T.RIGHT]].map(([name, p]) => ({ name, ...from(me, p.x, p.z) })).sort((a, b) => a.d - b.d);
+    const one = all[1].d - all[0].d > 0.35 && all[0].d <= 2.2 ? all[0] : all.find((o) => Math.abs(o.angle) <= 30);
+    if (!one) return { name: 'doors', x: me.x, z: me.z, missing: 'There are three doors here. Say which: the gallery door, the star door or the leaf door.' };
+    return thing(one.name, me);
+  }
+  if (/^(?:(?:closed|locked|wooden|oak|old|dark|pointed|gallery|big|great) )*(?:doors?|doorway|door ?handle|handle|latch|iron ring|keyhole|exit|way out)$/.test(w)) return { name: 'gallery door', door: true, ...DOOR, ...(me && zone(me) !== 'room' ? { goal: [17, T.Z] } : {}) };
+  if (me && zone(me) === 'room' && /^(?:open |thick )?book(?: (?:on|at) (?:the )?desk)?$/.test(w) && (/open|desk/.test(w) || (from(me, DESK.x, DESK.z).d <= REACH && from(me, DESK.x, DESK.z).d < from(me, BOOKS.x, BOOKS.z).d))) return { name: 'desk', desk: true, ...DESK };
   if (/^(?:(?:tall|dark|oak|old|my|your|enyo's) )*(?:book ?(?:shelf|shelves|case)|shelf|shelves|books?|library)$/.test(w)) return { name: 'bookshelf', shelf: true, ...BOOKS };
   if (/^(?:(?:writing|small|oak) )*(?:desk|table|lectern|desk book|ink(?:well)?|quill|lamp)$/.test(w)) return { name: 'desk', desk: true, ...DESK };
   if (me && /^(?:(?:the|a|my) )?(?:(?:short|white|small) )*(?:(?:piece|stick) of )?(?:white )?chalk$/.test(w)) {
@@ -300,6 +300,10 @@ function thing(word, me) {
     const near = () => room.chalk.filter((m) => readable(me, m)).sort((a, b) => from(me, a.x, a.z).d - from(me, b.x, b.z).d).map((m) => written(me, m));
     return { name: 'chalk', piece: true, unseen: !there, x: there ? p.x : ahead[0], z: there ? p.z : ahead[1], ...(there && p.desk ? { goal: DESK.goal } : { stop: 0.7 }),
       words: () => [holds(me) ? 'A short piece of white chalk, in your hand. It leaves a little dust on your fingers.' : !there ? 'You don\'t see the piece of chalk from here. Its place is on the desk. If it isn\'t there, someone has it, or dropped it somewhere.' : p.desk ? 'A short piece of white chalk lies on the desk, beside the book.' : 'A short piece of white chalk lies there, where someone dropped it.', ...near()].join('\n') };
+  }
+  if (me && zone(me) === 'room' && /^(?:(?:old|grey|worn|ghosts? of) )*(?:old (?:chalk|writing)|smudges?|smears?|ghosts?|palimpsest)$/.test(w)) {
+    const p = smudge(me);
+    return { name: 'smudges', x: p.x, z: p.z, stop: 1.2, words: (d) => (d <= 2.6 ? SMUDGE : 'A wide grey smear in the stone of the floor. Up close there may be more to see: go smudges') };
   }
   if (me && /^(?:(?:the )?(?:chalk|writing|written)(?: (?:writing|words|marks?))?|words|scribbles?|marks?)$/.test(w)) {
     const m = [...room.chalk].sort((a, b) => from(me, a.x, a.z).d - from(me, b.x, b.z).d)[0];
@@ -315,7 +319,7 @@ function thing(word, me) {
   }
   if (/^(?:windows?|stained glass|sunset|sun)$/.test(w)) return thing('west windows');
   if (me && /^(?:out|outside|outdoors|view|valley|landscape|scenery|out (?:of )?(?:the )?windows?)$/.test(w)) return { ...thing(`${me.seat ? me.seat.wall : compass(me.ry)} windows`, me), out: true }; // the side they face, or sit at
-  const far = /^(?:(river|water)|(cliffs?|rocks?)|(trees?|woods?|forest|firs?)|(grass(?:land)?|fields?|meadow)|(sky|clouds?)|(stars?)|(hills?))$/.exec(w);
+  const far = /^(?:(river|water)|(mist|fog|low clouds?)|(cliffs?|rocks?)|(trees?|woods?|forest|firs?)|(grass(?:land)?|fields?|meadow)|(sky|clouds?)|(stars?)|(hills?)|((?:far |great |long )?(?:reliquary|cathedral|naves?|towers|roofs?|spires?|rose windows?))|((?:flying )?buttress(?:es)?|half arch(?:es)?)|(smoke))$/.exec(w);
   if (me && far) { // seen through the window they are at, or else the one they face
     const what = Object.keys(SIGHTS)[far.slice(1).findIndex(Boolean)], from = Object.keys(SIGHTS[what]);
     const off = { north: HALF + me.z, south: HALF - me.z, west: HALF + me.x, east: HALF - me.x }, faced = compass(me.ry);
@@ -400,20 +404,13 @@ const TOWER_UP = {
   belfry: 'The great bell hangs above you from a dark beam, its mouth wide enough to stand under. Over it the rafters of a steep roof meet in the dark.',
 };
 const LOCKED = {
-  left: 'A narrow door of dark oak under a low pointed arch, on the left as you come in from the gallery. Two long iron hinges reach across the planks between rows of nails, and it has an iron ring with a keyhole under it. It is closed. A torch burns on the wall beside it.',
-  right: 'A narrow door of dark oak under a low pointed arch, on the right as you come in from the gallery. Two long iron hinges reach across the planks between rows of nails, and it has an iron ring with a keyhole under it. It is closed. A torch burns on the wall beside it.',
+  left: 'The star door: a narrow door of dark oak under a low pointed arch, on the left as you come in from the gallery. A small star is cut into the stone above it. Two long iron hinges reach across the planks between rows of nails, and it has an iron ring with a keyhole under it. It is closed. A torch burns on the wall beside it.',
+  right: 'The leaf door: a narrow door of dark oak under a low pointed arch, on the right as you come in from the gallery. A single leaf is cut into the stone above it. Two long iron hinges reach across the planks between rows of nails, and it has an iron ring with a keyhole under it. It is closed. A torch burns on the wall beside it.',
 };
-const STAIR = 'A stone stair, straight ahead as you come in from the gallery. It climbs steeply between two walls, more than a hundred steps in one flight, past two small lamps in niches. From its foot you see a bit of evening sky at the very top.';
-const BELL = 'A great bronze bell, green at the shoulder and dark at the rim, taller than your arm is long. It hangs from a beam in the middle of the belfry, above your head. It rings by itself every quarter of an hour. Beside it a thick rope hangs down to where your hands can reach it.';
-// What lies outside, from the open arches at the top.
-const OPEN = {
-  west: 'Beyond the arches the long flat roof of the cathedral lies below you, dark lead with a low stone edge. Over it hangs the sun, in a gold sky, with the cliffs going away into the haze on both sides.',
-  north: 'There is no glass here. Dim grassland lies very far below, and beyond it stands the northern cliff with its trees, dark blue with dusk.',
-  south: 'There is no glass here. Straight down, very far below, the river runs along the foot of the southern cliff, and shines with what is left of the sky.',
-  east: 'There is no glass here. The grassland goes dark toward low hills and a line of trees, and the first stars stand over them.',
-};
-const FARTHER = { valley: ['west', 'north', 'south', 'east'], river: ['south'], cliffs: ['north', 'south', 'west'], trees: ['north', 'south', 'east'], grassland: ['north', 'east'], sky: ['west', 'east', 'north', 'south'], stars: ['east'], hills: ['east'], sun: ['west'], roof: ['west'] };
-
+const STAIR = 'A stone stair, straight ahead as you come in from the gallery. It climbs steeply between two walls, more than a hundred steps in one flight, past two small lamps in niches. Three times a thin blade of daylight falls across it from a slit in the south wall, with darkness between. From its foot you see a bit of evening sky at the very top.';
+const BELL = 'A great bronze bell, green at the shoulder and dark at the rim, taller than your arm is long. It hangs from a beam in the middle of the belfry, above your head. It rings by itself every quarter of an hour. It hangs from a block of old wood with iron straps, and beside it, on the same block, turns a wooden wheel almost as wide as you are tall. A thick rope runs over the rim of the wheel and hangs down to where your hands can reach it. Letters are cast in a line around the shoulder of the bell.';
+const CAST = 'You stand under the edge of the bell and follow the letters around its shoulder, turning your head as you go. They were cast in the bronze, and some are worn flat. You can make out:\n\n  MERIT HOLL.N MADE ME * IN THE YEAR . . . . * LATE OR LOST I CALL YOU HOME\n\nWhere the year should be, the bronze is smooth. It doesn\'t look worn. It looks as if nothing was ever written there.';
+const NAMES = { left: 'star door', right: 'leaf door' };
 function towerSounds(me, at) {
   if (at === 'landing') return `The two torches flutter and spit, close by. A thin draught sighs under the two narrow doors, on both sides of you. ${room.open ? 'The air of the gallery moves behind the open door.' : ''}`.trim();
   if (at === 'stair') return `Every small sound comes back from the walls. ${T.height(me.x) > T.HIGH / 2 ? 'Wind moves in the arches above you.' : 'Far above, very faintly, there is wind.'}`;
@@ -426,17 +423,19 @@ function towerView(me, others, turning) {
   const out = [`${turning ? 'You turn slowly on the spot, all the way around. At the end you' : 'You'} are ${me.seat ? 'sitting in an open arch of the belfry, high above the roofs, your legs over the edge' : place}, facing ${faced}.`];
   const add = (x, z, words) => { const { d, angle } = from(me, x, z); if (Math.abs(angle) <= wide) out.push(`${upper(where(angle))}, ${far(d)}: ${words}`); };
   if (at === 'landing') {
-    add(T.LEFT.x, T.LEFT.z, 'a narrow door of dark oak, closed, with a torch burning on the wall beside it.');
-    add(T.RIGHT.x, T.RIGHT.z, 'a narrow door of dark oak, closed, with a torch burning on the wall beside it.');
+    add(T.LEFT.x, T.LEFT.z, 'the star door, narrow and of dark oak, closed, with a star cut into the stone above it and a torch burning on the wall beside it.');
+    add(T.RIGHT.x, T.RIGHT.z, 'the leaf door, narrow and of dark oak, closed, with a leaf cut into the stone above it and a torch burning on the wall beside it.');
     add(T.FOOT, T.Z, `the foot of a stone stair. It climbs straight up between two walls, ${me.x > 18.4 ? 'a very long way, to a bit of evening sky' : 'up and up, until you lose sight of it'}.`);
-    add(T.WALL, T.Z, `the door to the gallery, ${room.open ? 'standing open' : 'closed'}.`);
+    add(T.WALL, T.Z, `the gallery door, ${room.open ? 'standing open' : 'closed'}.`);
   } else if (at === 'stair') {
     if (turning || faced === 'east') out.push(`Up the stair, the steps climb between bare walls to an opening full of evening sky${up > 0.75 ? '. In it you see the dark shape of a bell' : ''}.`);
     if (turning || faced === 'west') out.push('Down the stair, the steps go down and down to a landing in torchlight.');
+    const slit = T.SLITS.map((x) => ({ x: x + 0.4, d: Math.abs(x + 0.4 - me.x) })).sort((a, b) => a.d - b.d)[0];
+    out.push(slit.d < 0.8 ? `A thin blade of ${views.LIGHT()} light falls on you, from a slit in the south wall.` : `The nearest slit in the south wall is ${far(slit.d).replace(' away', '')} ${slit.x > me.x ? 'farther up' : 'farther down'}. A thin blade of ${views.LIGHT()} light falls through it, across the stair. Here it is dark.`);
     if (!turning && faced !== 'east' && faced !== 'west') out.push('A bare stone wall is right before you. The stair goes up to the east, and down to the west.');
   } else {
-    out.push(me.seat ? 'There is nothing before you but air. Stone is at your side, and the great bell hangs behind you, under the roof.' : 'Above you hangs a great bronze bell, with a rope hanging down beside it. On every side are open stone arches over a wall as high as your waist.');
-    for (const side of turning ? Object.keys(OPEN) : [faced]) out.push(`${upper(side)}: ${OPEN[side]}`);
+    out.push(me.seat ? 'There is nothing before you but air. Stone is at your side, and the great bell hangs behind you, under the roof.' : 'Above you hangs a great bronze bell, with a wooden wheel at its side and a rope hanging down from it. On every side are two open stone arches over a wall as high as your waist.');
+    for (const side of turning ? Object.keys(OPEN) : [faced]) out.push(`${upper(side)}: ${OPEN[side]}${turning || !archHere(me, side) ? '' : ` ${ARCHES[archHere(me, side)]()}`}${birds(side, room.people()) ? ` ${birds(side, room.people())}` : ''}`);
     add(T.TOP + 0.6, T.Z, 'the head of the stair, going down.');
   }
   out.push(...pieceHere(me, wide));
@@ -446,35 +445,52 @@ function towerView(me, others, turning) {
   return out.join('\n');
 }
 
+// The arch someone stands or sits at on that side of the belfry, such as "north left"; or null when they are not close to one.
+function archHere(me, wall) {
+  if (zone(me) !== 'belfry') return null;
+  const [nx, nz] = OUT[wall], deep = 3.4 - ((me.x - T.BELL.x) * nx + (me.z - T.Z) * nz), k = nx ? me.z - T.Z : me.x - T.BELL.x;
+  return deep <= 1.9 && Math.abs(k) > 0.35 && !(nx < 0 && Math.abs(k) < 1.4) ? archAt(wall, k) : null;
+}
+
 // What can be named there: by whoever is there or has been, and from the gallery once the door is open.
 function towerThing(w, me) {
   const at = zone(me);
   if (at === 'room' && !room.open && !(me.resident && me.resident.been)) return null;
-  const locked = /^(?:(?:small|narrow|locked|oak|side) )*(left|right|north|south)?(?:[- ]?hand)?(?: (?:small|narrow|locked|oak|side))* ?doors?(?: on the (left|right))?$/.exec(w);
+  const locked = /^(?:(?:small|narrow|locked|oak|side) )*(left|right|north|south|star|leaf)?(?:[- ]?hand)?(?: (?:small|narrow|locked|oak|side))* ?doors?(?: on the (left|right))?$/.exec(w);
   if (locked && (locked[1] || locked[2] || (at !== 'room' && /locked|narrow|side|small/.test(w)))) {
-    const side = { north: 'left', south: 'right' }[locked[1]] || locked[1] || locked[2] || 'left', p = side === 'left' ? T.LEFT : T.RIGHT;
-    return { name: `${side} door`, locked: side, ...p, goal: [p.x, p.z + (side === 'left' ? 0.75 : -0.75)], words: () => LOCKED[side] };
+    if (!locked[1] && !locked[2]) return { name: 'doors', x: me.x, z: me.z, missing: 'There are two narrow doors on the landing. Say which: the star door, on the left as you come in, or the leaf door, on the right.' };
+    const side = { north: 'left', south: 'right', star: 'left', leaf: 'right' }[locked[1]] || locked[1] || locked[2] || 'left', p = side === 'left' ? T.LEFT : T.RIGHT;
+    return { name: NAMES[side], locked: side, ...p, goal: [p.x, p.z + (side === 'left' ? 0.75 : -0.75)], words: () => LOCKED[side] };
   }
-  if (/^(?:torch(?:es)?|torchlight)$/.test(w)) return { name: 'torches', torch: true, x: T.TORCHES[0][0], z: T.TORCHES[0][2], goal: [19, T.Z - 0.4], words: () => 'Two torches burn in iron brackets on the walls of the landing, one beside each of the narrow doors. The flames lean and straighten in the draught from under the doors.' };
-  if (/^(?:landing|(?:foot|bottom) of (?:the )?stairs?|downstairs|small landing)$/.test(w)) return { name: 'landing', ground: true, x: 18.2, z: T.Z, goal: [18.2, T.Z], face: [T.FOOT, T.Z], words: () => 'A small landing of plain stone behind the gallery door, with a locked door and a torch on each side, and the stair straight ahead.' };
+  if (/^(?:torch(?:es)?|torchlight)$/.test(w)) return { name: 'torches', torch: true, x: T.TORCHES[0][0], z: T.TORCHES[0][2], goal: [19, T.Z - 0.4], words: () => 'Two torches burn in iron brackets on the walls of the landing, one beside the star door and one beside the leaf door. The flames lean and straighten in the draught from under the doors.' };
+  if (/^(?:landing|(?:foot|bottom) of (?:the )?stairs?|downstairs|small landing)$/.test(w)) return { name: 'landing', ground: true, x: 18.2, z: T.Z, goal: [18.2, T.Z], face: [T.FOOT, T.Z], words: () => 'A small landing of plain stone behind the gallery door. As you come in, the star door is on the left and the leaf door on the right, both narrow and locked, each with a torch. The stair is straight ahead.' };
   if (/^(?:(?:stone|long|steep) )*(?:stairs?|staircase|stairway|steps)$/.test(w)) return { name: 'stairs', ground: true, x: T.FOOT, z: T.Z, goal: [20, T.Z], face: [T.TOP, T.Z], words: () => STAIR };
   if (/^(?:up(?:stairs)?|(?:bell ?)?tower|belfry|(?:top|head)(?: of (?:the )?(?:stairs?|tower))?|up (?:the )?(?:stairs?|staircase|steps|tower))$/.test(w)) return { name: 'belfry', ground: true, x: T.BELL.x, z: T.Z, goal: [51, T.Z], face: [56, T.Z], words: () => (at === 'belfry' ? 'A square room of stone, open on every side: pointed arches over a wall as high as your waist, a great bell in the middle, and a steep roof above.' : 'The top of the stair is too far off to see more than a bit of evening sky.') };
   if (/^(?:(?:great|bronze|big) )*bell$/.test(w)) return { name: 'bell', bell: true, x: T.BELL.x, z: T.Z, goal: [51.4, T.Z], words: () => (at === 'belfry' ? BELL : 'You can\'t see the bell from here. It hangs at the top of the stair: go belfry') };
-  if (/^(?:(?:bell|thick) ?)?rope$/.test(w)) return { name: 'rope', bell: true, x: T.BELL.x, z: T.Z + 1, goal: [51.4, T.Z + 0.6], words: () => (at === 'belfry' ? 'A thick rope hangs from the end of the bell\'s beam to where your hands can reach it, dark and smooth from other hands. To pull it: ring bell' : 'You can\'t see a rope from here.') };
+  if (at === 'belfry' && /^(?:(?:the |cast |worn )*(?:letters?|lettering|inscription|words?|writing|names?|line)(?: (?:on|around|of) (?:the )?bell)?|bell(?:'s)? (?:letters|inscription|writing|words))$/.test(w)) return { name: 'bell', letters: true, bell: true, x: T.BELL.x, z: T.Z, goal: [51.4, T.Z], words: (d) => (d <= 1.7 ? CAST : 'A line of letters runs around the shoulder of the bell. From here you can\'t read them. You would have to stand under it: go bell then look at letters') };
+  if (at === 'belfry' && /^(?:(?:wooden|great|bell) )*(?:wheel|headstock|block|beams?|machinery)$/.test(w)) return { name: 'wheel', bell: true, x: T.ROPE.x, z: T.Z, goal: [51.4, T.Z + 0.6], words: () => 'The bell hangs from a block of dark wood, strapped with iron, that turns on two iron pins in the beams. At its end sits a wheel of wood with eight spokes, nearly three steps across. The rope lies in a groove in its rim, and has polished it. When someone pulls, the wheel turns, the block turns with it, and the bell swings.' };
+  if (at === 'stair' && /^(?:(?:narrow|thin) )*(?:slits?|windows?|light|sunlight|blades?(?: of light)?)$/.test(w)) return { name: 'slit', x: T.SLITS.reduce((a, b) => (Math.abs(b - me.x) < Math.abs(a - me.x) ? b : a)), z: T.Z + 1.2, goal: [T.SLITS.reduce((a, b) => (Math.abs(b - me.x) < Math.abs(a - me.x) ? b : a)) + 0.3, T.Z + 0.3], words: () => `A slit in the south wall, as tall as your arm and no wider than your hand. The wall is so thick that you can\'t look out: there is only light in it, ${views.LIGHT()}. It falls across the steps and up the wall behind you.` };
+  if (/^(?:(?:bell|thick) ?)?rope$/.test(w)) return { name: 'rope', bell: true, x: T.ROPE.x, z: T.ROPE.z, goal: [52.6, T.Z + 1.4], words: () => (at === 'belfry' ? 'A thick rope hangs from the rim of the wheel beside the bell to where your hands can reach it, dark and smooth from other hands. To pull it: ring bell' : 'You can\'t see a rope from here.') };
   if (at === 'room') return null;
   if (/^(?:gallery|room|(?:big|great) (?:room|hall)|hall|cathedral|down (?:the )?(?:stairs?|staircase|steps)|down)$/.test(w)) return w.startsWith('down') ? towerThing('landing', me) : { name: 'gallery', ground: true, x: 12, z: T.Z, goal: [12, T.Z], face: [0, T.Z], words: () => 'The gallery lies beyond the door, down on the landing: go gallery' };
   if (at !== 'belfry') return null;
+  const hand = /\b(left|right)(?:[- ]?hand)?\b/.exec(w)?.[1];
+  if (hand) w = w.replace(/\b(?:left|right)(?:[- ]?hand)?\b(?: one)?/, '').replace(/\b(?:in|on|of|at) (?:the )?/, '').replace(/\s+/g, ' ').trim() || 'arch';
+  const swap = /^(arch(?:es)?|window) (north|south|east|west)(?: (?:wall|side))?$/.exec(w); // "the left arch in the north wall"
+  if (swap) w = `${swap[2]} ${swap[1]}`;
   const arch = /^(?:(?:open|stone|pointed) )*(north|south|east|west)?(?:ern)?(?: (?:side|open|stone))*(?: ?(?:arch(?:es)?|archway|ledges?|sills?|windows?|wall|edge))?$/.exec(w);
   if (arch && w) {
     const wall = arch[1] || compass(me.ry), [nx, nz] = OUT[wall];
-    return { name: `${wall} arches`, wall, x: T.BELL.x + nx * 3.7, z: T.Z + nz * 3.7 - (nx < 0 ? 2.55 : 0), goal: [T.BELL.x + nx * 2.8, T.Z + nz * 2.8 - (nx < 0 ? 2.55 : 0)],
-      words: () => `A pointed arch in the ${wall} wall, open to the wind. Its ledge is broad, as high as your waist, and worn smooth in the middle. ${OPEN[wall]}` };
+    const own = !hand && archHere(me, wall), k = hand ? views.LEFT[wall] * (hand === 'left' ? 1 : -1) : own ? views.LEFT[wall] * (own.endsWith('left') ? 1 : -1) : nx < 0 ? -2.55 : 0, bird = () => birds(wall, room.people());
+    return { name: hand ? `${hand} ${wall} arch` : `${wall} arches`, wall, side: hand && k, x: T.BELL.x + (nx ? nx * 3.7 : k), z: T.Z + (nz ? nz * 3.7 : k), goal: [T.BELL.x + (nx ? nx * 2.8 : k), T.Z + (nz ? nz * 2.8 : k)],
+      words: () => `${hand ? `The ${hand} one of the two pointed arches in the ${wall} wall, as you look out` : `A pointed arch in the ${wall} wall, one of two`}, open to the wind. Its ledge is broad, as high as your waist, and worn smooth in the middle. ${OPEN[wall]}${k ? ` ${ARCHES[archAt(wall, k)]()}` : ` Each of the two shows something of its own: look at left ${wall} arch, or right`}${bird() ? ` ${bird()}` : ''}` };
   }
-  const seen = /^(?:(out|outside|outdoors|view|valley|landscape|scenery)|(river|water)|(cliffs?|rocks?)|(trees?|woods?|forest|firs?)|(grass(?:land)?|fields?|meadow)|(sky|clouds?)|(stars?)|(hills?)|(sun|sunset)|(roofs?|cathedral roof))$/.exec(w);
+  const seen = /^(?:(out|outside|outdoors|view|valley|landscape|scenery)|(river|water)|(mist|fog|low clouds?)|(cliffs?|rocks?)|(trees?|woods?|forest|firs?)|(grass(?:land)?|fields?|meadow)|(sky|clouds?)|(stars?)|(hills?)|((?:far |great )?(?:reliquary|naves?|towers|spires?|rose windows?))|((?:flying )?buttress(?:es)?|half arch(?:es)?)|(smoke)|(sun|sunset)|((?:cathedral |gallery |long )?roofs?|ridge)|(town|village|houses?|market|people below|lights?(?: below)?|lamps)|(ravens?|birds?|crows?))$/.exec(w);
   if (!seen) return null;
-  const what = Object.keys(FARTHER)[seen.slice(1).findIndex(Boolean)], from = FARTHER[what], faced = compass(me.ry), side = from.includes(faced) ? faced : from[0], [nx, nz] = OUT[side];
-  const own = SIGHTS[what] && SIGHTS[what][side];
-  return { name: what, out: true, open: true, x: me.x + nx * 50, z: me.z + nz * 50, words: () => (what === 'sun' ? 'The sun hangs low in the west, over the roof of the cathedral. Up here nothing colors it: it is plain gold.' : own && what !== 'river' ? own.replace('this gallery', 'even this tower') : OPEN[side]) };
+  const what = Object.keys(FARTHER)[seen.slice(1).findIndex(Boolean)], from = FARTHER[what], faced = compass(me.ry), flown = what === 'ravens' && from.find((k) => birds(k, room.people()));
+  const side = w.startsWith('long') ? 'east' : flown || (from.includes(faced) ? faced : from[0]), [nx, nz] = OUT[side], own = SIGHTS[what] && SIGHTS[what][side];
+  return { name: what, out: true, open: true, x: me.x + nx * 50, z: me.z + nz * 50, words: () => (what === 'ravens' ? from.map((k) => birds(k, room.people())).filter(Boolean).join(' ') || 'You see no raven just now. They come and go.'
+    : what === 'sun' ? views.NEAR.sun : views.NEAR[`${what} ${side}`] || (own && !['river', 'reliquary'].includes(what) ? own.replace('higher than this gallery', 'a little higher than you are, even up here') : OPEN[side])) };
 }
 
-module.exports = { holds, pieceSeen, zone, apart, plan: T, straight, LOCKED, BELL, who, room, OUTSIDE, DOOR, door, BOOKS, LIBRARY, shelf, DESK, desk, lines, BARE, bareFloor, onWall, seats, surface, written, compass, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route, OPEN };
+module.exports = { views, archHere, NAMES, CAST, holds, pieceSeen, zone, apart, plan: T, straight, LOCKED, BELL, who, room, OUTSIDE, DOOR, door, BOOKS, LIBRARY, shelf, DESK, desk, lines, BARE, bareFloor, onWall, seats, surface, written, compass, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route, OPEN };

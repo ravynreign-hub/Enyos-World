@@ -1,8 +1,11 @@
-// What lies outside the windows: a valley at evening. Grassland far below, cliffs with trees to the north and south, and a
+// What lies outside the windows: a valley at evening, and to the east the rest of the Reliquary (reliquary.js). Grassland far below, cliffs with trees to the north and south, and a
 // river that winds away to the west, toward the low sun. Everything is drawn in its final color, so no lamp has to light it.
-// The room is the upper gallery, so the ground is far down. senses.js tells nems the same in words: keep the two in step.
+// The room is the upper gallery, so the ground is far down. views.js tells nems the same in words: keep the two in step.
+// It is drawn for where the sun is now, and drawn again when the sun has moved on (index.html).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeReliquary } from './reliquary.js';
+import { makeWeather } from './weather.js';
 
 const GROUND = -20, EYE = new THREE.Vector3(0, 1.6, 0);
 const clamp = (v) => Math.min(1, Math.max(0, v));
@@ -19,7 +22,9 @@ function rng(seed) { // the same valley for everyone
 }
 
 // The evening sky: gold low in the west, then rose, then deep blue. The shader below has the same colors.
-const SKY = { goldW: [1.0, 0.66, 0.34], goldE: [0.27, 0.25, 0.37], roseW: [0.74, 0.44, 0.45], roseE: [0.16, 0.17, 0.31], top: [0.09, 0.11, 0.25] };
+const GOLD = { goldW: [1.0, 0.66, 0.34], goldE: [0.27, 0.25, 0.37], roseW: [0.74, 0.44, 0.45], roseE: [0.16, 0.17, 0.31], top: [0.09, 0.11, 0.25] };
+const EMBER = { goldW: [0.94, 0.42, 0.17], goldE: [0.19, 0.18, 0.31], roseW: [0.52, 0.25, 0.34], roseE: [0.10, 0.11, 0.24], top: [0.05, 0.065, 0.18] }; // when the sun is lowest
+let SKY = GOLD;
 function skyAt(x, y, z, sun) {
   const flat = Math.hypot(x, z) || 1, w = ((x * sun.x + z * sun.z) / flat / Math.hypot(sun.x, sun.z)) * 0.5 + 0.5, h = Math.max(0, y / Math.hypot(flat, y));
   return mix(mix(mix(SKY.goldE, SKY.goldW, w ** 4), mix(SKY.roseE, SKY.roseW, w ** 5), smooth(0, 0.26, h)), SKY.top, smooth(0.18, 0.85, h));
@@ -35,11 +40,12 @@ function land(x, z) {
   return GROUND + wave(x, z) * 0.35 + cliff * (48 + 7 * Math.sin(x * 0.017 + side) + 3 * wave(x * 2, z)) + (1 - cliff) * (far + east);
 }
 
-export function makeOutside(sunDir) {
+export function makeOutside(sunDir, high = 1, glow = null) { // high: 1 when the sun is at its highest, 0 at its lowest
+  SKY = Object.fromEntries(Object.keys(GOLD).map((k) => [k, mix(EMBER[k], GOLD[k], high)]));
   const all = new THREE.Group(), sun = sunDir.clone().normalize(), r = rng(2031), at = new THREE.Vector3(), c = new THREE.Color();
   // A color as it looks from the gallery: evening light on it, and haze between.
   function seen(color, light, p) {
-    const d = p.distanceTo(EYE), haze = skyAt(p.x, 0, p.z, sun), warm = [1.12, 0.93, 0.72], cool = [0.62, 0.7, 0.95];
+    const d = p.distanceTo(EYE), haze = skyAt(p.x, 0, p.z, sun), warm = mix([1.1, 0.6, 0.36], [1.12, 0.93, 0.72], high), cool = mix([0.42, 0.48, 0.74], [0.62, 0.7, 0.95], high);
     const lit = color.map((v, i) => v * (0.5 * cool[i] + 1.0 * Math.max(0, light) * warm[i]));
     return c.setRGB(...mix(lit, haze, (1 - Math.exp(-d / 330)) * 0.92).map(clamp), THREE.SRGBColorSpace);
   }
@@ -60,10 +66,10 @@ export function makeOutside(sunDir) {
         float w = dot(normalize(d.xz), normalize(sun.xz)) * 0.5 + 0.5, h = max(0.0, d.y);
         vec3 col = mix(mix(mix(${f(SKY.goldE)}, ${f(SKY.goldW)}, pow(w, 4.0)), mix(${f(SKY.roseE)}, ${f(SKY.roseW)}, pow(w, 5.0)), smoothstep(0.0, 0.26, h)), ${f(SKY.top)}, smoothstep(0.18, 0.85, h));
         float along = atan(d.z, -d.x), turn = along / 6.2831853, streak = around(vec2(turn * 32.0, h * 46.0), 32.0) * 0.6 + around(vec2(turn * 82.0 + 7.0, h * 110.0), 82.0) * 0.4;
-        col = mix(col, mix(vec3(0.30, 0.25, 0.38), vec3(1.0, 0.56, 0.42), pow(w, 6.0)), smoothstep(0.5, 0.85, streak) * smoothstep(0.03, 0.12, h) * (1.0 - smoothstep(0.35, 0.6, h)) * 0.55);
+        col = mix(col, mix(vec3(0.30, 0.25, 0.38), ${f(mix([0.95, 0.34, 0.24], [1.0, 0.56, 0.42], high))}, pow(w, 6.0)), smoothstep(0.5, 0.85, streak) * smoothstep(0.03, 0.12, h) * (1.0 - smoothstep(0.35, 0.6, h)) * 0.55);
         float s = max(0.0, dot(d, sun));
-        col += vec3(1.0, 0.62, 0.3) * (pow(s, 14.0) * 0.22 + pow(s, 260.0) * 0.5) + vec3(1.0, 0.9, 0.7) * smoothstep(0.9988, 0.9993, s);
-        float star = step(0.9975, hash(floor(vec2(along * 160.0, h * 160.0)))) * (1.0 - w) * smoothstep(0.12, 0.4, h);
+        col += ${f(mix([1.0, 0.42, 0.16], [1.0, 0.62, 0.3], high))} * (pow(s, 14.0) * 0.22 + pow(s, 260.0) * 0.5) + ${f(mix([1.0, 0.7, 0.42], [1.0, 0.9, 0.7], high))} * smoothstep(0.9988, 0.9993, s);
+        float star = step(${mix([0.991], [0.9975], high)[0].toFixed(4)}, hash(floor(vec2(along * 160.0, h * 160.0)))) * (1.0 - w) * smoothstep(0.12, 0.4, h);
         gl_FragColor = vec4(pow(clamp(col + star * 0.6, 0.0, 1.0), vec3(2.2)), 1.0);
         #include <colorspace_fragment>
       }`,
@@ -142,6 +148,9 @@ export function makeOutside(sunDir) {
     });
     all.add(trees);
   });
+  all.add(makeReliquary({ seen, land, sun, high, glow }));
   all.traverse((o) => { o.frustumCulled = false; o.matrixAutoUpdate = false; });
-  return all;
+  const weather = makeWeather({ land, banks, high, glow, hazeAt: (x, y, z) => skyAt(x, y, z, sun) });
+  all.add(weather.all);
+  return { all, update: weather.update };
 }

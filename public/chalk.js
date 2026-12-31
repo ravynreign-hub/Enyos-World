@@ -38,6 +38,34 @@ export function drawChalk(m) {
   return mesh;
 }
 
+// Where chalk has been used for longer than anyone remembers: grey smears worn into the stone, and a letter here and there.
+export function drawSmudge([x, z, ry, w], n) {
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+  canvas.width = 512; canvas.height = 288;
+  let seed = 5000 + n * 991;
+  const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 90; i++) { // rubbed, always from side to side
+    const a = 60 + r() * 392, b = 40 + r() * 208, size = 20 + r() * 46, g = ctx.createRadialGradient(0, 0, 0, 0, 0, size);
+    ctx.save(); ctx.translate(a, b); ctx.rotate((r() - 0.5) * 0.7); ctx.scale(1.9, 0.6);
+    g.addColorStop(0, `rgba(214,206,190,${0.05 + r() * 0.07})`); g.addColorStop(1, 'rgba(214,206,190,0)');
+    ctx.fillStyle = g; ctx.fillRect(-size, -size, size * 2, size * 2); ctx.restore();
+  }
+  ctx.textBaseline = 'middle'; ctx.fillStyle = '#d9d2c2';
+  for (let row = 0; row < 4; row++) for (let k = 0; k < 11; k++) if (r() < 0.45) {
+    ctx.save(); ctx.globalAlpha = 0.12 + r() * 0.3; ctx.translate(62 + k * 36 + r() * 10, 62 + row * 54 + r() * 9); ctx.rotate((r() - 0.5) * 0.3);
+    ctx.font = `${34 + r() * 10}px "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive`;
+    ctx.fillText('RSEANTOLHMDW'[Math.floor(r() * 12)], 0, 0); ctx.restore();
+  }
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 5200; i++) { ctx.globalAlpha = 0.3 + r() * 0.6; ctx.fillRect(r() * 512, r() * 288, 1 + r() * 5, 1 + r() * 2); }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.5625), new THREE.MeshStandardMaterial({ map, transparent: true, opacity: 0.8, depthWrite: false, roughness: 1, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.035, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  mesh.receiveShadow = true;
+  mesh.rotation.set(-Math.PI / 2, ry, 0, 'YXZ'); mesh.position.set(x, 0.005, z);
+  return mesh;
+}
+
 export function eraseChalk(mesh) {
   mesh.removeFromParent();
   mesh.geometry.dispose(); mesh.material.map.dispose(); mesh.material.dispose();
