@@ -8,14 +8,22 @@ const WALL = 15.45;  // the door leaf
 const LEFT = { x: 18.5, z: Z - 1.6 }, RIGHT = { x: 18.5, z: Z + 1.6 }; // the two locked doors, as you come in
 const TORCHES = [[19.6, 1.95, Z - 1.42], [19.6, 1.95, Z + 1.42]];     // one beside each of them
 const BELL = { x: 52.4, z: Z };
+// The open arches of the belfry on each side: their middle, and half their width. In the west the head of the stair is between them.
+const PANES = { side: [[-1.6, 1.05], [1.6, 1.05]], west: [[-2.55, 0.68], [2.55, 0.68]] };
+// Places to sit in them, legs over the edge, looking out: two to an arch, or one in the narrow ones.
+const SEATS = Object.entries({ north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] }).flatMap(([wall, [nx, nz]]) => (nx < 0 ? [-2.55, 2.55] : [-2.08, -1.12, 1.12, 2.08]).map((k) => ({
+  wall, open: true, up: HIGH + 0.46, ry: Math.atan2(-nx, -nz),
+  x: BELL.x + (nx ? nx * 3 : k), z: Z + (nz ? nz * 3 : k),        // where they get up again
+  sx: BELL.x + (nx ? nx * 3.96 : k), sz: Z + (nz ? nz * 3.96 : k), // where their body is drawn
+})));
 
-// Where the middle of a body can be. Neighbors overlap a little.
+// Where the middle of a body can be. Neighbors overlap a little. On the landing the open door takes up a corner.
 const ROOM = { x: [-14.6, 14.6], z: [-14.6, 14.6] }, WAY = { x: [14.4, 16.6], z: [Z - 0.42, Z + 0.42] };
-const FLOORS = [ROOM, WAY, { x: [16.3, 20.6], z: [Z - 1.2, Z + 1.2] }, { x: [20.3, 49.6], z: [Z - 0.8, Z + 0.8] }, { x: [49.4, 55.4], z: [Z - 3, Z + 3] }];
+const FLOORS = [ROOM, WAY, { x: [16.3, 20.6], z: [Z - 0.7, Z + 1.2] }, { x: [17.5, 20.6], z: [Z - 1.2, Z + 1.2] }, { x: [20.3, 49.6], z: [Z - 0.8, Z + 0.8] }, { x: [49.4, 55.4], z: [Z - 3, Z + 3] }];
 const hold = (v, [a, b]) => Math.min(b, Math.max(a, v));
 const on = (f, x, z) => x >= f.x[0] && x <= f.x[1] && z >= f.z[0] && z <= f.z[1];
 
-const zone = ({ x }) => (x < WALL ? 'room' : x < FOOT ? 'landing' : x < TOP + 0.6 ? 'stair' : 'belfry');
+const zone = ({ x, z }) => (x < WALL ? 'room' : x < FOOT ? 'landing' : x < TOP + 0.6 && !(Math.abs(z - Z) > 1.6) ? 'stair' : 'belfry'); // the western arches are beside the head of the stair
 const height = (x) => HIGH * Math.min(1, Math.max(0, (x - FOOT) / (TOP - FOOT)));
 
 // Someone at `was` wants to be at x, z: where they end up.
@@ -46,5 +54,5 @@ function way(a, b) {
   return i <= k ? GATES.slice(i, k).flat() : GATES.slice(k, i).flat().reverse();
 }
 
-const plan = { Z, HIGH, FOOT, TOP, WALL, LEFT, RIGHT, TORCHES, BELL, zone, height, inside, apart, way };
+const plan = { Z, HIGH, FOOT, TOP, WALL, LEFT, RIGHT, TORCHES, BELL, PANES, SEATS, zone, height, inside, apart, way };
 module.exports = plan;

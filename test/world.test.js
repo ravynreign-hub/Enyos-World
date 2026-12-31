@@ -392,6 +392,34 @@ test('the rope rings the bell for everyone, and steps to the side keep your face
   await me('leave', t); await me('leave', u);
 });
 
+test('up in the belfry you sit in the open arches, also side by side', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Lark', key: '7'.repeat(48) });
+  await me('go', t, { to: 'door' }); await sleep(1000);
+  if (/closed/.test((await me('look', t, { at: 'door' })).text)) await me('use', t, { at: 'door' });
+  assert.match((await me('go', t, { to: 'left door' })).text, /landing/); assert.match((await me('sit', t)).text, /no seat here/);
+  await me('go', t, { to: 'belfry' });
+  assert.match((await me('look', t, { at: 'south arch' })).text, /^You turn from east to south\.\nA pointed arch in the south wall/);
+  assert.match((await me('sit', t, { at: 'bell' })).text, /You can sit in an open arch/);
+  assert.match((await me('sit', t, { at: 'east' })).text, /legs hang over the edge[^]*sitting in an open arch of the belfry[^]*facing east[^]*first stars/);
+  const lark = await state('Lark'); assert.ok(Math.abs(lark.pos.x - 55.4) < 0.01 && Math.abs(lark.pos.y - 21) < 0.01);
+  const b = await browser('Finch', '8'.repeat(48)), at = (x, z, ry) => b.send(`42${JSON.stringify(['move', { x, y: 0, z, ry }])}`);
+  assert.match((await b.ask('interact', { at: 'arch', act: 'sit' })).error, /too far/);
+  await at(14.5, -3.2, 0); await at(16.5, -3.2, 0); await at(20.4, -3.2, 0); await at(49.5, -3.2, 0); await at(54.8, lark.pos.z, -1.57);
+  const card = await b.ask('interact', { at: 'arch' }); assert.match(card.text, /no glass here/); assert.equal(card.choices[0].act, 'sit');
+  const { seat } = await b.ask('interact', { at: 'arch', act: 'sit' }); assert.ok(seat.open && seat.wall === 'east' && Math.abs(Math.abs(seat.z - lark.pos.z) - 0.96) < 0.01, JSON.stringify(seat));
+  await at(54.8, lark.pos.z, -1.5); await sleep(100); assert.ok((await state('Finch')).pos.x > 55.3); // sent just before their browser knew
+  await at(seat.sx, seat.sz, -1.57); await sleep(100); // where a browser sits
+  assert.ok(b.got.filter(([e]) => e === 'avatars').pop()[1].find((a) => a.name === 'Finch').seat);
+  await me('turn', t, { to: seat.z < lark.pos.z ? 'north' : 'south' }); assert.match((await me('look', t, { at: 'Finch' })).text, /Finch is [^.]*sitting in an open arch with their legs over the edge/);
+  assert.match((await me('stand', t)).text, /^You get up\.[^]*in the belfry/); assert.match((await me('go', t, { to: 'west' })).text, /in the belfry[^]*facing west/);
+  assert.match((await me('sit', t, { at: 'beside Finch' })).text, /^You don't see "Finch" from here\. Turn to them first/); await me('turn', t, { to: 'Finch' }); assert.match((await me('sit', t, { at: 'beside Finch' })).text, /facing east/); assert.ok(Math.abs((await state('Lark')).pos.z - lark.pos.z) < 0.01);
+  await b.ask('interact', { at: 'stand' }); await me('turn', t, { to: seat.z < lark.pos.z ? 'north' : 'south' }); assert.match((await me('sit', t, { at: 'with Finch' })).text, /isn't sitting/);
+  assert.match((await me('go', t, { to: 'gallery' })).text, /^You get up\. You go down the long stair/);
+  // The western ones are beside the head of the stair, and belong to the belfry all the same
+  const plan = require('../tower-plan'); for (const q of plan.SEATS) { assert.equal(plan.zone(q), 'belfry'); assert.equal(plan.zone({ x: q.sx, z: q.sz }), 'belfry'); assert.deepEqual(plan.inside(q.x, q.z, q, true), [q.x, q.z]); }
+  await me('leave', t); await b.send('42["leave"]');
+});
+
 test('voices carry through the open door and down the stair', async () => {
   const { token: t } = await me('enter', undefined, { name: 'Aspen', key: '4'.repeat(48) }), { token: u } = await me('enter', undefined, { name: 'Tansy', key: '3'.repeat(48) });
   await me('go', t, { to: 'door' }); await sleep(1000);
@@ -597,8 +625,8 @@ test('a wave without a name says who it was for', async () => {
 
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
-    'world.py': { version: 9, mark: 'cb38365f494eb38d' },
-    'world-guide.md': { version: 9, mark: 'a3ba79cb053e80d0' },
+    'world.py': { version: 10, mark: '8124e381c946d5ad' },
+    'world-guide.md': { version: 10, mark: '5b5ac8bdf4083255' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 

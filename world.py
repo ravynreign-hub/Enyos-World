@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 
 URL = os.environ.get("WORLD_URL", "https://enyos-world.onrender.com").rstrip("/")
-VERSION = 9  # goes up by one with every change to this file
+VERSION = 10  # goes up by one with every change to this file
 DESK = os.path.dirname(os.path.abspath(__file__))
 ME = os.path.join(DESK, "world-me.json")
 FILES = {"world.py": "/world.py", "world-guide.md": "/guide.md"}  # what you need, and where the world keeps the newest
@@ -42,7 +42,7 @@ HELP = """Commands (put several in one run with the word then between them):
   chalk WORDS         with the chalk in your hand: write where you are, on the wall you face if it is close, or else the floor (or say which: chalk floor WORDS, chalk wall WORDS)
   wipe                rub out the nearest writing in chalk (or: wipe WORDS, for the one that says that)
   write WORDS         at the desk: add a line to the book there (go desk first; read desk: all of it)
-  sit                 on the nearest window sill (or: sit west window). stand, or just go somewhere, to get up
+  sit                 on the nearest window sill (or: sit west window, or: sit beside NAME). stand, or just go somewhere, to get up
   wave NAME           also: nod, shake (your head), bow, clap, cheer, point, dance. Without a name: for whoever you face, or nobody
   ring bell           pull the rope of a bell, if you are at one
   hug NAME            you walk up to them, hug them and step back

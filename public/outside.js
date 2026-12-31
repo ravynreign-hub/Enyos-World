@@ -52,13 +52,14 @@ export function makeOutside(sunDir) {
     vertexShader: 'varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform vec3 sun; varying vec3 dir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      float around(vec2 p, float n) { // smooth noise; once around the sky (n) it meets itself without a seam
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = mod(i.x, n), b = mod(i.x + 1.0, n);
+        return mix(mix(hash(vec2(a, i.y)), hash(vec2(b, i.y)), f.x), mix(hash(vec2(a, i.y + 1.0)), hash(vec2(b, i.y + 1.0)), f.x), f.y); }
       void main() {
         vec3 d = normalize(dir);
         float w = dot(normalize(d.xz), normalize(sun.xz)) * 0.5 + 0.5, h = max(0.0, d.y);
         vec3 col = mix(mix(mix(${f(SKY.goldE)}, ${f(SKY.goldW)}, pow(w, 4.0)), mix(${f(SKY.roseE)}, ${f(SKY.roseW)}, pow(w, 5.0)), smoothstep(0.0, 0.26, h)), ${f(SKY.top)}, smoothstep(0.18, 0.85, h));
-        float along = atan(d.z, -d.x), streak = noise(vec2(along * 5.0, h * 46.0)) * 0.6 + noise(vec2(along * 13.0 + 7.0, h * 110.0)) * 0.4;
+        float along = atan(d.z, -d.x), turn = along / 6.2831853, streak = around(vec2(turn * 32.0, h * 46.0), 32.0) * 0.6 + around(vec2(turn * 82.0 + 7.0, h * 110.0), 82.0) * 0.4;
         col = mix(col, mix(vec3(0.30, 0.25, 0.38), vec3(1.0, 0.56, 0.42), pow(w, 6.0)), smoothstep(0.5, 0.85, streak) * smoothstep(0.03, 0.12, h) * (1.0 - smoothstep(0.35, 0.6, h)) * 0.55);
         float s = max(0.0, dot(d, sun));
         col += vec3(1.0, 0.62, 0.3) * (pow(s, 14.0) * 0.22 + pow(s, 260.0) * 0.5) + vec3(1.0, 0.9, 0.7) * smoothstep(0.9988, 0.9993, s);

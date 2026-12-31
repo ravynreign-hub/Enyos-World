@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import plan from '/tower-plan.js';
+import { doorIron } from './doors.js';
 
-const { Z, HIGH, FOOT, TOP, LEFT, RIGHT, TORCHES, BELL } = plan;
+const { Z, HIGH, FOOT, TOP, LEFT, RIGHT, TORCHES, BELL, PANES } = plan;
 const START = 15.9, HALF = 1.6, CEIL = 3.4, IN = 1.2, OVER = 3.0; // the landing: from the wall on, half as wide, how high; the stair: half as wide, how high
 const SIDE = 3.4, OUTER = 4, ROOF = 4.6, SILL = 0.95;   // the belfry: half its inside, half its outside, height of its walls, of the sills
 const DEEP = -20;                                       // the ground outside
@@ -29,7 +30,6 @@ function openAir(p, n) { // everything outside, and the belfry
   const k = Math.max(0, n.dot(SUN)) * 2.6, w = 0.62 - 0.12 * n.x + 0.18 * n.y;
   return [w * 0.8 + k * 1.1, w * 0.74 + k * 0.62, w * 0.95 + k * 0.3];
 }
-const PANES = { side: [-1.6, 1.6].map((c) => [c, 1.05]), west: [-2.55, 2.55].map((c) => [c, 0.68]) }; // the arches: middle, half as wide
 const ARCH = { spring: 2.55, rise: 1.15 };
 function belfryFloor(p) { // the low sun through the western arches
   const t = (p.x - (BELL.x - SIDE)) / -SUN.x, y = t * SUN.y, z = p.z + t * SUN.z - Z;
@@ -41,7 +41,7 @@ function belfryFloor(p) { // the low sun through the western arches
 export function makeTower({ stone, slabs, oak, pointed }) {
   const all = new THREE.Group(), flicker = [];
   const mat = (map, more) => new THREE.MeshBasicMaterial({ map, vertexColors: true, ...more });
-  const parts = { torchlit: [], slabs: [], outside: [], air: [], wood: [] }; // geometries with the same material
+  const parts = { torchlit: [], slabs: [], outside: [], air: [] }; // geometries with the same material
 
   // A flat piece from a to b (across) and a to d (up), cut fine enough for the light on it. It faces `n`.
   function sheet(list, a, b, d, n, light, fine = 0.45, wide = 1) {
@@ -73,7 +73,7 @@ export function makeTower({ stone, slabs, oak, pointed }) {
     }
     const out = new THREE.BufferGeometry();
     out.setAttribute('position', p.clone());
-    out.setAttribute('uv', list === parts.wood ? uv.clone() : new THREE.Float32BufferAttribute(uvs, 2));
+    out.setAttribute('uv', list.planks ? uv.clone() : new THREE.Float32BufferAttribute(uvs, 2));
     out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     list.push(out);
   }
@@ -95,22 +95,32 @@ export function makeTower({ stone, slabs, oak, pointed }) {
     box(torchlit, 0.18, CEIL, 0.18, FOOT - 0.03, CEIL / 2, Z + s * (IN + 0.05), within);
     sheet(torchlit, V(START + 0.01, 0, Z + s * 0.85), V(START + 0.01, 0, Z + s * HALF), V(START + 0.01, CEIL, Z + s * 0.85), N.east, within, 0.2); // beside the door to the gallery
   }
+  // around the point of the big door's arch (the same arch as DOOR in index.html)
+  const over = new THREE.Shape([...arch(0.85, 2.1, 0.95).slice(2).reverse(), new THREE.Vector2(0.85, 3.06), new THREE.Vector2(-0.85, 3.06)]);
+  solid(torchlit, new THREE.ShapeGeometry(over).rotateY(Math.PI / 2).translate(START + 0.01, 0, Z), within);
   sheet(torchlit, V(START + 0.01, 3.05, Z - 0.85), V(START + 0.01, 3.05, Z + 0.85), V(START + 0.01, CEIL, Z - 0.85), N.east, within, 0.2);
   sheet(torchlit, V(FOOT, OVER, Z - IN), V(FOOT, OVER, Z + IN), V(FOOT, CEIL, Z - IN), N.west, within, 0.2);
 
-  // The locked doors: each a leaf of oak in a stone arch, with iron bands, a ring and a keyhole
-  for (const [door, s] of [[LEFT, -1], [RIGHT, 1]]) {
+  // The locked doors: each a leaf of oak in a stone arch, with the same ironwork as the big door. They shake when someone tries them.
+  const oaken = mat(oak), shaking = {};
+  for (const [name, door, s] of [['left', LEFT, -1], ['right', RIGHT, 1]]) {
     const hw = 0.55, spring = 1.75, rise = 0.65, wall = Z + s * HALF, place = (g) => (s < 0 ? g : g.rotateY(Math.PI)).translate(door.x, 0, wall);
     const frame = new THREE.Shape(arch(hw + 0.17, spring, rise + 0.17));
     frame.holes.push(new THREE.Path(arch(hw, spring, rise, 0, 0.005)));
     solid(torchlit, place(new THREE.ExtrudeGeometry(frame, { depth: 0.13, bevelEnabled: false })), within, [1.25, 1.2, 1.15]);
     const leaf = new THREE.ShapeGeometry(new THREE.Shape(arch(hw, spring, rise))), p = leaf.attributes.position;
     for (let i = 0; i < p.count; i++) leaf.attributes.uv.setXY(i, p.getX(i) / (hw * 2) + 0.5, p.getY(i) / (spring + rise));
-    solid(parts.wood, place(leaf.translate(0, 0, 0.02)), (q, n) => within(q, n).map((v) => v * 1.4));
-    for (const y of [0.5, 1.6]) iron(place(new THREE.BoxGeometry(hw * 1.9, 0.09, 0.03).translate(0, y, 0.035)));
-    for (const y of [0.5, 1.6]) for (let i = -2; i <= 2; i++) iron(place(new THREE.SphereGeometry(0.018, 6, 4).translate(i * 0.22, y, 0.052)));
-    iron(place(new THREE.TorusGeometry(0.075, 0.013, 6, 16).translate(-hw + 0.17, 1.0, 0.055)));
-    iron(place(new THREE.BoxGeometry(0.08, 0.13, 0.02).translate(-hw + 0.17, 0.8, 0.03)));
+    const planks = Object.assign([], { planks: true });
+    solid(planks, place(leaf.translate(0, 0, 0.02)), (q, n) => within(q, n).map((v) => v * 1.4));
+    const wood = new THREE.Mesh(planks[0].translate(-door.x, 0, -wall), oaken), work = doorIron({ hw, straps: [0.45, 1.65], nails: [0.2, 0.72, 1.0, 1.36, 1.92], ring: 1.18, size: 0.8 });
+    const metal = new THREE.Group(), group = new THREE.Group();
+    metal.add(work.all);
+    metal.position.z = -s * 0.02;
+    metal.rotation.y = s < 0 ? 0 : Math.PI;
+    group.add(wood, metal);
+    group.position.set(door.x, 0, wall);
+    all.add(group);
+    shaking[name] = { group, ring: work.ring, z: wall, s, left: 0 };
   }
 
   // The stair: every step, the two walls, and the ceiling that climbs with it
@@ -208,7 +218,7 @@ export function makeTower({ stone, slabs, oak, pointed }) {
   solid(outside, new THREE.BoxGeometry(E * 2, -DEEP - 0.1, E * 2).translate(0, DEEP / 2 - 0.05, 0), openAir);
 
   for (const k of ['wall', 'floor']) { stone[k] = stone[k].clone(); stone[k].repeat.set(0.25, 0.25); } // a tile is 4 m, as in the gallery
-  const lit = { torchlit: mat(stone.wall), slabs: mat(stone.floor), wood: mat(oak), air: mat(stone.wall, { fog: false }), outside: mat(stone.wall, { fog: false }) };
+  const lit = { torchlit: mat(stone.wall), slabs: mat(stone.floor), air: mat(stone.wall, { fog: false }), outside: mat(stone.wall, { fog: false }) };
   for (const [k, list] of Object.entries(parts)) all.add(new THREE.Mesh(mergeGeometries(list), lit[k]));
   const plain = [];
   for (const g of bareIron) solid(plain, g, within, [0.1, 0.09, 0.085]);
@@ -222,10 +232,16 @@ export function makeTower({ stone, slabs, oak, pointed }) {
   return {
     all,
     ring() { swing = 7; },
+    rattle(side) { if (shaking[side]) shaking[side].left = 0.8; },
     update(time, dt, eye, open) {
       const at = plan.zone(eye), unsteady = 1 + 0.05 * Math.sin(time * 9.7) + 0.035 * Math.sin(time * 23.3) + 0.03 * Math.sin(time * 4.1);
       all.visible = true;
-      for (const k of ['torchlit', 'wood']) lit[k].color.setScalar(unsteady);
+      for (const m of [lit.torchlit, oaken]) m.color.setScalar(unsteady);
+      for (const d of Object.values(shaking)) if (d.left > 0) { // someone tries it
+        d.left = Math.max(0, d.left - dt);
+        d.group.position.z = d.z + d.s * 0.014 * d.left * Math.sin(d.left * 60);
+        d.ring.rotation.z = 0.7 * d.left * Math.sin(d.left * 9);
+      }
       for (const { f, glow, size, phase } of flicker) { f.scale.y = 1 + 0.18 * Math.sin(time * 13 + phase) + 0.08 * Math.sin(time * 31 + phase); glow.scale.setScalar(size * 0.85 * (1 + 0.06 * Math.sin(time * 11 + phase))); }
       if (at === 'belfry') { lamp.position.set(BELL.x - 3, HIGH + 3, Z); lamp.intensity = 16; lamp.distance = 14; }
       else if (at === 'stair') { lamp.position.set(eye.x, eye.y + 0.9, Z); lamp.intensity = 5 * unsteady; lamp.distance = 9; }

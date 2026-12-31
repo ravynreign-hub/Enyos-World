@@ -122,6 +122,7 @@
     import { makeDesk, DESK } from './desk.js';
     import { drawChalk, eraseChalk, stoneAhead, markAt, makePiece } from './chalk.js';
     import { makeTower } from './tower.js';
+    import { doorIron } from './doors.js';
     import plan from '/tower-plan.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -420,34 +421,30 @@
     const outer = ROOM_HALF + WALL_T;
 
     // The door: oak planks on iron hinges, under a stone arch. `door.turn` goes from 0 (closed) to 1 (open).
+    // It hangs on the landing's side of the wall and is a little wider than the opening, so it swings clear of the stone.
     const door = { open: false, turn: 0, leaf: new THREE.Group(), ring: null };
     function makeDoor() {
-      const all = new THREE.Group(), { leaf } = door, ironMat = new THREE.MeshStandardMaterial({ color: 0x3a3632, metalness: 0.55, roughness: 0.5 });
+      const all = new THREE.Group(), { leaf } = door, LAP = 0.04, THICK = 0.05;
       const frame = new THREE.Shape(doorOutline(0.22));
       frame.holes.push(new THREE.Path(doorOutline(0, 0.01)));
       const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(frame, { depth: 0.14, bevelEnabled: false }), trimMat);
       arch.position.z = WALL_T;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(DOOR.hw * 2, 0.07, 0.6), trimMat);
-      step.position.set(DOOR.z, 0.035, WALL_T - 0.22);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(DOOR.hw * 2, 0.07, WALL_T + 0.08), trimMat);
+      step.position.set(DOOR.z, 0.035, (WALL_T + 0.08) / 2);
 
-      const geo = new THREE.ShapeGeometry(new THREE.Shape(doorOutline())), uv = geo.attributes.uv, pos = geo.attributes.position;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - DOOR.z) / (DOOR.hw * 2) + 0.5, pos.getY(i) / (DOOR.spring + DOOR.rise));
-      const oak = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.75, side: THREE.DoubleSide }));
-      const iron = [], put = (g, x, y, z = 0.02) => { g.translate(DOOR.z + x, y, z); iron.push(g.index ? g.toNonIndexed() : g); };
-      for (const y of [0.55, 1.95]) { // hinges
-        put(new THREE.BoxGeometry(1.3, 0.09, 0.035), -0.2, y);
-        put(new THREE.TorusGeometry(0.075, 0.02, 6, 14), 0.52, y);
-        put(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 8), -DOOR.hw + 0.03, y, 0.03);
-      }
-      for (const y of [0.25, 0.9, 1.25, 1.6, 2.3]) for (let i = 0; i < 6; i++) put(new THREE.SphereGeometry(0.02, 6, 4), -0.71 + i * 0.284, y, 0.01); // nails
-      put(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 12).rotateX(Math.PI / 2), 0.57, 1.22);
-      put(new THREE.BoxGeometry(0.1, 0.17, 0.02), 0.57, 0.93, 0.01);
-      door.ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.017, 8, 20).translate(0, -0.1, 0), ironMat);
-      door.ring.position.set(DOOR.z + 0.57, 1.22, 0.06);
-      const hole = new THREE.MeshBasicMaterial({ color: 0x050302 });
-      const keyhole = [new THREE.CircleGeometry(0.018, 10).translate(0, 0.025, 0), new THREE.PlaneGeometry(0.016, 0.06)].map((g) => { const m = new THREE.Mesh(g, hole); m.position.set(DOOR.z + 0.57, 0.93, 0.022); return m; });
-      leaf.add(oak, new THREE.Mesh(mergeGeometries(iron), ironMat), door.ring, ...keyhole);
-      leaf.position.z = WALL_T * 0.55;
+      const shape = new THREE.Shape(doorOutline(LAP).map((q) => new THREE.Vector2(q.x - DOOR.z, q.y)));
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: THICK, bevelEnabled: false }).translate(0, 0, -THICK), { uv, position: pos } = geo.attributes;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / (DOOR.hw * 2) + 0.5, pos.getY(i) / (DOOR.spring + DOOR.rise));
+      const oak = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.75 }));
+      const front = doorIron({ hw: DOOR.hw, straps: [0.55, 1.95], nails: [0.25, 0.9, 1.25, 1.6, 2.3], ring: 1.22 });
+      const back = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.017, 8, 20).translate(0, -0.1, 0), front.ring.material); // to pull it shut from the landing
+      back.position.set(front.ring.position.x, 1.22, -THICK - 0.03);
+      door.ring = front.ring;
+      const planks = new THREE.Group();
+      planks.position.x = DOOR.hw + LAP; // the hinges are where the leaf turns
+      planks.add(oak, front.all, back);
+      leaf.add(planks);
+      leaf.position.set(DOOR.z - DOOR.hw - LAP, 0, -0.035);
       all.add(arch, step, leaf);
       all.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
       return all;
@@ -1162,6 +1159,11 @@
       if (zone === 'belfry') {
         const rope = off(plan.BELL.x, plan.BELL.z + 1);
         if (off(plan.BELL.x, plan.BELL.z).d < 2.7 && (rope.angle < 25 || rope.d < 0.6 || camera.getWorldDirection(new THREE.Vector3()).y > 0.12)) best ||= { at: 'bell', label: 'Bell' };
+        const { BELL, PANES } = plan, ahead = { x: -Math.sin(ry), z: -Math.cos(ry) };
+        for (const [nx, nz] of best || seat ? [] : [[0, -1], [0, 1], [-1, 0], [1, 0]]) { // an arch to sit in
+          const deep = 3.4 - ((p.x - BELL.x) * nx + (p.z - BELL.z) * nz), along = nx ? p.z - BELL.z : p.x - BELL.x;
+          if (deep <= 1.7 && ahead.x * nx + ahead.z * nz > 0.64 && (nx < 0 ? PANES.west : PANES.side).some(([c, h]) => Math.abs(along - c) <= h + 0.2)) best = { at: 'arch', label: 'Open arch' };
+        }
       }
       if (zone !== 'room') return best;
       const shelf = off(ROOM_HALF, BOOKS.z);
@@ -1321,11 +1323,12 @@
     socket.on('piece', setPiece);
     socket.on('chalk', ({ add, gone }) => { for (const id of gone || []) rub(id); if (add) mark(add); });
 
-    // Sitting on a window sill: you stay there until you walk or jump.
-    let seat = null; // { sx, sz: where your body is, ry }
+    // Sitting on a window sill, or in an open arch of the belfry: you stay there until you walk or jump.
+    let seat = null; // { x, z: where you stand up, sx, sz: where your body is, ry, open: in an arch of the belfry, looking out, up: how much higher that is }
     const SEATED = 1.24; // how high your eyes are then
     function getUp(p) {
-      p.x = seat.x - Math.sin(seat.ry) * 0.6; p.z = seat.z - Math.cos(seat.ry) * 0.6;
+      if (seat.open) { p.x = seat.x; p.z = seat.z; } // back inside
+      else { p.x = seat.x - Math.sin(seat.ry) * 0.6; p.z = seat.z - Math.cos(seat.ry) * 0.6; }
       seat = null;
       sendPlace();
       socket.emit('interact', { at: 'stand' }, () => {});
@@ -1335,7 +1338,7 @@
     let lit = true, glow = 1;
     socket.on('candles', (now) => { lit = now.lit; });
     socket.on('door', ({ open, tried }) => {
-      if (tried) { if (soundOn) sounds?.door(tried); return; } // one of the locked ones
+      if (tried) { tower.rattle(tried); if (soundOn) sounds?.door(tried); return; } // one of the locked ones
       door.open = open;
       if (soundOn) sounds?.swing(open);
     });
@@ -1549,13 +1552,13 @@
       if (hopping !== null) { hopping += dt; if (hopping >= HOP) hopping = null; }
       else if (keys.Space && controls.isLocked && !typing) hop();
       p.y = EYE_HEIGHT + plan.height(p.x) + (hopping === null ? 0 : height(hopping));
-      if (seat) p.set(seat.sx, SEATED, seat.sz);
+      if (seat) p.set(seat.sx, SEATED + (seat.up || 0), seat.sz);
 
       // Smoothly interpolate remote avatars toward their latest known position.
       const t = 1 - Math.exp(-12 * dt);
       for (const r of remotes.values()) {
         const q = r.data.seat, g = r.group.userData;
-        if (q) r.group.position.lerp(new THREE.Vector3(q.sx, -(g.seated || 0.35), q.sz), t);
+        if (q) r.group.position.lerp(new THREE.Vector3(q.sx, (q.up || 0) - (g.seated || 0.35), q.sz), t);
         else r.group.position.lerp(r.target, t);
         r.group.rotation.y += shortestAngle(r.group.rotation.y, q ? q.ry : r.targetRy) * t;
         g.live?.(time);
@@ -1585,9 +1588,8 @@
       const swing = (door.open ? 1 : 0) - door.turn;
       if (swing) { // the door opens away from the room, on the hinges at its left
         door.turn += Math.sign(swing) * Math.min(Math.abs(swing), dt / (door.open ? 1.3 : 0.75));
-        const a = 1.95 * door.turn * door.turn * (3 - 2 * door.turn), hinge = DOOR.z - DOOR.hw;
+        const a = 1.92 * door.turn * door.turn * (3 - 2 * door.turn);
         door.leaf.rotation.y = a;
-        door.leaf.position.set(hinge - hinge * Math.cos(a), 0, WALL_T * 0.55 + hinge * Math.sin(a));
         door.ring.rotation.z = Math.sin(door.turn * Math.PI) * 0.5;
       }
       tower.update(time, dt, camera.position, door.turn > 0.02);
@@ -1610,7 +1612,7 @@
       // Your own body follows you, for the mirrors only. A mirror fades in as you come near, and costs nothing from afar.
       if (ownBody) {
         const p = controls.getObject().position;
-        ownBody.position.set(p.x, seat ? -(ownBody.userData.seated || 0.35) : plan.height(p.x), p.z);
+        ownBody.position.set(p.x, seat ? (seat.up || 0) - (ownBody.userData.seated || 0.35) : plan.height(p.x), p.z);
         ownBody.rotation.y = seat ? seat.ry : heading();
         ownBody.userData.live?.(time);
         stride(ownBody, dt);

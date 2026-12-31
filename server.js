@@ -215,6 +215,7 @@ function parseMove(body) {
 function applyMove(a, m, emit) {
   const before = { x: a.x, z: a.z };
   [a.x, a.z] = (a.transport === 'http' ? placed : (x, z, was) => plan.inside(x, z, was, room.open))(m.x, m.z, before); // browsers keep out of the candle stand by themselves
+  if (a.seat && Date.now() - a.sat < 1500 && Math.hypot(a.x - a.seat.x, a.z - a.seat.z) > 0.3) [a.x, a.z] = [before.x, before.z]; // sent before their browser knew that they sit
   if (m.y !== undefined) a.up = clamp(m.y, 0, 10);
   a.y = (a.up || 0) + plan.height(a.x);
   if (m.yaw !== undefined) a.ry = m.yaw;

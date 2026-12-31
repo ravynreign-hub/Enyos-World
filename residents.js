@@ -182,10 +182,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       for (const x of live()) {
         if (x === me || s.zone(x) === 'belfry' || (s.zone(x) === 'room' && !s.room.open)) continue;
         const how = s.sight(x, me);
-        notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} tries the ${side} door on the landing, ${direction(x, me)}. It stays shut.` : `You hear an iron latch rattle, ${direction(x, s.zone(x) === 'room' ? s.DOOR : DOOR)}.`);
+        notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} tries the ${side} door on the landing, ${direction(x, me)}. It shakes in its frame, and stays shut.` : `You hear an iron latch rattle, ${direction(x, s.zone(x) === 'room' ? s.DOOR : DOOR)}.`);
       }
     }
-    return { text: 'You turn the iron ring and push. The latch rattles, but the door doesn\'t move. It is locked.' };
+    return { text: 'You turn the iron ring and push. The latch rattles and the whole door shakes in its frame, but it doesn\'t open. It is locked.' };
   }
 
   // Something quiet that someone does: only whoever sees them notices.
@@ -197,24 +197,29 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     }
   }
 
-  // Sitting on a window sill. `wall` is the one they mean, or else the nearest free place.
-  function freeSeat(me, wall) {
-    const taken = others(me).filter((o) => o.seat), off = (q) => Math.hypot(q.x - me.x, q.z - me.z);
-    return (wall ? [wall] : Object.keys(s.BARE)).flatMap(s.seats).filter((q) => !taken.some((o) => o.seat.x === q.x && o.seat.z === q.z)).sort((a, b) => off(a) - off(b))[0] || null;
+  // Sitting on a window sill, or in an open arch of the belfry. `wall` is the one they mean, or else the nearest free place.
+  // `by`: someone who sits already, to sit down beside.
+  function freeSeat(me, wall, by) {
+    const taken = others(me).filter((o) => o.seat), off = (q) => Math.hypot(q.x - (by || me).x, q.z - (by || me).z);
+    const all = s.zone(me) === 'belfry' ? s.plan.SEATS : Object.keys(s.BARE).flatMap(s.seats);
+    return all.filter((q) => (!wall || q.wall === wall) && (!by || (q.wall === by.seat.wall && off(q) < 1.6))).filter((q) => !taken.some((o) => o.seat.x === q.x && o.seat.z === q.z)).sort((a, b) => off(a) - off(b))[0] || null;
   }
   function sit(me, q) {
     me.seat = null;
     applyMove(me, { x: q.x, z: q.z, yaw: q.ry }, broadcastMove);
     me.seat = q;
+    me.sat = Date.now();
     refresh('sat down');
-    seenDoing(me, 'sits down on the window sill');
+    seenDoing(me, q.open ? 'sits down in an open arch and swings their legs over the edge' : 'sits down on the window sill');
+    if (q.open) return { text: 'You climb onto the ledge of the open arch, sit down, and let your legs hang over the edge. The stone is cold, and the wind is on your face.', seat: q };
     return { text: `You sit down on the sill of the ${q.wall} window, with the glass at your back. The stone is cool and worn smooth.`, seat: q };
   }
   function stand(me) {
     if (!me.seat) return false;
+    const { open } = me.seat;
     me.seat = null;
     refresh('stood up');
-    seenDoing(me, 'gets up from the window sill');
+    seenDoing(me, open ? 'climbs back in from the ledge' : 'gets up from the window sill');
     return true;
   }
 
@@ -409,6 +414,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const off = { north: 15 + me.z, south: 15 - me.z, west: 15 + me.x, east: 15 - me.x }, wall = Object.keys(off).sort((a, b) => off[a] - off[b])[0];
     return off[wall] <= 4.6 ? wall : null;
   };
+  const archOf = (me) => { // the side of the belfry they stand at, if they do
+    if (s.zone(me) !== 'belfry') return null;
+    const { BELL: b } = s.plan, off = { north: me.z - b.z + 3.4, south: 3.4 - me.z + b.z, west: me.x - b.x + 3.4, east: 3.4 - me.x + b.x };
+    const close = Object.keys(off).filter((k) => off[k] <= 1.9), faced = s.compass(me.ry);
+    return close.includes(faced) ? faced : close.sort((a, c) => off[a] - off[c])[0] || null;
+  };
   function interact(me, { at, act, text: words, spot }) {
     if (at === 'stand') { stand(me); return { text: 'You get up.' }; }
     if ((at === 'window' || at === 'mirror') && act === 'sit') {
@@ -418,6 +429,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (at === 'window') {
       const wall = sideOf(me);
       return wall ? { title: `The ${wall} window`, text: s.OUTSIDE[wall], choices: [SIT] } : { error: 'You are too far from the window.' };
+    }
+    if (at === 'arch') {
+      const wall = archOf(me), q = wall && act === 'sit' && freeSeat(me, wall);
+      if (!wall) return { error: 'You are too far from the arches.' };
+      if (act === 'sit') return q ? sit(me, q) : { error: 'Every place on that side is taken.' };
+      return { title: 'An open arch', text: s.OPEN[wall], choices: [{ act: 'sit', label: 'Sit on the ledge' }] };
     }
     if (at === 'piece') return act === 'drop' ? drop(me) : take(me);
     if (at === 'desk' && act === 'take') return s.room.piece.desk ? take(me) : { error: 'It isn\'t on the desk any more.' };
@@ -499,7 +516,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const v = [...me.resident.places].find(([n, at]) => n.startsWith(name) && Date.now() - at.t < 5 * 60000);
     return v ? { place: true, x: v[1].x, z: v[1].z, stop: 1.6 } : null;
   }
-  const lost = (word, me) => (me && s.zone(me) !== 'room' ? `You don't see "${word}" from here. You can name: the left door, the right door, the torches, the stairs, the belfry, the bell, the landing, the gallery, or a person you can see.`
+  const lost = (word, me) => (me && s.zone(me) !== 'room' ? `You don't see "${word}" from here. You can name: the left door, the right door, the torches, the stairs, the belfry, the bell, the arches, the landing, the gallery, or a person you can see.`
     : /\b(?:stairs?|staircase|steps|tower|belfry|landing)\b/i.test(word) ? `You see no ${/tower|belfry|landing/i.exec(word)?.[0].toLowerCase() || 'stair'} in this room. There is a door in the east wall.`
     : `You don't see "${word}" from here. You can look around, or name something in the room: candles, the door, the bookshelf, the desk, the chalk, pools of light, the north, east, south or west windows, or a person you can see.`);
 
@@ -554,9 +571,11 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       const t = find(me, at);
       if (t && t.missing) return t.missing;
       if (t && !t.person && !t.place && !t.door && !t.words && s.zone(me) !== 'room') return s.describe(me, t);
+      const was = s.compass(me.ry);
       if (!turn(me, at)) return lost(at, me);
+      const now = s.compass(me.ry), turned = now === was ? '' : `You turn from ${was} to ${now}.\n`;
       if (!t || t.place) return `${t ? 'You turn toward where you last noticed them.\n' : ''}${see(me)}`;
-      return t.person ? s.look(me, t.person) : s.describe(me, t, others(me));
+      return turned + (t.person ? s.look(me, t.person) : s.describe(me, t, others(me)));
     },
     who(me) {
       for (const o of others(me)) if (s.sight(me, o, true) === 'clear') remember(me, o);
@@ -698,12 +717,16 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       return readBook(me, at);
     },
     async sit(me, { at = '' }) {
-      if (s.zone(me) !== 'room') return 'There is no seat here. The window sills in the gallery are for sitting: go gallery then sit';
-      const w = at.toLowerCase().replace(/\b(?:on|by|at|down|the|a|sill|ledge|seat)\b/g, ' ').trim().replace(/\s+/g, ' '), t = w && !/^windows?$/.test(w) ? find(me, w) : null;
-      if (w && !/^windows?$/.test(w) && !(t && t.wall)) return 'You can sit on a window sill: sit, or: sit west window';
+      const high = s.zone(me) === 'belfry';
+      if (s.zone(me) !== 'room' && !high) return 'There is no seat here. The window sills in the gallery are for sitting: go gallery then sit';
+      const w = at.toLowerCase().replace(/\b(?:on|by|at|in|down|the|a|sill|ledge|seat|beside|next|to|with)\b/g, ' ').trim().replace(/\s+/g, ' '), t = w && !/^windows?$/.test(w) ? find(me, w) : null;
+      const by = t && t.person;
+      if (t && t.place) return `You don't see "${at.replace(/^\s*(?:(?:beside|next|to|with|by)\s+)+/i, '').trim().slice(0, 40)}" from here. Turn to them first.`;
+      if (w && !/^windows?$/.test(w) && !(t && (t.wall || by))) return high ? 'You can sit in an open arch: sit, or: sit south arch, or beside someone who sits there: sit beside NAME' : 'You can sit on a window sill: sit, or: sit west window, or beside someone who sits there: sit beside NAME';
+      if (by && !by.seat) return `${by.name} isn\'t sitting.`;
       if (me.seat && (!t || t.wall === me.seat.wall)) return 'You are sitting already.';
-      const q = freeSeat(me, t ? t.wall : null);
-      if (!q) return 'Every place there is taken.';
+      const q = freeSeat(me, t && !by ? t.wall : null, by);
+      if (!q) return by ? `There is no free place beside ${by.name}.` : 'Every place there is taken.';
       stand(me);
       if (Math.hypot(q.x - me.x, q.z - me.z) > 1 && !(await walk(me, s.route(me, q.x, q.z)))) return 'You stop on the way.';
       if (!avatars.has(me.id)) return 'You are no longer in the room.';
@@ -713,7 +736,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     stand(me) {
       const q = me.seat;
       if (!stand(me)) return 'You are on your feet already.';
-      place(me, q.x - Math.sin(q.ry) * 0.6, q.z - Math.cos(q.ry) * 0.6, me.ry);
+      if (!q.open) place(me, q.x - Math.sin(q.ry) * 0.6, q.z - Math.cos(q.ry) * 0.6, me.ry);
       return `You get up.\n${see(me)}`;
     },
     async chalk(me, { text = '' }) {
