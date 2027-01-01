@@ -50,15 +50,23 @@ function paint(glow) {
       vec3 cool = vec3(0.80, 0.74, 1.12), warm = vec3(1.10, 0.99, 0.90); direct *= mix(warm, cool, shadow); around *= mix(vec3(1.0), cool * 1.06, shadow);
       float fall = min(1.0, lit * held), shine = max(dot(normal, normalize(eye + vec3(0.0, 1.1, 0.15))), 0.0);
       outgoingLight = direct + around + totalEmissiveRadiance;
-      outgoingLight += vShade.z * (0.25 + fall) * (0.03 + lightness * 0.05) * smoothstep(kind == 0 ? 0.74 : 0.86, kind == 0 ? 0.80 : 0.90, shine + (stroke - 0.5) * 0.2) * open;   // painted shine
-      outgoingLight += (0.45 + fall) * mix(vec3(0.13, 0.13, 0.34), lightness * 0.12, 0.35) * smoothstep(0.68, 0.74, 1.0 - max(dot(normal, eye), 0.0)) * smoothstep(-0.5, 0.4, normal.y) * (kind == 0 ? 0.45 : 1.0) * open * (1.0 - lid);
+      float edge = 1.0 - max(dot(normal, eye), 0.0), ragged = (stroke - 0.5) * 0.4;
+      if (kind == 0) { // hair: a ring of light around the head, and a long streak down one side of every lock
+        float up = normal.y + ragged, across = -normal.x + ragged;
+        float ringed = smoothstep(0.36, 0.40, up) * (1.0 - smoothstep(0.60, 0.64, up)), streak = smoothstep(0.34, 0.40, across) * (1.0 - smoothstep(0.56, 0.62, across));
+        outgoingLight += vShade.z * (0.3 + fall) * max(ringed, 0.6 * streak) * (diffuseColor.rgb * 2.2 + vec3(0.050, 0.056, 0.095)) * open;
+      } else outgoingLight += vShade.z * (0.25 + fall) * (0.03 + lightness * 0.05) * smoothstep(0.84, 0.87, shine + (stroke - 0.5) * 0.2) * open;   // painted shine
+      outgoingLight += (0.45 + fall) * mix(vec3(0.13, 0.13, 0.34), lightness * 0.12, 0.35) * smoothstep(0.68, 0.74, edge) * smoothstep(-0.5, 0.4, normal.y) * (kind == 0 ? 0.45 : 1.0) * open * (1.0 - lid);
+      float torn = edge + (stroke - 0.5) * 0.14, sided = smoothstep(0.28, 0.40, dot(normal, vec3(0.871, 0.491, 0.0))) * smoothstep(0.55, 0.8, vTint.a) * (1.0 - lid); // a hard white light from behind, with a printed fringe of blue and pink
+      vec3 burn = vec3(smoothstep(0.600, 0.615, torn), smoothstep(0.588, 0.603, torn), smoothstep(0.575, 0.590, torn)); burn.g *= 1.0 - 0.5 * smoothstep(0.93, 0.95, torn);
+      outgoingLight += burn * sided * (0.14 + 0.55 * fall) * (kind == 0 ? 0.35 * smoothstep(0.3, 0.8, vShade.z) : kind == 2 ? 0.7 : 1.0);
       #include <opaque_fragment>`);
   };
   return m;
 }
 const ink = () => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: {}, vertexShader: `
   attribute vec4 _ink; void main() { vec4 at = modelMatrix * vec4(position, 1.0); float far = length(cameraPosition - at.xyz);
-    at.xyz += normalize(mat3(modelMatrix) * normal) * _ink.x * 0.0013 * (0.6 + 0.35 * min(far, 9.0)); gl_Position = projectionMatrix * viewMatrix * at; if (_ink.x < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
+    at.xyz += normalize(mat3(modelMatrix) * normal) * _ink.x * 0.0015 * (0.85 + 0.6 * sin(position.x * 9.0 + position.y * 13.0) * sin(position.y * 7.0 - position.z * 11.0)) * (0.6 + 0.35 * min(far, 9.0)); gl_Position = projectionMatrix * viewMatrix * at; if (_ink.x < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
 fragmentShader: 'void main() { gl_FragColor = vec4(0.006, 0.004, 0.009, 1.0); }' });
 
 // Hangs the parts on their joints as soon as they are here. `where`: part -> group.

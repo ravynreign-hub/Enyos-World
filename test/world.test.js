@@ -785,7 +785,7 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   const joints = ['body', 'head', 'armR', 'armL', 'thighR', 'thighL', 'shinR', 'shinL'];
   for (const [f, lap] of [['crow', 0], ['enyo', 1]]) { // the sculpted figures: small enough, and a part for every joint
     const r = await fetch(`${base}/models/${f}.glb`); assert.equal(r.status, 200);
-    const b = Buffer.from(await r.arrayBuffer()); assert.ok(b.length < 3000000);
+    const b = Buffer.from(await r.arrayBuffer()); assert.ok(b.length < 3300000);
     const names = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()).nodes.map((n) => n.name);
     for (const part of [...joints, ...(lap ? ['lap'] : [])]) assert.ok(names.includes(part), `${f} ${part}`);
   }

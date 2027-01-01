@@ -62,7 +62,7 @@ function front(radius, wide, top, bottom, stretch) {
 }
 
 // Joints. Everything is still built in body coordinates; what is added to thigh, shin or arm turns around its joint.
-function rig(body, { hip, knee, shoulder }, swing) {
+function rig(body, { hip, knee, shoulder, ease = 0 }, swing) { // ease: how far the weight rests on one leg when standing still
   const joint = (parent, [x, y], s) => {
     const turn = new THREE.Group(), inner = new THREE.Group();
     turn.position.set(x * s, y, 0);
@@ -79,11 +79,15 @@ function rig(body, { hip, knee, shoulder }, swing) {
     turns.push([s, upper.turn, lower.turn, arm.turn]);
   }
   body.userData.step = (phase, amount) => {
-    const wide = swing * amount;
+    const wide = swing * amount, still = ease * Math.max(0, 1 - amount * 3);
     for (const [s, upper, lower, arm] of turns) {
       upper.rotation.x = s * Math.sin(phase) * wide;                              // forward and back
       lower.rotation.x = -Math.max(0, s * Math.cos(phase)) * wide * 1.5;          // the knee bends while that leg swings forward
       arm.rotation.x = -s * Math.sin(phase) * Math.min(0.42, wide) * 0.75;        // each arm goes with the other leg
+    }
+    for (const [s, upper, lower] of turns) { // the left knee loose and that foot a little out and ahead
+      upper.rotation.z = s * still * (s < 0 ? 0.11 : 0.02);
+      if (s < 0) { upper.rotation.x += still * 0.17; lower.rotation.x -= still * 0.2; }
     }
     body.position.y = -hip[1] * (1 - Math.cos(Math.sin(phase) * wide)) * 0.85;    // so the feet stay on the floor
   };
@@ -119,7 +123,7 @@ function rig(body, { hip, knee, shoulder }, swing) {
     }
     if (how === 'nod' && head) head.rotation.x -= over ? 0 : 0.17 * Math.abs(Math.sin((t / long) * Math.PI * 2));
     if (how === 'shake' && head) head.rotation.y += 0.42 * Math.sin((t / long) * Math.PI * 4) * ease;
-    if (how === 'hug' && head) head.rotation.z = over ? 0 : -0.16 * ease;
+    if (how === 'hug' && head) head.rotation.z = (body.userData.tilt || 0) - (over ? 0 : 0.16 * ease);
     if (how === 'dance') {
       body.rotation.y = 0.3 * Math.sin(beat * 0.5) * ease;
       body.position.x = 0.05 * Math.sin(beat) * ease;
@@ -186,9 +190,10 @@ function triskele(elbow, wrist, turn, [upper, lower], length, disc = 0) {
 }
 
 // Two who have a figure of their own. Their shapes are made in Blender by art/people.py, which uses the same joints.
-function sculpted(name, { hip, knee, shoulder, swing, at, sway }) {
-  const body = new THREE.Group(), R = rig(body, { hip, knee, shoulder }, swing), head = new THREE.Group();
+function sculpted(name, { hip, knee, shoulder, swing, at, sway, ease, tilt }) {
+  const body = new THREE.Group(), R = rig(body, { hip, knee, shoulder, ease }, swing), head = new THREE.Group();
   head.position.set(...at);
+  head.rotation.z = body.userData.tilt = tilt;
   body.add(head);
   dress(body, name, { body, head, lap: R.lap, armR: R.arm[1], armL: R.arm[-1], thighR: R.thigh[1], thighL: R.thigh[-1], shinR: R.shin[1], shinL: R.shin[-1] });
   body.userData.head = head;
@@ -196,8 +201,8 @@ function sculpted(name, { hip, knee, shoulder, swing, at, sway }) {
   body.userData.top = 1.8;
   return body;
 }
-const enyo = () => sculpted('enyo', { hip: [0.072, 0.93], knee: [0.078, 0.5], shoulder: [0.172, 1.365], swing: 0.36, at: [0, 1.628, -0.006], sway: [0.3, 0.04, 0.5, 0.008] });
-const crow = () => sculpted('crow', { hip: [0.095, 0.9], knee: [0.108, 0.5], shoulder: [0.205, 1.34], swing: 0.5, at: [0, 1.63, -0.008], sway: [0.35, 0.05, 0.6, 0.012] });
+const enyo = () => sculpted('enyo', { hip: [0.072, 0.93], knee: [0.078, 0.5], shoulder: [0.172, 1.365], swing: 0.36, at: [0, 1.628, -0.006], sway: [0.3, 0.04, 0.5, 0.008], ease: 0.8, tilt: 0.035 });
+const crow = () => sculpted('crow', { hip: [0.095, 0.9], knee: [0.108, 0.5], shoulder: [0.205, 1.34], swing: 0.5, at: [0, 1.63, -0.008], sway: [0.35, 0.05, 0.6, 0.012], ease: 1, tilt: -0.03 });
 
 // A body put together by its wearer. The choices are in design.json; what is said about them is in design.js on the server.
 export const PARTS = await (await fetch(new URL('./design.json', import.meta.url))).json();
