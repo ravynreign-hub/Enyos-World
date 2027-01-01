@@ -777,6 +777,11 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   await me('go', t, { to: 'star door' }); assert.match((await me('use', t, { at: 'door' })).text, /It is locked/); assert.match(await look('door'), /^(?:You turn[^\n]*\n)?The star door/);
   await me('go', t, { to: 'leaf door' }); assert.match(await look('door'), /The leaf door/); assert.match(await look('narrow door'), /two narrow doors[^]*star door[^]*leaf door/);
   assert.match((await me('go', t, { to: 'up' })).text, /climb the long stair[^]*blade of light/);
+  // Two that have the beam to themselves: a hint in the view, and more for whoever looks up
+  assert.match((await me('look', t, { at: 'around' })).text, /Up on the beam beside it something dark/); assert.match(await look('up'), /two black birds, shoulder to shoulder/);
+  for (const w of ['birds', 'black birds', 'raven', 'crow', 'the raven and the crow', 'something dark', 'the birds on the beam', 'beam', 'smaller bird']) assert.match(await look(w), /ember red[^]*The smaller one leans in/, w);
+  assert.match((await me('go', t, { to: 'birds' })).text, /belfry/); assert.match((await me('use', t, { at: 'birds' })).text, /looks at your hand/);
+  for (const f of ['birds.glb', 'birds.webp']) { const r = await fetch(`${base}/models/${f}`); assert.equal(r.status, 200); assert.ok((await r.arrayBuffer()).byteLength < 1200000); }
   assert.match(await look('bell'), /Letters are cast/); await me('go', t, { to: 'bell' }); assert.match(await look('bell'), /IN THE YEAR/); assert.match(await look('letters'), /worn away[^]*only their feet are left/); assert.match(await look('wheel'), /eight spokes/);
   const views = new Set();
   for (const wall of ['north', 'south', 'east', 'west']) for (const side of ['left', 'right']) {

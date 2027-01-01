@@ -682,6 +682,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (t.name === 'rope') return acts.ring(me);
       if (t.piece) return s.holds(me) ? 'The chalk is in your hand. To write with it: chalk WORDS. To let go of it: drop chalk' : acts.take(me, { at: 'chalk' });
       if (t.bell) return s.zone(me) === 'belfry' ? 'You reach up and lay your hand on the rim of the bell. The bronze is cold, and trembles a little with the wind. To ring it, pull the rope: ring bell' : 'You are too far from the bell. First: go belfry';
+      if (t.name === 'birds' || t.name === 'beams') return 'You reach up. They are more than an arm\'s length over your fingers, and don\'t move away. The smaller one puts its head on one side and looks at your hand.';
       if (t.ground) return `You can walk there: go ${t.name}`;
       if (t.out) return 'That is outside. You can only look at it: look out';
       if (t.shelf) {

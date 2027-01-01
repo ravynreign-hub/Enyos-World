@@ -127,6 +127,7 @@
     import { makeDesk, DESK } from './desk.js';
     import { drawChalk, drawSmudge, eraseChalk, stoneAhead, markAt, makePiece } from './chalk.js';
     import { makeTower } from './tower.js';
+    import { makeBirds } from './birds.js';
     import { doorIron } from './doors.js';
     import plan from '/tower-plan.js';
     import sky from '/sky.js';
@@ -558,6 +559,11 @@
 
     // Everything outside, and the tower, is drawn for where the sun is, and drawn again whenever the sun has moved on a little.
     let outside = null, tower = null, drawnAt = null;
+    const birds = makeBirds(); // on the western of the two beams that carry the bell, a little to the north of it, looking west
+    birds.all.position.set(plan.BELL.x - 1.49, plan.HIGH + 4.145, plan.Z - 0.85);
+    birds.all.rotation.y = -Math.PI / 2;
+    birds.all.scale.setScalar(1.35);
+    scene.add(birds.all);
     function drop(all) {
       all.removeFromParent();
       all.traverse((o) => { o.geometry?.dispose(); if (o.material) { if (o.material.map?.userData.own) o.material.map.dispose(); o.material.dispose(); } });
@@ -569,6 +575,7 @@
       outside = makeOutside(SUN_DIR, high, glowTex);
       tower = makeTower({ stone: { wall: wallTex, floor: floorTex, glow: glowTex }, oak: oakTex, pointed, sun: SUN_DIR.clone(), high });
       scene.add(outside.all, tower.all);
+      birds.light(SUN_DIR, high);
       for (const o of before) if (o) drop(o.all);
       shineIn(high);
     }
@@ -1444,7 +1451,7 @@
       door.open = open;
       if (soundOn) sounds?.swing(open);
     });
-    socket.on('bell', () => { tower.ring(); if (soundOn) sounds?.bell(plan.zone(controls.getObject().position)); });
+    socket.on('bell', () => { tower.ring(); birds.startle(); if (soundOn) sounds?.bell(plan.zone(controls.getObject().position)); });
     socket.on('notice', ({ text }) => addNote(text));
     let hugging = null; // { to, t, ux, uz: the side of them you stand on }: you step in, hold them, and step back
     socket.on('gesture', ({ id, how, to }) => {
@@ -1703,6 +1710,8 @@
       const now = sky.now();
       if (Math.abs(sky.slope(now) - drawnAt) > 0.006) drawOutside(now); // about every half hour
       tower.update(time, dt, camera.position, door.turn > 0.02);
+      birds.all.visible = /belfry|stair/.test(plan.zone(camera.position));
+      if (birds.all.visible) birds.update(time, dt, camera.position);
       outside.update(time, dt, now, myId ? [p, ...[...remotes.values()].map((r) => r.target)] : []);
       if (sounds) {
         const f = camera.getWorldDirection(new THREE.Vector3());
