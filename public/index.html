@@ -922,20 +922,13 @@
     choose('menu-name', () => { nameNote.style.display = 'none'; nameInput.value = wanted; askName(); nameInput.select(); });
 
     // ---------- the free camera: V, or the menu ----------
-    // The view leaves your body, which stays where it is, and goes around it, to look at things closely. It stays in the
-    // part of the building that you are in, and you go on hearing with your own ears. Nobody else notices.
+    // The view leaves your body, which stays where it is, and goes around it, to look at things closely. Walls don't
+    // stop it. You go on hearing with your own ears, and nobody else notices.
     const free = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.03, 1000), roamNote = document.getElementById('roam-note');
     free.rotation.order = 'YXZ';
     free.layers.enable(OWN);
     free.layers.enable(NAMES);
     let roaming = false;
-    function keepIn(at) {
-      const to = (v, a, b) => Math.min(b, Math.max(a, v));
-      if (plan.zone(camera.position) === 'room') return at.set(to(at.x, -14.8, 14.8), to(at.y, 0.06, 16), to(at.z, -14.8, 14.8));
-      at.x = to(at.x, 15.7, 55.6);
-      const up = plan.zone(at) === 'belfry', wide = up ? 3.2 : 0.95, floor = plan.height(at.x);
-      return at.set(at.x, to(at.y, floor + 0.06, floor + (up ? 4.5 : 2.3)), to(at.z, plan.Z - wide, plan.Z + wide));
-    }
     function roam(on) {
       if (!myId || on === roaming) return;
       closeCard();
@@ -950,7 +943,7 @@
       const p = camera.position, ry = heading(); // it begins in front of you, looking at you
       free.fov = 50;
       free.updateProjectionMatrix();
-      keepIn(free.position.set(p.x - Math.sin(ry) * 1.6, p.y, p.z - Math.cos(ry) * 1.6));
+      free.position.set(p.x - Math.sin(ry) * 1.6, p.y, p.z - Math.cos(ry) * 1.6);
       free.lookAt(p.x, p.y - 0.12, p.z);
     }
     document.addEventListener('mousemove', (e) => {
@@ -967,7 +960,7 @@
       if (!controls.isLocked || typing || wheel) return;
       const go = new THREE.Vector3((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), 0, (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0)).applyQuaternion(free.quaternion);
       go.y += (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0);
-      if (go.lengthSq() > 0) keepIn(free.position.addScaledVector(go.normalize(), dt * (keys.ShiftLeft || keys.ShiftRight ? 5 : 1.3)));
+      if (go.lengthSq() > 0) free.position.addScaledVector(go.normalize(), dt * (keys.ShiftLeft || keys.ShiftRight ? 6 : 1.3)).clampScalar(-150, 150);
     }
 
     const keys = {};
