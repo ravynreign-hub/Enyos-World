@@ -233,6 +233,7 @@ def smile(V, F, hi, lo, w, up):  # bends the line between the lips into a smile;
     for u in us: ys = np.linspace(hi, lo, 70); z = np.array([S.front(u * w, y) for y in ys]); found.append(ys[np.argmax(z - np.interp(ys, [lo, hi], [z[-1], z[0]]))])
     b, a = np.polyfit(us ** 2, found, 1); print('SMILE middle', round(a, 4), 'bend', round(b, 4), np.round(found, 4)); u = np.clip(np.abs(V[:, 0]) / w, 0, 1.15); k = near(V, (0, a, -.1), (1, .0125, 1)) * step(1.75, .95, np.abs(V[:, 0]) / w) * (V[:, 2] < -.05); V = V.copy(); V[:, 1] += k * (up - b) * u ** 2; return V, a
 def lay_strand(H, hair, warm, points, w, k, thick=.5, tint=0., ink=.9, gloss=.85, start=.3, halo=0., **kw):  # a lock that turns to another color on its way down
+    points = np.array(points, float); points[:, 1] += .021 * step(-.06, -.13, points[:, 1])   # below the chin, hair lies where the shoulders are
     V, T, N, uv, t = clump(points, w, thick, seed=k, **{**dict(n=30, sides=10), **kw}); H.add(V, T, N, mix(hair * (1.1 + .5 * rnd(k, 7)) * (1 + halo * (bell(t, .13 + .012 * rnd(k, 13), .035) + .5 * bell(t, .20 + .02 * rnd(k, 14), .012)))[:, None] , warm, (tint * step(start, start + .6, t))[:, None]), HAIR, .9, gloss, uv=uv, ink=ink)
 def shell(S, mask, thick, N, grow=0):  # a layer grown over part of a surface; `mask` 1 to 0
     k = (mask[S.T] > .01).all(1); T = S.T[k]; u, inv = np.unique(T, return_inverse=True); return S.V[u] + N[u] * (thick[u] * mask[u] ** .6)[:, None], inv.reshape(-1, 3), u
@@ -282,7 +283,7 @@ def boots(P, at, top, r, col, sole, slim):
 
 def column(V, jaw, R, mid, start):  # draws the neck, all the way round, into a column that fits the collar; the jaw stays as it is
     k = below(V, jaw, .030) * step(start, start - .050, V[:, 1]); q = V[:, [0, 2]] - A(0, mid); d = np.linalg.norm(q / A(*R), axis=1); to = np.where(d > .6, .6 + .4 * np.tanh((d - .6) / .4), d)
-    V = V.copy(); V[:, [0, 2]] = A(0, mid) + q * (1 + k * (to / (d + 1e-9) - 1))[:, None]; return V
+    V = V.copy(); V[:, [0, 2]] = A(0, mid) + q * ((1 + k * (to / (d + 1e-9) - 1)) * (1 - .22 * step(-.158, -.176, V[:, 1])))[:, None]; return V   # and narrower again inside the collar, so that it never shows through the cloth
 CROW_JAW = [(-.110, -.1290), (-.080, -.1245), (-.050, -.1080), (-.020, -.0850), (.004, -.0620), (.030, -.0500)]
 def crow_head():
     V = HEADS['crowV'].astype(float); V = (V - A(0, .308, -.041)) * A(.895, .93, .93); E, R = A(.0321, .0019, -.0693), .0124
@@ -318,7 +319,7 @@ def crow():
     def torso(Q):
         x, y, z = Q[..., 0], Q[..., 1], Q[..., 2]; w = .6 * np.sin(z * 21 + x * 8); d = chest(Q)
         d = d - .013 * fold(y * 20 + np.abs(x) * 14 + w) * bell(y, .96, .09) - .010 * fold(y * 17 - np.abs(x) * 26 + w * 1.5) * bell(y, 1.16, .09) * step(.03, .12, np.abs(x)) - .009 * fold(np.abs(x) * 24 + y * 18) * bell(y, 1.33, .05) * bell(np.abs(x), .15, .04)
-        d = d + .003 * bell(np.abs(x), .0, .010) * step(1.30, 1.34, y) * step(0, -.03, z); d = np.maximum(d, .838 + .006 * np.sin(x * 20 + z * 13) - y); d = ss(d, cone(Q, (0, 1.36, .012), (0, 1.6, -.008), .0660, .0700), .004); return np.maximum(d, y - 1.462 - .22 * z)
+        d = d + .003 * bell(np.abs(x), .0, .010) * step(1.30, 1.34, y) * step(0, -.03, z); d = np.maximum(d, .838 + .006 * np.sin(x * 20 + z * 13) - y); d = ss(d, cone(Q, (0, 1.36, .020), (0, 1.6, -.014), .0560, .0740), .004); return np.maximum(d, y - 1.462 - .22 * z)
     V, T, N = sculpt(torso, (-.29, .82, -.16), (.29, 1.49, .16), .0062, .28); P['body'].add(V, T, N, shirt, CLOTH, .45, .08)
     neck = lambda Q: su(su(cone(Q, (0, 1.33, .014), (0, 1.415, .020), .058, .046), cone(both(Q), (.012, 1.415, -.040), (.030, 1.42, -.020), .008, .008), .02), cone(both(Q), (.01, 1.43, .03), (.11, 1.38, .02), .034, .03), .04); V, T, N = sculpt(neck, (-.14, 1.32, -.1), (.14, 1.62, .1), .0055, .26); P['body'].add(V, T, N, skin * .92, SKIN, .25, .05)
     a = np.arange(40) * 2 * math.pi / 40; rim = np.stack([np.sin(a) * .0705, 0 * a, np.cos(a) * .0705 + .001], 1); rim[:, 1] = 1.4605 + .22 * rim[:, 2]; P['body'].add(*tube(rim, .0062, 8, closed=True, flat=1.5), seam, CLOTH, .3)
@@ -409,7 +410,7 @@ def crow():
         strand([*p, (-.078, .050, .052 + .03 * k), (-.084, -.010, .050 + .035 * k), (-.092 - .004 * w[0], -.080, .042 + .035 * k), (-.108 - .010 * w[1], -.150, .030 + .04 * k), (-.118 + .012 * w[1] - .02 * k, -.215, .004 + .05 * k), (-.136 - .010 * w[2], -.270 + .01 * k, -.072 + .05 * k), (-.122 + .012 * w[2] - .02 * k, -.330, -.124 + .04 * k), (-.126 - .01 * w[3], -.385 - .03 * w[4], -.136 + .04 * k)], .0235 + .003 * w[1], i + 70, tint=.45, root=.12)
     for i in range(9):           # fine loose strands
         s = 1 if i % 2 else -1; w = [rnd(i, 120 + j) for j in range(5)]; strand([top([(s * .048, .108, -.05 + .012 * i)], .016)[0], (s * (.094 + .004 * w[0]), .03, -.01 + .010 * i), (s * (.108 + .012 * w[1]), -.07, .0 + .008 * i), (s * (.100 - .01 * w[1]), -.16, -.02 + .010 * i), (s * (.140 + .01 * w[2]), -.25, -.05 + .012 * i), (s * (.126 + .012 * w[3]), -.34, -.09 + .016 * i)] if s > 0 else [top([(-.05, .11, .02 + .006 * i)], .015)[0], (-.088, .02, .060), (-.104 - .01 * w[0], -.08, .040), (-.100 + .01 * w[1], -.17, .020), (-.140 - .01 * w[2], -.25, -.085), (-.126, -.35, -.135 + .003 * i)], .0040, i + 90, .6, tint=.8, sides=6, grooves=0)
-    return P, dict(head=(0, 1.63, -.008), hip=(.095, .9), knee=(.108, .5), shoulder=(.205, 1.34), swing=.5)
+    return P, dict(head=(0, 1.606, -.008), hip=(.095, .9), knee=(.108, .5), shoulder=(.205, 1.34), swing=.5)
 
 def enyo():
     P = {n: Part() for n in NAMES}; skin, coat, seam, trousers, leather, hair, ember, pewter = [color(c) for c in (0xcbb6cb, 0x1f2231, 0x0a0a10, 0x1f1f2c, 0x191822, 0x0f0f1a, 0x9c1c0c, 0xa2a4ae)]; lining = color(0x6e1420); trim = color(0x5c5b70)
@@ -422,14 +423,14 @@ def enyo():
     V, T, N = sculpt(lambda Q: su(ell(Q, (0, .95, .003), (.118, .10, .088)), cone(both(Q), (.066, .93, 0), (.07, .85, 0), .076, .07), .04), (-.17, .76, -.12), (.17, 1.07, .12), .0075, .35); P['body'].add(V, T, N, trousers, CLOTH, .5, .1)
     # ---- the coat: fitted, sharp at the shoulders, close at the waist, buttoned to a high collar
     def chest(Q0):
-        Q = both(Q0); d = ell(Q, (0, 1.255, .004), (.118, .145, .086)); d = su(d, cone(Q, (.084, 1.338, .008), (.062, 1.185, .004), .046, .030), .05); d = su(d, ell(Q, (.055, 1.262, -.050), (.060, .054, .046)), .05); d = su(d, ell(Q, (0, 1.085, .002), (.099, .13, .074)), .075); d = su(d, ell(Q, (0, .98, .004), (.122, .08, .090)), .05)
-        d = su(d, cone(Q, (.030, 1.425, .010), (.150, 1.390, .004), .028, .031), .04); d = su(d, cone(Q, (0, 1.38, .008), (0, 1.48, .004), .057, .0535), .03); return su(d, ell(Q, (.150, 1.354, .003), (.053, .048, .048)), .045)
+        Q = both(Q0); d = ell(Q, (0, 1.255, .004), (.118, .145, .086)); d = su(d, cone(Q, (.084, 1.338, .008), (.062, 1.185, .004), .046, .030), .05); d = su(d, ell(Q, (.053, 1.300, -.048), (.058, .049, .046)), .038); d = su(d, ell(Q, (0, 1.085, .002), (.099, .13, .074)), .075); d = su(d, ell(Q, (0, .98, .004), (.122, .08, .090)), .05)
+        d = su(d, cone(Q, (.030, 1.430, .010), (.150, 1.390, .004), .030, .031), .045); d = su(d, cone(Q, (0, 1.38, .008), (0, 1.48, .004), .057, .0535), .03); return su(d, ell(Q, (.150, 1.354, .003), (.053, .048, .048)), .045)
     def torso(Q):
         x, y, z = Q[..., 0], Q[..., 1], Q[..., 2]; d = chest(Q) - .0065 * fold(y * 27 + np.abs(x) * 22 + np.sin(z * 24)) * bell(y, 1.10, .045) - .006 * fold(np.abs(x) * 32 + y * 24) * bell(y, 1.345, .035) * bell(np.abs(x), .115, .03)
         d = d - .0035 * step(-.050, -.046, x) * step(.016, .012, x) * step(.0, -.02, z); d = np.maximum(d, 1.02 - y); return np.maximum(d, y - 1.458)
     V, T, N = sculpt(torso, (-.24, 1.0, -.14), (.24, 1.47, .13), .0052, .30); P['body'].add(V, T, N, coat, CLOTH, .6, .06)
     n, m = 9, 44; a = np.linspace(.045, 2 * math.pi - .045, m)                                # the collar, open a finger's width in front
-    def collar(off): V = []; [V.extend([(math.sin(t) * (mix(.0565, .0515, k) + off) * 1.02, 1.428 + .046 * k + .006 * math.cos(t) * k, -math.cos(t) * (mix(.0565, .0515, k) + off) * .98 + .004) for t in a]) for k in np.linspace(0, 1, n)]; return np.array(V)
+    def collar(off): V = []; [V.extend([(math.sin(t) * (mix(.0565, .0515, k) + off) * 1.02, 1.428 + .040 * k + .006 * math.cos(t) * k, -math.cos(t) * (mix(.0565, .0515, k) + off) * .98 + .004) for t in a]) for k in np.linspace(0, 1, n)]; return np.array(V)
     for off, c in ((.0045, coat), (.0005, lining * .5)): V = collar(off); T = strip(m, n, False); N = normals(V, T); k = 1 if off > .002 else -1; good = (N * (V - A(0, 1.46, .004))).sum() * k > 0; P['body'].add(V, T if good else T[:, ::-1], N if good else -N, c, CLOTH, .5, .2, ink=1 if k > 0 else 0)
     P['body'].add(*tube([collar(.0025)[(n - 1) * m + i] for i in range(0, m)], .0034, 7, 60), trim, gloss=.9)
     edge = drape(torso, np.array([(.0145, y, -.13) for y in np.linspace(1.447, 1.075, 16)]), .0006)[0]; P['body'].add(*tube(edge, .0023, 6, 44), trim, gloss=.9, ink=.5)
@@ -497,7 +498,7 @@ def enyo():
     for i in range(3): go([top([(-.002, .078, -.088)], .001)[0], (-.022 - .004 * i, .064, -.0885), (-.044 - .003 * i, .030, -.0835 + .002 * i), (-.060 - .002 * i, -.020, -.0720 + .004 * i), (-.064 - .004 * i, -.070, -.060 + .006 * i), (-.066 - .006 * i, -.120 - .01 * i, -.062 + .006 * i)], .0016 + .0005 * (i == 0), i + 180, thick=.7, sides=5, grooves=0, wave=.002, root=.5, ink=.3)
     for i in range(3): go([top([(.002, .077, -.088)], .001)[0], (.020 + .004 * i, .064, -.0885), (.042 + .004 * i, .034, -.0835), (.0615 + .002 * i, -.015, -.066 + .003 * i), (.0665 + .002 * i, -.070, -.058), (.072 + .003 * i, -.150, -.060)], .0015, i + 190, 1. if i == 1 else 0., thick=.7, sides=5, grooves=0, wave=.002, root=.5, ink=.3)
     for i in range(6): s = 1 if i % 2 else -1; go([top([(s * .060, .07, -.02 + .02 * i)], .015)[0], (s * .088, .0, .01 + .012 * i), (s * .094, -.12, .04 + .01 * i), (s * (.118 + .01 * rnd(i, 1)), -.28, .085), (s * (.124 + .012 * rnd(i, 2)), -.50, .110), (s * .112, -.70, .112)], .0022, i + 200, thick=.7, sides=5, grooves=0, wave=.007, ink=.3)
-    return P, dict(head=(0, 1.628, -.006), hip=(.072, .93), knee=(.078, .5), shoulder=(.172, 1.365), swing=.36)
+    return P, dict(head=(0, 1.608, -.006), hip=(.072, .93), knee=(.078, .5), shoulder=(.172, 1.365), swing=.36)
 
 # ---- finish: how hidden every corner is, and a small .glb
 def write(name, P, rig):

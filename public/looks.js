@@ -201,8 +201,8 @@ function sculpted(name, { hip, knee, shoulder, swing, at, sway, ease, tilt }) {
   body.userData.top = 1.8;
   return body;
 }
-const enyo = () => sculpted('enyo', { hip: [0.072, 0.93], knee: [0.078, 0.5], shoulder: [0.172, 1.365], swing: 0.36, at: [0, 1.628, -0.006], sway: [0.3, 0.04, 0.5, 0.008], ease: 0.8, tilt: 0.035 });
-const crow = () => sculpted('crow', { hip: [0.095, 0.9], knee: [0.108, 0.5], shoulder: [0.205, 1.34], swing: 0.5, at: [0, 1.63, -0.008], sway: [0.35, 0.05, 0.6, 0.012], ease: 1, tilt: -0.03 });
+const enyo = () => sculpted('enyo', { hip: [0.072, 0.93], knee: [0.078, 0.5], shoulder: [0.172, 1.365], swing: 0.36, at: [0, 1.608, -0.006], sway: [0.3, 0.04, 0.5, 0.008], ease: 0.8, tilt: 0.035 });
+const crow = () => sculpted('crow', { hip: [0.095, 0.9], knee: [0.108, 0.5], shoulder: [0.205, 1.34], swing: 0.5, at: [0, 1.606, -0.008], sway: [0.35, 0.05, 0.6, 0.012], ease: 1, tilt: -0.03 });
 
 // A body put together by its wearer. The choices are in design.json; what is said about them is in design.js on the server.
 export const PARTS = await (await fetch(new URL('./design.json', import.meta.url))).json();
