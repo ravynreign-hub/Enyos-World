@@ -202,7 +202,23 @@ def brow(H, S, q):
             V, T, N, uv, _ = clump(S.ahead([p, mix(p, e, .5), e], .0013)[0], .0010, .6, 6, 4, 0, .6, .3); H.add(V, T, N, q['browcolor'] * (1 + .5 * rnd(i, 5)), HAIR, .5, .1, ink=0, uv=uv)
 def lipmask(V, q):  # above 0 inside the lips: upper, lower
     x, y = np.abs(V[:, 0]), V[:, 1]; w, h1, h2, m, up = q['lips']; u = np.clip(x / w, 0, 1.3); mid = m + up * u ** 2; s = np.sqrt(np.maximum(0, 1 - u ** 2)); hi = mid + h1 * s * (1 + .22 * bell(u, .24, .16) - .16 * bell(u, 0, .1)); lo = mid - h2 * s ** 1.0
-    k = (x < w) * (V[:, 2] < -.055); return k * step(-.0006, .0006, hi - y) * (y > mid), k * step(-.0006, .0006, y - lo) * (y <= mid), mid
+    e = q.get('lipedge', .0006); k = (x < w) * (V[:, 2] < -.055); return k * step(-e, e, hi - y) * (y > mid), k * step(-e, e, y - lo) * (y <= mid), mid
+def finer(V, T, where):  # halves the triangles' edges inside a region, so that paint there can have a clean edge
+    V = list(V); inside = where(np.array(V)); mids = {}; out = []
+    def mid(a, b):
+        if not (inside[a] and inside[b]): return None
+        k = (min(a, b), max(a, b))
+        if k not in mids: mids[k] = len(V); V.append((V[a] + V[b]) / 2)
+        return mids[k]
+    for a, b, c in T.tolist():
+        m = [mid(a, b), mid(b, c), mid(c, a)]; n = sum(q is not None for q in m)
+        while n in (1, 2) and not (m[0] is not None and (n == 1 or m[1] is not None)): a, b, c = b, c, a; m = m[1:] + m[:1]
+        out += [(a, b, c)] if n == 0 else [(a, m[0], c), (m[0], b, c)] if n == 1 else [(m[0], b, m[1]), (a, m[0], m[1]), (a, m[1], c)] if n == 2 else [(a, m[0], m[2]), (m[0], b, m[1]), (m[2], m[1], c), (m[0], m[1], m[2])]
+    return np.array(V), np.array(out)
+def smile(V, F, hi, lo, w, up):  # bends the line between the lips into a smile; gives back the points and the height of its middle
+    S = Skin(V, F); us = np.linspace(0, .82, 10); found = []
+    for u in us: ys = np.linspace(hi, lo, 70); z = np.array([S.front(u * w, y) for y in ys]); found.append(ys[np.argmax(z - np.interp(ys, [lo, hi], [z[-1], z[0]]))])
+    b, a = np.polyfit(us ** 2, found, 1); print('SMILE middle', round(a, 4), 'bend', round(b, 4), np.round(found, 4)); u = np.clip(np.abs(V[:, 0]) / w, 0, 1.15); k = near(V, (0, a, -.1), (1, .0125, 1)) * step(1.75, .95, np.abs(V[:, 0]) / w) * (V[:, 2] < -.05); V = V.copy(); V[:, 1] += k * (up - b) * u ** 2; return V, a
 def lay_strand(H, hair, warm, points, w, k, thick=.5, tint=0., ink=.55, gloss=.75, start=.3, halo=0., **kw):  # a lock that turns to another color on its way down
     V, T, N, uv, t = clump(points, w, thick, seed=k, **{**dict(n=30, sides=10), **kw}); H.add(V, T, N, mix(hair * (1.1 + .5 * rnd(k, 7)) * (1 + halo * (bell(t, .13 + .012 * rnd(k, 13), .035) + .5 * bell(t, .20 + .02 * rnd(k, 14), .012)))[:, None] , warm, (tint * step(start, start + .6, t))[:, None]), HAIR, .9, gloss, uv=uv, ink=ink)
 def shell(S, mask, thick, N, grow=0):  # a layer grown over part of a surface; `mask` 1 to 0
@@ -292,15 +308,16 @@ def crow():
         brow=[(.0110, .0168), (.022, .0186), (.035, .0208), (.047, .0198), (.056, .0160)], browwide=[.0024, .0034, .0032, .0022, .0006], browhairs=36, browlen=.0046, browcolor=color(0x2c1b12))
     def scalp(V):  # where the long hair grows: over the top, between the shaved sides
         x, y, z = np.abs(V[:, 0]), V[:, 1], V[:, 2]; return step(.064, .054, x - .10 * np.maximum(0, z)) * step(.062, .072, y + .5 * np.maximum(0, z + .02) + .004 * bell(x, 0, .012) - .002 * np.sin(x * 190))
+    def edge(V): x, z = np.abs(V[:, 0]), V[:, 2]; c = -.040 - .62 * np.maximum(0, .052 - x) + .55 * np.maximum(0, x - .058); return mix(c, .016, step(-.046, -.021, z))   # the beard's upper edge: low on the cheek, up in front of the ear to its top
     def bearded(V):
-        x, y, z = np.abs(V[:, 0]), V[:, 1], V[:, 2]; cheek = -.040 - .62 * np.maximum(0, .052 - x) + .55 * np.maximum(0, x - .058); k = step(.003, -.004, y - cheek) * step(.018, .004, z) * step(-.126, -.112, y + .75 * np.maximum(0, z + .060))
+        x, y, z = np.abs(V[:, 0]), V[:, 1], V[:, 2]; k = step(.003, -.004, y - edge(V)) * mix(step(.018, .004, z), step(.006, -.001, z), step(-.050, -.040, y)) * step(-.126, -.112, y + .75 * np.maximum(0, z + .060))
         mouth = ((x / .0270) ** 2 + ((y + .0735) / .0098) ** 2); k = k * step(.9, 1.15, mouth); return np.maximum(k, step(.0305, .027, x) * step(-.0685, -.0655, y) * step(-.0475, -.0515, y) * (z < -.07))
     def paint(V):
         x, y, z = np.abs(V[:, 0]), V[:, 1], V[:, 2]; c = np.repeat(skin[None], len(V), 0)
         for k, to in ((near(V, (.044, -.024, -.075), (.017, .013, .03)) * .55, 0xb5604c), (near(V, (0, -.036, -.113), (.014, .010, .02)) * .55, 0xb5604c), (near(V, (.0335, .009, -.075), (.019, .0055, .03)) * .75, 0x6a3a2e), (near(V, (.013, .004, -.075), (.005, .010, .02)) * .6, 0x6a3a2e), (near(V, (.033, -.014, -.072), (.016, .004, .02)) * .45, 0x8a4c3e), (near(V, (.052, -.040, -.058), (.012, .016, .03)) * .5, 0x7d4636), (near(V, (0, .05, -.095), (.03, .02, .03)) * .30, 0xf0bf9c), (near(V, (0, -.008, -.105), (.004, .024, .02)) * .5, 0xf3c6a4), (near(V, (.040, -.012, -.083), (.010, .005, .02)) * .4, 0xf0bf9c)): c = c + k[:, None] * (color(to) - c)
         a, b, _ = lipmask(V, q); c = c + a[:, None] * (color(0x7c3f34) - c); c = c + b[:, None] * (color(0xa35c4c) - c)
         shaved = step(.020, .034, y + .9 * np.maximum(0, z + .030)) * step(.040, .050, x) * step(-.060, -.040, z); shaved = np.maximum(shaved, step(-.02, .02, z - .03) * step(-.085, -.055, y)); ear = step(.0735, .0765, x) * step(.045, .034, y) * step(-.05, -.04, y); shaved = shaved * (1 - ear)
-        c = c + shaved[:, None] * .80 * (color(0x4a3c35) - c); c = c + (np.maximum(scalp(V), .75 * step(.050, .068, y + .5 * np.maximum(0, z + .02)) * step(.070, .055, x)) * .95)[:, None] * (hair - c); return c + (np.clip(bearded(V) + .55 * step(.014, -.004, y - (-.040 - .62 * np.maximum(0, .052 - x) + .55 * np.maximum(0, x - .058))) * step(.022, .008, z) * step(-.126, -.108, y + .75 * np.maximum(0, z + .06)) * step(1.0, 1.25, (x / .0270) ** 2 + ((y + .0735) / .0098) ** 2), 0, 1) * .92)[:, None] * (beard * .8 - c)
+        c = c + shaved[:, None] * .80 * (color(0x4a3c35) - c); c = c + (np.maximum(scalp(V), .75 * step(.050, .068, y + .5 * np.maximum(0, z + .02)) * step(.070, .055, x)) * .95)[:, None] * (hair - c); return c + (np.clip(bearded(V) + .55 * step(.014, -.004, y - edge(V)) * mix(step(.022, .008, z), step(.008, .000, z), step(-.050, -.040, y)) * step(-.126, -.108, y + .75 * np.maximum(0, z + .06)) * step(1.0, 1.25, (x / .0270) ** 2 + ((y + .0735) / .0098) ** 2), 0, 1) * .92)[:, None] * (beard * .8 - c)
     calm = S.smooth(5); fn = soft(S, calm, fv, .35); H.add(fv, ft, fn, paint(fv), SKIN, .22, .12, ink=.7); eyes(H, S, q); brow(H, S, q)
     V_, T_, N_ = tube(S.ahead([(u * .0262, -.0715 + .0030 * u * u, -.12) for u in np.linspace(-1, 1, 15)], .0002)[0], [.0003, .0008, .0006, .0008, .0003], 5, 30); H.add(V_, T_, N_, color(0x2c130f), ink=0)
     for s in (1, -1):            # lines from smiling, beside the eyes and below the cheeks
@@ -313,7 +330,7 @@ def crow():
         c_ = A(abs(lobe[0]) * s, lobe[1] - .0015, lobe[2] - .001); ax_ = unit(A(1, 0, -.45 * s)); H.add(*ring(c_, .0072, .0027, ax_, n=22), skin * .9, SKIN, .2, .1, ink=.6); H.add(*ring(c_, .0052, .0013, ax_, n=22), A(.012, .012, .014), gloss=.9, ink=0)
     H.add(*ball(S.lay([(-.085, lobe[1] + .0175, lobe[2] + .004)], .0008)[0][0], .0027, 7), A(.006, .006, .008), gloss=.9, ink=.4)
     # the beard: full and close to the jaw, grown over the face itself, then tufts
-    calm = S.smooth(6); m_ = bearded(S.V); px, py, pz = np.abs(S.V[:, 0]), S.V[:, 1], S.V[:, 2]; th_ = .0035 + .0125 * step(-.070, -.108, py) * step(.01, -.05, pz) + .004 * step(.05, .03, px) * step(-.06, -.09, py); V_, T_, u_ = shell(S, m_, th_, calm); N_ = normals(V_, T_); H.add(V_, T_, N_, beard * 1.05, HAIR, .7, .05, uv=np.stack([V_[:, 0] * 16 + V_[:, 2] * 9, V_[:, 1] * 6], 1), ink=.8)
+    calm = S.smooth(6); m_ = bearded(S.V); px, py, pz = np.abs(S.V[:, 0]), S.V[:, 1], S.V[:, 2]; th_ = .0035 - .0022 * step(-.045, .010, py) + .0125 * step(-.070, -.108, py) * step(.01, -.05, pz) + .004 * step(.05, .03, px) * step(-.06, -.09, py); V_, T_, u_ = shell(S, m_, th_, calm); N_ = normals(V_, T_); H.add(V_, T_, N_, beard * 1.05, HAIR, .7, .05, uv=np.stack([V_[:, 0] * 16 + V_[:, 2] * 9, V_[:, 1] * 6], 1), ink=.8)
     B = Skin.__new__(Skin); B.V, B.T, B.N = V_, T_, N_; B.tree = BVHTree.FromPolygons(V_.tolist(), T_.tolist())
     light = color(0x543724)
     for row in range(9):
@@ -323,6 +340,12 @@ def crow():
             if bearded(p[None] - o * .006)[0] < .25 or (abs(p[0]) < .036 and p[1] > -.0835): continue
             ln = (.025 + .018 * co ** 2) * (1 + .22 * rnd(i, row + 5)) * (1 if row < 6 else 1.1); side = A(-p[0] * .20 + .004 * rnd(i, 3), 0, 0); c_ = mix(beard, light, np.clip(.60 + .45 * rnd(i, row + 9), 0, 1)) * (.9 + .25 * rnd(i, row + 2))
             V2, T2, N2, uv2, t2 = clump([p, p + o * .0035 + A(0, -ln * .35, 0) + side * .3, p + o * .0038 + A(0, -ln * .72, 0) + side * .7, p + side + A(0, -ln, -.002 * co)], .0042 + .0012 * rnd(i, 4), .6, 7, 6, 1, .3, .4, .9, seed=i + row * 7, middle=(0, 9, -.03), wave=.0012, turns=1.2); H.add(V2, T2, N2, c_ * (.7 + .5 * t2)[:, None], HAIR, .8, .12, uv=uv2, ink=.28)
+    for s in (1, -1):            # in front of the ears: short, close, lying downward
+        for row in range(7):
+            for i in range(6):
+                y0 = .0115 - .0090 * row + .003 * rnd(i, row + 40); z0 = -.030 + .0060 * i + .002 * rnd(i, row + 50) - .0010 * row; p = np.array([(.075 * s, y0, z0), (.075 * s, y0 - .008, z0 - .0012), (.075 * s, y0 - .0165, z0 - .0035)])
+                if bearded(S.lay(p[:1])[0])[0] < .4 or z0 > .001: continue
+                t_ = .0012 + .0007 * min(row, 4); V2, T2, N2, uv2, t2 = clump(S.lay(p, [t_ * .5, t_ + .0006, t_])[0], .0034, .5, 7, 6, 1, .3, .4, .9, seed=i + row * 7 + 300, middle=(0, 9, -.03)); H.add(V2, T2, N2, mix(beard, light, np.clip(.45 + .45 * rnd(i, row + 60), 0, 1)) * (.75 + .45 * t2)[:, None], HAIR, .8, .12, uv=uv2, ink=.25)
     for s in (1, -1):            # the moustache: swept outward above the lip, past the corners of the mouth
         for row in range(2):
             for i in range(8):
@@ -402,17 +425,18 @@ def enyo():
     V[:, 0] *= 1 - .20 * step(-.015, -.090, y) * step(.03, -.03, V[:, 2]); V[:, 0] *= .935; E[0] *= .945; V[:, 1] += .0065 * step(-.036, -.060, y) * step(-.160, -.112, y) * step(.03, -.02, V[:, 2]); V[:, 1] += .0035 * step(-.022, -.034, y) * step(-.070, -.05, y) * step(-.08, -.10, V[:, 2])
     V = swell(V, E, (.021, .017, .03), (1.50, 1.52, 1.20)); R *= 1.42; E = E + A(0, 0, .0036)
     V = push(V, (.046, -.020, -.070), (.015, .010, .03), (.0016, .0012, -.0022)); V = push(V, (.034, -.046, -.076), (.016, .016, .03), (.0016, 0, -.0016)); V = push(V, (0, -.098, -.085), (.018, .014, .02), (0, .0016, .0016))
-    V = swell(V, (0, -.033, -.110), (.018, .012, .022), (.70, .88, .92)); V = push(V, (0, -.030, -.116), (.010, .010, .012), (0, .0014, .0022)); V = swell(V, (0, -.061, -.098), (.022, .012, .012), (.96, 1.10, 1.10)); V = push(V, (.020, -.060, -.088), (.007, .006, .02), (.0006, .0024, 0))
-    V = push(V, (.030, .016, -.088), (.018, .008, .03), (0, 0, .0016)); V = push(V, (.045, -.001, -.066), (.007, .007, .02), (.0006, .0016, 0)); V = lids(V, E, R, .30, .08); S = Skin(V, HEADS['enyoF'].astype(int))
-    MOUTH = crease(S, -.050, -.074); guard = near(V, (0, -.03, -.07), (.085, .085, .07)) * 1.8 + near(V, (.076, -.01, .008), (.016, .045, .035)) * 1.2; fv, ft = ease_mesh(S, .60, np.clip(guard, 0, 1)); hid = (fv[:, 1] > -.175) & ((fv[:, 1] > -.118) | (np.hypot(fv[:, 0], fv[:, 2] - .008) < .0500)); ft = ft[hid[ft].all(1)]
-    q = dict(eye=E, eyeball=R, iris=[color(0xb8140f), color(0x76838f)], irisglow=.50, irissize=.50, pupil=.17, white=color(0xd8cdd8), wing=.0036, lash=[.0004, .0010, .0015, .0017, .0011, .0001], lashes=3, lashcolor=color(0x08050a), lowline=color(0x3a1c28), lips=(.0176, .0055, .0082, MOUTH, .0030),
+    V = swell(V, (0, -.033, -.110), (.018, .012, .022), (.70, .88, .92)); V = push(V, (0, -.030, -.116), (.010, .010, .012), (0, .0014, .0022)); V = swell(V, (0, -.061, -.098), (.024, .012, .014), (1.12, 1.0, .90)); V = push(V, (.021, -.060, -.088), (.008, .008, .02), (.0014, .0006, .0012)); V = push(V, (.031, -.049, -.084), (.011, .009, .02), (.0003, .0006, -.0008))
+    V = push(V, (.030, .016, -.088), (.018, .008, .03), (0, 0, .0016)); V = push(V, (.045, -.001, -.066), (.007, .007, .02), (.0006, .0016, 0)); V = lids(V, E, R, .30, .08); V, MOUTH = smile(V, HEADS['enyoF'].astype(int), -.050, -.074, .0192, .0027); S = Skin(V, HEADS['enyoF'].astype(int))
+    guard = near(V, (0, -.03, -.07), (.085, .085, .07)) * 1.8 + near(V, (0, -.062, -.10), (.030, .016, .03)) * 2 + near(V, (.076, -.01, .008), (.016, .045, .035)) * 1.2; fv, ft = ease_mesh(S, .60, np.clip(guard, 0, 1)); hid = (fv[:, 1] > -.175) & ((fv[:, 1] > -.118) | (np.hypot(fv[:, 0], fv[:, 2] - .008) < .0500)); ft = ft[hid[ft].all(1)]
+    q = dict(eye=E, eyeball=R, iris=[color(0xb8140f), color(0x76838f)], irisglow=.50, irissize=.50, pupil=.17, white=color(0xd8cdd8), wing=.0036, lash=[.0004, .0010, .0015, .0017, .0011, .0001], lashes=3, lashcolor=color(0x08050a), lowline=color(0x3a1c28), lipedge=.0006, lips=(.0192, .0056, .0076, MOUTH, .0027),
         brow=[(.0100, .0168), (.021, .0190), (.033, .0222), (.043, .0232), (.0505, .0208)], browwide=[.0010, .0017, .0016, .0011, .0002], browhairs=24, browlen=.0042, browcolor=color(0x0b080c))
     def paint(V):
         x, y, z = np.abs(V[:, 0]), V[:, 1], V[:, 2]; c = np.repeat(skin[None], len(V), 0)
         for k, to in ((near(V, (.045, -.026, -.070), (.017, .012, .03)) * .42, 0xc07a86), (near(V, (.047, -.046, -.060), (.012, .014, .03)) * .42, 0x9a7392), (near(V, (.032, .0095, -.080), (.021, .0065, .03)) * .95, 0x3a2030), (near(V, (.048, .0065, -.066), (.009, .0065, .02)) * .75, 0x3d2233), (near(V, (.033, -.0150, -.078), (.018, .0040, .03)) * .50, 0x7a4b62), (near(V, (.0115, .003, -.080), (.005, .010, .02)) * .45, 0x8a6480), (near(V, (0, -.004, -.108), (.0036, .022, .02)) * .6, 0xf3e6ee), (near(V, (.040, -.018, -.083), (.010, .005, .02)) * .5, 0xf0dfe8), (near(V, (0, -.041, -.108), (.010, .0035, .02)) * .45, 0x94687e), (near(V, (0, -.0775, -.095), (.010, .004, .02)) * .45, 0x94687e), (near(V, (0, -.030, -.117), (.006, .006, .01)) * .35, 0xc98a94)): c = c + k[:, None] * (color(to) - c)
-        a, b, _ = lipmask(V, q); c = c + a[:, None] * (color(0x7c4048) - c); c = c + b[:, None] * (color(0x93545a) - c); return c + (step(.052, .068, y + .35 * x + .9 * np.maximum(0, z + .060)) * .95)[:, None] * (hair - c)
+        a, b, _ = lipmask(V, q); c = c + a[:, None] * (color(0x8a5260) - c); c = c + b[:, None] * (color(0x9c626c) - c); return c + (step(.052, .068, y + .35 * x + .9 * np.maximum(0, z + .060)) * .95)[:, None] * (hair - c)
+    fv, ft = finer(fv, ft, lambda P: (np.abs(P[:, 0]) < .023) & (np.abs(P[:, 1] - MOUTH) < .0105) & (P[:, 2] < -.07))
     fn = soft(S, S.smooth(9), fv, .80); H.add(fv, ft, fn, paint(fv), SKIN, .12, .12, ink=.55); eyes(H, S, q); brow(H, S, q)
-    V_, T_, N_ = tube(S.ahead([(u * .0176, MOUTH + .0030 * u * u, -.12) for u in np.linspace(-1, 1, 17)], .0004)[0], [.0001, .0004, .0004, .0004, .0001], 5, 34); H.add(V_, T_, N_, color(0x220b12), ink=0)
+    V_, T_, N_ = tube(S.ahead([(u * .0196, MOUTH + .0027 * u * u, -.12) for u in np.linspace(-1, 1, 21)], .0003)[0], [.0002, .0005, .0004, .0005, .0002], 5, 34); H.add(V_, T_, N_, color(0x220b12), ink=0)
     for s in (1, -1): V_, T_, N_ = tube(S.lay([(E[0] * s + s * u * .0155, E[1] + .0098 - .0042 * u * u + .0008 * u, -.09) for u in np.linspace(-.9, 1.05, 9)], .0001)[0], [.0001, .0004, .0005, .0001], 5, 18); H.add(V_, T_, N_, color(0x24101c), ink=0)
     # hair: parted in the middle, long, straight and sleek; loose strands at the face; ember red on her right
     calm = S.smooth(8); x, y, z = np.abs(S.V[:, 0]), S.V[:, 1], S.V[:, 2]; hm = step(.078, .094, y + .40 * x + .95 * np.maximum(0, z + .062)) * step(-.10, -.07, y); V_, T_, u_ = shell(S, hm, .003 + .010 * step(-.085, -.045, z), calm); H.add(V_, T_, calm[u_], hair * .8, HAIR, .5, .2, uv=np.stack([V_[:, 2] * 14 + V_[:, 0] * 5, V_[:, 1] * 5], 1), ink=0)
