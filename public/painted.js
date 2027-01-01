@@ -46,10 +46,12 @@ function paint(glow) {
       vec3 eye = normalize(vViewPosition), lightness = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.004));
       float lit = dot(lightness, vec3(0.34)), held = lit < 0.3 ? 1.0 : (0.3 + (lit - 0.3) / (1.0 + (lit - 0.3) / 0.45)) / lit; // close to a candle paint keeps its color
       direct *= held; around *= held; lightness *= held;
+      float shadow = smoothstep(0.42, 0.10, lit * held); // shade is not grey: it leans to violet, and the edges of the light are warm
+      vec3 cool = vec3(0.80, 0.74, 1.12), warm = vec3(1.10, 0.99, 0.90); direct *= mix(warm, cool, shadow); around *= mix(vec3(1.0), cool * 1.06, shadow);
       float fall = min(1.0, lit * held), shine = max(dot(normal, normalize(eye + vec3(0.0, 1.1, 0.15))), 0.0);
       outgoingLight = direct + around + totalEmissiveRadiance;
       outgoingLight += vShade.z * (0.25 + fall) * (0.03 + lightness * 0.05) * smoothstep(kind == 0 ? 0.74 : 0.86, kind == 0 ? 0.80 : 0.90, shine + (stroke - 0.5) * 0.2) * open;   // painted shine
-      outgoingLight += (0.3 + fall) * mix(vec3(0.10, 0.09, 0.22), lightness * 0.10, 0.5) * smoothstep(0.66, 0.74, 1.0 - max(dot(normal, eye), 0.0)) * smoothstep(-0.5, 0.4, normal.y) * open * (1.0 - lid);
+      outgoingLight += (0.45 + fall) * mix(vec3(0.13, 0.13, 0.34), lightness * 0.12, 0.35) * smoothstep(0.68, 0.74, 1.0 - max(dot(normal, eye), 0.0)) * smoothstep(-0.5, 0.4, normal.y) * (kind == 0 ? 0.45 : 1.0) * open * (1.0 - lid);
       #include <opaque_fragment>`);
   };
   return m;
