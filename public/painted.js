@@ -59,7 +59,7 @@ function paint(glow) {
       outgoingLight += (0.45 + fall) * mix(vec3(0.13, 0.13, 0.34), lightness * 0.12, 0.35) * smoothstep(0.68, 0.74, edge) * smoothstep(-0.5, 0.4, normal.y) * (kind == 0 ? 0.45 : 1.0) * open * (1.0 - lid);
       float torn = edge + (stroke - 0.5) * 0.14, sided = smoothstep(0.28, 0.40, dot(normal, vec3(0.871, 0.491, 0.0))) * smoothstep(0.55, 0.8, vTint.a) * (1.0 - lid); // a hard white light from behind, with a printed fringe of blue and pink
       vec3 burn = vec3(smoothstep(0.600, 0.615, torn), smoothstep(0.588, 0.603, torn), smoothstep(0.575, 0.590, torn)); burn.g *= 1.0 - 0.5 * smoothstep(0.93, 0.95, torn);
-      outgoingLight += burn * sided * (0.14 + 0.55 * fall) * (kind == 0 ? 0.35 * smoothstep(0.3, 0.8, vShade.z) : kind == 2 ? 0.7 : 1.0);
+      outgoingLight += burn * sided * (0.14 + 0.55 * fall) * (kind == 0 ? 0.35 * smoothstep(0.3, 0.8, vShade.z) : kind == 2 ? 0.38 : 1.0);
       #include <opaque_fragment>`);
   };
   return m;
