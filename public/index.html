@@ -128,6 +128,7 @@
     import { drawChalk, drawSmudge, eraseChalk, stoneAhead, markAt, makePiece } from './chalk.js';
     import { makeTower } from './tower.js';
     import { makeBirds } from './birds.js';
+    import { ahead } from './painted.js';
     import { doorIron } from './doors.js';
     import plan from '/tower-plan.js';
     import sky from '/sky.js';
@@ -564,6 +565,7 @@
     birds.all.rotation.y = -Math.PI / 2;
     birds.all.scale.setScalar(1.35);
     scene.add(birds.all);
+    ahead(); // the figures of those who live here, so that nobody waits for them at the door
     function drop(all) {
       all.removeFromParent();
       all.traverse((o) => { o.geometry?.dispose(); if (o.material) { if (o.material.map?.userData.own) o.material.map.dispose(); o.material.dispose(); } });

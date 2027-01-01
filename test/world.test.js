@@ -782,6 +782,14 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   for (const w of ['birds', 'black birds', 'raven', 'crow', 'the raven and the crow', 'something dark', 'the birds on the beam', 'beam', 'smaller bird']) assert.match(await look(w), /ember red[^]*The smaller one leans in/, w);
   assert.match((await me('go', t, { to: 'birds' })).text, /belfry/); assert.match((await me('use', t, { at: 'birds' })).text, /looks at your hand/);
   for (const f of ['birds.glb', 'birds.webp']) { const r = await fetch(`${base}/models/${f}`); assert.equal(r.status, 200); assert.ok((await r.arrayBuffer()).byteLength < 1200000); }
+  const joints = ['body', 'head', 'armR', 'armL', 'thighR', 'thighL', 'shinR', 'shinL'];
+  for (const [f, lap] of [['crow', 0], ['enyo', 1]]) { // the sculpted figures: small enough, and a part for every joint
+    const r = await fetch(`${base}/models/${f}.glb`); assert.equal(r.status, 200);
+    const b = Buffer.from(await r.arrayBuffer()); assert.ok(b.length < 2600000);
+    const names = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()).nodes.map((n) => n.name);
+    for (const part of [...joints, ...(lap ? ['lap'] : [])]) assert.ok(names.includes(part), `${f} ${part}`);
+  }
+  assert.equal((await fetch(`${base}/models/brush.png`)).status, 200);
   assert.match(await look('bell'), /Letters are cast/); await me('go', t, { to: 'bell' }); assert.match(await look('bell'), /IN THE YEAR/); assert.match(await look('letters'), /worn away[^]*only their feet are left/); assert.match(await look('wheel'), /eight spokes/);
   const views = new Set();
   for (const wall of ['north', 'south', 'east', 'west']) for (const side of ['left', 'right']) {
