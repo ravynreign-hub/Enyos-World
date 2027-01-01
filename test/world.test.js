@@ -23,7 +23,7 @@ test.before(async () => {
   // A copy, so that tests never write to the real event log.
   for (const f of ['server.js', 'senses.js', 'residents.js', 'tower-plan.js', 'sky.js', 'views.js', 'writing.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
-  fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' } }));
+  fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' }, Quillon: { owner: print('5'.repeat(48)), roams: true } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
   base = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: port }, stdio: 'ignore' });
@@ -268,6 +268,16 @@ test('a browser is let in, refused, or replaced by its own newer tab', async () 
   assert.ok(one.got.some(([e]) => e === 'replaced'), JSON.stringify(one.got));
   const errors = fs.readFileSync(path.join(tmp, 'errors.log'), 'utf8');
   assert.doesNotMatch(errors, /HANDLER_ERROR|BROADCAST_FAILED/);
+});
+
+test('only whoever owners.json says so gets the free camera', async () => {
+  const mine = await browser('Quillon', '5'.repeat(48)), other = await browser('Tansy', '6'.repeat(48)), posing = await browser('Qui11on', '6'.repeat(48));
+  assert.equal(mine.of('welcome')?.room.roams, true);
+  assert.equal(other.of('welcome')?.room.roams, false);
+  assert.ok(posing.of('refused')?.error); assert.equal(posing.of('welcome'), undefined);
+  const kept = Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'owners.json'), 'utf8')));
+  assert.deepEqual(kept.filter(([, o]) => o.roams).map(([name]) => name), ['Crow']);
+  for (const b of [mine, other, posing]) await b.send('41'); // gone again
 });
 
 test('E and use: candles, people, and who notices', async () => {

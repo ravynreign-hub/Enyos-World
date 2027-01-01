@@ -111,7 +111,7 @@
   <div id="menu"><div>
     <button id="menu-back"><span>Back to the room</span></button>
     <button id="menu-talk"><span>Talk</span><span>Enter</span></button>
-    <button id="menu-roam"><span>Free camera</span><span>V</span></button>
+    <button id="menu-roam" style="display: none"><span>Free camera</span><span>V</span></button>
     <button id="menu-full"><span>Full screen</span><span>F</span></button>
     <button id="menu-sound"><span>Sound: on</span><span>M</span></button>
     <button id="menu-body"><span>Change body</span></button>
@@ -928,9 +928,9 @@
     free.rotation.order = 'YXZ';
     free.layers.enable(OWN);
     free.layers.enable(NAMES);
-    let roaming = false;
+    let roaming = false, mayRoam = false; // the world says who may (owners.json)
     function roam(on) {
-      if (!myId || on === roaming) return;
+      if (!myId || on === roaming || (on && !mayRoam)) return;
       closeCard();
       closeWheel(false);
       roaming = on;
@@ -980,7 +980,7 @@
       const talk = e.key === 'Enter' && !e.repeat && !onButton;
       if (isOpen(menu) && (talk || e.code === 'KeyE') && !e.ctrlKey && !e.metaKey && !e.altKey) closeMenu();
       if (talk && joined && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openChat(); return; }
-      if (e.code === 'KeyV' && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { closeMenu(); roam(!roaming); if (!controls.isLocked) takeMouse(); return; }
+      if (e.code === 'KeyV' && mayRoam && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { closeMenu(); roam(!roaming); if (!controls.isLocked) takeMouse(); return; }
       if (e.code === 'KeyE' && !roaming && !e.repeat && myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); pressE(); return; }
       if (e.code === 'KeyG' && !e.repeat && myId && piece.by === myId && !typing && !asking() && !e.ctrlKey && !e.metaKey && !e.altKey) { ask({ at: 'piece', act: 'drop' }, (answer) => addNote(answer.text)); return; }
       if (e.code === 'KeyQ' && !e.repeat && myId && !typing && !asking() && !isOpen(menu) && !e.ctrlKey && !e.metaKey && !e.altKey) { openWheel(); return; }
@@ -1578,6 +1578,9 @@
         try { copy = JSON.parse(localStorage.getItem('gothic-copy')) || {}; } catch { /* none that can be read */ }
         socket.emit('copy', copy);
       }
+      mayRoam = room.roams === true;
+      if (!mayRoam) roam(false);
+      document.getElementById('menu-roam').style.display = mayRoam ? 'flex' : 'none';
       door.open = room.open;
       bare = room.bare;
       seat = null;
