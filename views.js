@@ -40,16 +40,17 @@ const SIGHTS = {
 };
 
 // From the belfry: no glass. The floor there is 41 units over the grass, about fifty-five steps.
-const WHERE = (people) => sky.birds(sky.now(), people);
-function birds(side, people) { // the birds on that side, or ''
-  const [magpie, raven] = WHERE(people);
+const WHERE = (people, seeds) => sky.birds(sky.now(), people, seeds);
+function birds(side, people, seeds) { // the birds on that side, or ''. seeds: what somebody scattered on the northern ledge
+  const [magpie, raven] = WHERE(people, seeds);
+  if (side === 'north' && magpie === 'arch' && seeds) return 'A magpie is on the northern ledge, at its left end, eating the seeds that lie there. It picks one up, tips back its head, hops a little to the side and takes the next, and between two of them it looks at you with one eye.';
   if (side === 'north') return magpie === 'arch' ? 'A magpie sits on the outer edge of the northern ledge, at its left end, with its long tail out over the drop, and watches you with one eye.' : '';
   if (side !== 'west') return '';
   if (magpie === 'circling' && raven === 'circling') return `A magpie and a raven circle over the roof, one behind the other, against the ${LIGHT()} sky.`;
   return [{ ridge: 'A magpie sits on the ridge of the great roof, its long tail sharp against the sky.', circling: `A magpie flies round and round over the roof, against the ${LIGHT()} sky. The white in its wings opens and shuts like a fan.` }[magpie],
     { ridge: 'A raven sits on the ridge of the great roof, black against the sky.', pinnacle: 'A raven sits on a pinnacle at the corner of the roof, to the left.', circling: `A raven circles over the roof, round and round, against the ${LIGHT()} sky.` }[raven]].filter(Boolean).join(' ');
 }
-const near = (people) => WHERE(people)[0] === 'arch';
+const near = (people, seeds) => WHERE(people, seeds)[0] === 'arch';
 const MAGPIE = () => 'It is black and white, as if cut from two cloths: black head and breast, white belly, a long white patch on each shoulder. The black is not only black. There is deep blue in its folded wings, and green in its tail, which is as long as the rest of it. It never keeps quite still. It turns the side of its face to you to see you better, then the other side, and its tail flicks up and sinks again. It would not let you come within arm\'s reach.';
 const OPEN = {
   get west() { return `There is no glass here. The roof of the gallery lies right below you: you could throw a stone onto it. A steep ridge of dark lead runs away from you, taller than this tower, with a thin spire rising from its middle and a small round window glowing amber in its near end. Lower roofs slope down on both sides of it to a stone railing with a pinnacle at every corner, and outside that the buttresses lean in from their pillars. Over and beside the ridge you see down the whole valley. ${SUN()}`; },
@@ -60,7 +61,7 @@ const OPEN = {
 // Two arches on each side, and each shows something of its own. Left and right are as you look out.
 const LEFT = { north: -1.6, south: 1.6, east: -1.6, west: 2.55 };
 const ARCHES = {
-  'north left': () => 'From the left arch you look along the flank of the gallery. Its buttresses stand in a row below you, each with a pointed cap, and between them you see the arched tops of its windows, dark. The first houses begin just past the last pillar.',
+  'north left': () => 'From the left arch you look along the flank of the gallery. Its buttresses stand in a row below you, each with a pointed cap, and between them you see the arched tops of its windows, dark. The first houses begin just past the last pillar. This ledge lies out of the wind. A few empty husks of seeds have gathered in a crack of it.',
   'north right': () => 'From the right arch you look straight down on the market: a square of trodden earth with lamps strung on poles around it, three or four stalls with lit awnings, and the roofs crowding in. The biggest thread of smoke comes from here, and it smells faintly of bread.',
   'south left': () => 'From the left arch you see the river come out from under the cliffs, upstream, dark and quick. A few houses stand on this bank with a jetty in front of them, and their lights lie long on the water.',
   'south right': () => `From the right arch you see where the river swings away from the cliff and turns west. From there on it has the sun in it, ${say('gold', 'deep gold', 'red')}, all the way to the end of the valley.`,

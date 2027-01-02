@@ -303,7 +303,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' }, pingInterval: 10000, pingTimeout: 5000 });
 
 app.use(express.static(path.join(__dirname, 'public')));
-for (const [file, what] of [['tower-plan.js', 'plan'], ['sky.js', 'sky']]) { // used by the server and by browsers
+for (const [file, what] of [['tower-plan.js', 'plan'], ['sky.js', 'sky'], ['cat.js', 'cat']]) { // used by the server and by browsers
   const text = fs.readFileSync(path.join(__dirname, file), 'utf8').replace(`module.exports = ${what};`, `export default ${what};`);
   app.get(`/${file}`, (req, res) => res.type('text/javascript').send(text));
 }
@@ -516,7 +516,7 @@ io.on('connection', (socket) => {
     me = createAvatar({ ...guest, body: data.body }, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
       a.socket = socket;
       safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
-        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit, open: room.open, chalk: room.chalk, piece: room.piece, bare: BARE, visits: room.guests.length, asks: keepsCopy(a), roams: !!a.owner && names.roams(a.name) },
+        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit, open: room.open, chalk: room.chalk, piece: room.piece, cat: room.cat, seeds: room.seeds, now: Date.now(), bare: BARE, visits: room.guests.length, asks: keepsCopy(a), roams: !!a.owner && names.roams(a.name) },
       }));
     });
   }));

@@ -503,7 +503,7 @@ def enyo():
     return P, dict(head=(0, 1.608, -.006), hip=(.072, .93), knee=(.078, .5), shoulder=(.172, 1.365), swing=.36)
 
 # ---- finish: how hidden every corner is, and a small .glb
-def write(name, P, rig):
+def write(name, P, rig, bones=None):  # bones: for a body that bends, which joints carry each corner, and how much
     parts = {k: p.done() for k, p in P.items() if p.b}; H = A(*rig['head']); allV, allT, k = [], [], 0
     for n, q in parts.items():
         V = q[0] + (H if n == 'head' else 0); allV.append(V); allT.append(q[1] + k); k += len(V)
@@ -528,6 +528,7 @@ def write(name, P, rig):
         if n == 'head': dark = np.where(np.abs(shade[:, 0] - SKIN / 3) < .01, .45 + .55 * dark, dark)
         big = np.abs(V).max(); ip = np.zeros((len(V), 4), np.int16); ip[:, :3] = np.round(V / big * 32767); nn = np.zeros((len(V), 4), np.int8); nn[:, :3] = np.round(N * 127); c = np.round(np.concatenate([np.sqrt(np.clip(rgb, 0, 1)), dark[:, None]], 1) * 255).astype(np.uint8); sh = np.round(np.clip(shade, 0, 1) * 255).astype(np.uint8); ex = np.zeros((len(V), 4), np.uint8); ex[:, 0] = np.round(np.clip(ink, 0, 1) * 255)
         at = dict(POSITION=put(ip, 5122, 'VEC3', 34962, True, min=[int(v) for v in ip[:, :3].min(0)], max=[int(v) for v in ip[:, :3].max(0)]), NORMAL=put(nn, 5120, 'VEC3', 34962, True), COLOR_0=put(c, 5121, 'VEC4', 34962, True), _SHADE=put(sh, 5121, 'VEC4', 34962, True), _INK=put(ex, 5121, 'VEC4', 34962, True), TEXCOORD_0=put(np.round(np.clip(uv / 24 + .5, 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', 34962, True)); small = len(V) < 65536
+        if bones: J, K = bones(n, V); at.update(JOINTS_0=put(J.astype(np.uint8), 5121, 'VEC4', 34962), WEIGHTS_0=put(np.round(K * 255).astype(np.uint8), 5121, 'VEC4', 34962, True))
         meshes.append(dict(name=n, primitives=[dict(attributes=at, indices=put(T.ravel().astype(np.uint16 if small else np.uint32), 5123 if small else 5125, 'SCALAR', 34963))])); nodes.append(dict(name=n, mesh=len(meshes) - 1, scale=[float(big)] * 3)); tris += len(T)
         me = bpy.data.meshes.new(n); me.from_pydata((W * A(1, 1, -1))[:, [0, 2, 1]].tolist(), [], T.tolist()); ca_ = me.color_attributes.new('paint', 'FLOAT_COLOR', 'POINT'); ca_.data.foreach_set('color', np.concatenate([rgb, np.ones((len(V), 1))], 1).astype(np.float32).ravel()); bpy.context.collection.objects.link(bpy.data.objects.new(n, me))
     while len(blob) % 4: blob.append(0)
@@ -535,9 +536,10 @@ def write(name, P, rig):
     with open(path, 'wb') as fh: fh.write(struct.pack('<4sII', b'glTF', 2, 28 + len(doc) + len(blob)) + struct.pack('<I4s', len(doc), b'JSON') + doc + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
     bpy.context.preferences.filepaths.save_version = 0; bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, f'{name}.blend'), compress=True); print('FIGURE', name, 'triangles', tris, 'bytes', os.path.getsize(path), {k: len(v[1]) for k, v in parts.items()})
 
-want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['crow', 'enyo']
-for o in list(bpy.data.objects): bpy.data.objects.remove(o)
-if 'crow' in want: brush()
-for name in want:
+if __name__ == '__main__':
+    want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['crow', 'enyo']
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
-    write(name, *{'crow': crow, 'enyo': enyo}[name]())
+    if 'crow' in want: brush()
+    for name in want:
+        for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+        write(name, *{'crow': crow, 'enyo': enyo}[name]())

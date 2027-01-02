@@ -62,28 +62,33 @@ export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
   magpie.light(sun, high); all.add(magpie.bird);
   const goal = new THREE.Vector3(), was = new THREE.Vector3();
 
-  function flies(time, dt, at, eye) { // the magpie
+  function flies(time, dt, at, eye, food) { // the magpie. food: seeds lie on the ledge
     const f = magpie, here = f.bird.position, p = sky.PERCH[at], a = time * 0.19, arch = sky.PERCH.arch;
-    if (p) goal.set(p.x, p.y, p.z);
+    const eats = at === 'arch' && food, hop = Math.floor(time / 2.7), odd = (n) => Math.abs(Math.sin(hop * 12.9898 + n * 78.233)) % 1;
+    if (eats) goal.set(p.x + (odd(1) - 0.5) * 0.5, p.y + 0.01, p.z + 0.01 + 0.07 * odd(2)); // from one seed to the next, in small hops
+    else if (p) goal.set(p.x, p.y, p.z);
     else if (at === 'circling') goal.set(6 + 24 * Math.cos(a), 31.5 + 1.2 * Math.sin(time * 0.5), 2 + 20 * Math.sin(a));
     else goal.set(-240, 50, 60);
     if (!f.last) here.copy(goal);
     else if (f.last !== at) f.by = at === 'arch' || here.distanceTo(arch) < 2;
+    if (at !== 'gone' && !f.bird.visible && here.distanceTo(arch) > 60) here.set(arch.x - 34, arch.y + 15, arch.z - 26); // nobody saw where it was
     f.last = at;
     const last = goal.distanceTo(here);
     if (f.by) { if (here.distanceTo(OUTSIDE) < 0.8) f.by = false; else goal.copy(OUTSIDE); }
     was.copy(here);
-    const d = goal.distanceTo(was), speed = p && !f.by ? Math.min(11, 1.2 + d * 2.2) : 11; // slower as it comes in to land
+    const d = goal.distanceTo(was), speed = p && !f.by ? Math.min(Math.max(11, d / 2.5), 1.2 + d * 2.2) : 11; // fast from far away, slower as it comes in to land
     here.lerp(goal, at === 'circling' && !f.by && d < 8 ? 1 - Math.exp(-3 * dt) : d > 0.001 ? Math.min(1, (speed * dt) / d) : 1);
     f.bird.visible = at !== 'gone' || last > 5;
-    const flying = f.by || d > 0.03 || !p, dx = here.x - was.x, dz = here.z - was.z;
-    const look = flying ? (Math.hypot(dx, dz) > 1e-5 && d > 0.3 ? Math.atan2(dx, dz) : f.way) : at === 'arch' ? -0.95 : -1.2; // on the ledge its side is to the room, and its tail hangs out over the edge
+    const close = !f.by && at === 'arch' && d < 0.75, flying = !close && (f.by || d > 0.03 || !p), dx = here.x - was.x, dz = here.z - was.z;
+    const look = flying ? (Math.hypot(dx, dz) > 1e-5 && d > 0.3 ? Math.atan2(dx, dz) : f.way) : eats ? 0.3 - 1.7 * odd(3) : at === 'arch' ? -0.95 : -1.2; // on the ledge its side is to the room, and its tail hangs out over the edge
     f.way += Math.atan2(Math.sin(look - f.way), Math.cos(look - f.way)) * (1 - Math.exp(-dt * 7));
     f.bird.rotation.set(0, f.way, at === 'circling' && !f.by ? -0.25 : 0, 'YXZ');
-    if (f.bird.visible) f.update(time, dt, { flying, glide: flying && d > 2.5 - 2 * (at === 'circling') && Math.sin(time * 1.9) > 0.35, shade: !flying && at === 'arch', eye: eye && eye.distanceTo(here) < 14 ? eye : null });
+    if (close && d > 0.03) here.y = goal.y + 0.05 * Math.abs(Math.sin(time * 16)); else if (close) here.y = goal.y;
+    f.eats = !!eats && close;
+    if (f.bird.visible) f.update(time, dt, { flying, eating: f.eats && d < 0.03, glide: flying && d > 2.5 - 2 * (at === 'circling') && Math.sin(time * 1.9) > 0.35, shade: !flying && at === 'arch', eye: eye && eye.distanceTo(here) < 14 ? eye : null });
   }
 
-  function update(time, dt, now, people, eye) {
+  function update(time, dt, now, people, eye, seeds) {
     const much = { mist: sky.mist(now), cloud: sky.cloud(now) };
     for (const { m, what, much: k, x, i } of soft) {
       m.material.opacity = k * Math.min(1, Math.max(0, much[what] - 0.12) * 1.25) * (0.82 + 0.18 * Math.sin(time * 0.05 + i * 2));
@@ -96,8 +101,8 @@ export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
       m.scale.set(3 + 11 * t, 4 + 9 * t, 1);
       m.material.opacity = 0.62 * Math.min(1, t * 8) * (1 - t);
     }
-    const where = sky.birds(now, people);
-    flies(time, dt, where[0], eye);
+    const where = sky.birds(now, people, seeds);
+    flies(time, dt, where[0], eye, seeds);
     for (const f of flock) {
       const at = where[f.i], p = sky.PERCH[at], a = time * 0.16 + f.i * 0.5;
       if (p) goal.set(p.x, p.y, p.z);
@@ -123,5 +128,5 @@ export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
       }
     }
   }
-  return { all, update };
+  return { all, update, eats: () => magpie.eats };
 }

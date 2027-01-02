@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.before(async () => {
   // A copy, so that tests never write to the real event log.
-  for (const f of ['server.js', 'senses.js', 'residents.js', 'tower-plan.js', 'sky.js', 'views.js', 'writing.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
+  for (const f of ['server.js', 'senses.js', 'residents.js', 'tower-plan.js', 'sky.js', 'cat.js', 'views.js', 'writing.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
   fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' }, Quillon: { owner: print('5'.repeat(48)), roams: true } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -866,4 +866,56 @@ test('world.py hands the writing back by itself, and keeps a world log if they w
   assert.ok(JSON.parse(fs.readFileSync(file('world-copy.json'), 'utf8')).desk.some((l) => l.text === 'Kept by the script.'));
   await py('leave'); const again = await py('enter', 'Rowan'); assert.match(again, /with 2 notes\. The last: [^\n]*Two\./); assert.doesNotMatch(again, /Hey, this|restarted and/);
   await py('leave');
+});
+
+test('a name before a thing: Crow is a person, also where a crow sits on a beam', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Bryony' }), { token: c } = await me('enter', undefined, { name: 'Raven' });
+  await me('go', c, { to: 'door' }); await me('use', c, { at: 'door' }); await Promise.all([c, t].map((who) => me('go', who, { to: 'up' })));
+  await me('go', c, { to: 'left east arch' }); await me('go', t, { to: 'west arch' });
+  await me('turn', t, { to: 'east' });
+  assert.match((await me('look', t, { at: 'Raven' })).text, /Raven is /); assert.match((await me('wave', t)).error || 'unknown', /unknown/);
+  assert.match((await me('gesture', t, { how: 'wave', to: 'Raven' })).text, /You wave to Raven/);
+  await me('turn', t, { to: 'west' }); // behind them, but they know where
+  assert.doesNotMatch((await me('turn', t, { to: 'Raven' })).text, /Two black birds/);
+  assert.match((await me('gesture', t, { how: 'hug', to: 'Raven' })).text, /You hug Raven/);
+  assert.match((await me('go', t, { to: 'Raven' })).text, /Raven is straight ahead/);
+  assert.match((await me('look', t, { at: 'the raven' })).text, /Two black birds/); assert.match((await me('look', t, { at: 'birds' })).text, /Two black birds/);
+  await me('leave', c); await sleep(50);
+  assert.doesNotMatch((await me('gesture', t, { how: 'hug', to: 'bird' })).text || '', /You hug/);
+  await me('leave', t);
+});
+
+test('seeds from the sack bring the magpie to its ledge', async () => {
+  const sky = require('../sky'), now = Date.now(), A = sky.PERCH.arch;
+  for (let i = 0; i < 40; i++) { const t = now + i * 240000; assert.equal(sky.birds(t, [], { at: t - 7000, left: 1 })[0], 'arch'); assert.equal(sky.birds(t, [{ x: A.x, z: A.z + 1.5 }], { at: t - 7000, left: 1 })[0], 'gone'); }
+  const plan = require('../tower-plan');
+  for (let i = 0; i < 5000; i++) { const [x, z] = plan.inside(50 + Math.random() * 7, -5 + Math.random() * 6, { x: 53, z: -2 }, true); assert.ok(Math.hypot(x - plan.SACK.x, z - plan.SACK.z) > plan.SACK.r + 0.28 && x <= 55.41 && z <= -0.19, `${x} ${z}`); }
+  const { token: t } = await me('enter', undefined, { name: 'Betony' }), { token: o } = await me('enter', undefined, { name: 'Sanicle' }), run = async (what, more) => { const r = await me(what, t, more); return r.text || r.error; };
+  assert.match(await run('take', { at: 'seeds' }), /no seeds here/); await run('go', { to: 'door' }); await run('use', { at: 'door' }); const [up] = await Promise.all([run('go', { to: 'up' }), me('go', o, { to: 'up' })]); assert.match(up, /brown sack/);
+  await me('go', o, { to: 'right south arch' }); await me('turn', o, { to: 'north' });
+  assert.match(await run('look', { at: 'sack' }), /something in it/); await run('go', { to: 'sack' }); assert.match(await run('look', { at: 'sack' }), /scoop/); assert.match(await run('take', { at: 'seeds' }), /sunflower seeds/); assert.match(await run('take', { at: 'seeds' }), /already/); assert.match(await run('look', { at: 'seeds' }), /A handful/);
+  await run('go', { to: 'right south arch' }); assert.match(await run('drop', { at: 'seeds on ledge' }), /wind/);
+  await run('use', { at: 'sack' }); await run('go', { to: 'left north arch' }); assert.match(await run('look'), /husks/); assert.match(await run('drop', { at: 'seeds on ledge' }), /lie still/); assert.match(await run('look', { at: 'seeds' }), /Seeds lie scattered/);
+  await run('go', { to: 'right south arch' }); await sleep(7500);
+  await run('turn', { to: 'north' }); assert.match(await run('look'), /eating the seeds/); assert.match((await me('listen', o, { seconds: 0 })).sounds, /a beak on stone/);
+  const heard = (await me('look', o)).noticed.join(' ') + (await run('look')); assert.ok(heard);
+  await me('leave', o); await me('leave', t);
+});
+
+test('the cat: one day for everyone, no jerks, and it likes a hand', async () => {
+  const cat = require('../cat'), t0 = Date.now(), seen = new Set(); let was = null;
+  for (let t = t0; t < t0 + 3 * 3600000; t += 100) {
+    const c = cat.at(t); seen.add(c.doing); seen.add(c.on);
+    if (was && !/jump|pounce/.test(c.doing + was.doing)) assert.ok(Math.hypot(c.x - was.x, c.y - was.y, c.z - was.z) < 0.19, `${was.doing} ${c.doing}`);
+    assert.ok(Math.hypot(c.x, c.z) > 1.05 && Math.abs(c.x) < 14.9 && Math.abs(c.z) < 14.3); was = c;
+  }
+  for (const d of ['walk', 'sit', 'lie', 'sleep', 'wash', 'stalk', 'pounce', 'jump', 'desk', 'shelf']) assert.ok(seen.has(d), d);
+  const h = { held: 0, from: t0 + 1000, until: t0 + 9000 }; // a hand on it: it stays, and then goes on from there
+  assert.deepEqual([cat.time(t0 + 500, h), cat.time(t0 + 5000, h), cat.time(t0 + 10000, h)], [t0 + 500, t0 + 1000, t0 + 2000]);
+  const { token: t } = await me('enter', undefined, { name: 'Comfrey' }), { token: o } = await me('enter', undefined, { name: 'Teasel' });
+  assert.match((await me('look', t, { at: 'around' })).text, /a cat|something small and grey/);
+  await me('go', o, { to: 'forward', steps: 3 }); const r = await me('use', t, { at: 'cat' }); assert.match(r.text, /The cat|You reach up|You put out your hand/);
+  if (/purrs/.test(r.text)) { assert.match((await me('listen', t, { seconds: 0 })).sounds, /purrs/); assert.match((await me('use', t, { at: 'cat' })).text, /purrs/); assert.match((await me('look', t, { at: 'cat' })).text, /smoke-grey/); }
+  assert.doesNotMatch((await me('gesture', t, { how: 'wave', to: 'cat' })).text, /nobody in particular/);
+  await me('leave', o); await me('leave', t);
 });

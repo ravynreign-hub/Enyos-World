@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const files = new Map(); // name -> a promise of { part: geometry and size }
-function load(name) {
+export function load(name) {
   if (!files.has(name)) {
     const fetched = (left) => new GLTFLoader().loadAsync(`/models/${name}.glb`).catch((e) => { if (!left) throw e; return new Promise((r) => setTimeout(r, 3000)).then(() => fetched(left - 1)); });
     const p = fetched(3).then(({ scene }) => { const parts = {}; scene.traverse((m) => { if (m.isMesh) parts[m.name] = { geometry: m.geometry, size: m.scale.x }; }); return parts; });
@@ -22,7 +22,7 @@ const STEPS = (() => { // how light falls: shade, half light, full light, with a
 })();
 let brush = null;
 
-function paint(glow) {
+export function paint(glow) {
   brush ||= Object.assign(new THREE.TextureLoader().load('/models/brush.png'), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
   const m = new THREE.MeshToonMaterial({ gradientMap: STEPS, emissive: 0xffffff, emissiveIntensity: glow });
   m.onBeforeCompile = (s) => {
@@ -64,9 +64,14 @@ function paint(glow) {
   };
   return m;
 }
-const ink = () => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: {}, vertexShader: `
-  attribute vec4 _ink; void main() { vec4 at = modelMatrix * vec4(position, 1.0); float far = length(cameraPosition - at.xyz);
-    at.xyz += normalize(mat3(modelMatrix) * normal) * _ink.x * 0.0015 * (0.85 + 0.6 * sin(position.x * 9.0 + position.y * 13.0) * sin(position.y * 7.0 - position.z * 11.0)) * (0.6 + 0.35 * min(far, 9.0)); gl_Position = projectionMatrix * viewMatrix * at; if (_ink.x < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
+export const ink = () => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: {}, vertexShader: `
+  #include <skinning_pars_vertex>
+  attribute vec4 _ink; void main() { vec3 transformed = position, objectNormal = normal;
+    #include <skinbase_vertex>
+    #include <skinnormal_vertex>
+    #include <skinning_vertex>
+    vec4 at = modelMatrix * vec4(transformed, 1.0); float far = length(cameraPosition - at.xyz);
+    at.xyz += normalize(mat3(modelMatrix) * objectNormal) * _ink.x * 0.0015 * (0.85 + 0.6 * sin(position.x * 9.0 + position.y * 13.0) * sin(position.y * 7.0 - position.z * 11.0)) * (0.6 + 0.35 * min(far, 9.0)); gl_Position = projectionMatrix * viewMatrix * at; if (_ink.x < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
 fragmentShader: 'void main() { gl_FragColor = vec4(0.006, 0.004, 0.009, 1.0); }' });
 
 // Hangs the parts on their joints as soon as they are here. `where`: part -> group.

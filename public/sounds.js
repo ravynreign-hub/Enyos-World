@@ -109,6 +109,7 @@ export function makeSounds(ctx, to = ctx.destination) {
   chain(loop(19, 0.9, soft(0.6)), filter('bandpass', 900, 3), swaying(0.5, [[11, 0.25], [17, 0.2]]), draught);
   for (const d of [plan.LEFT, plan.RIGHT]) chain(draught, at([d.x, 0.1, d.z], 0.8, 2), master);
 
+  let purring = null;
   const knock = (when, tone, loud, long, into) => { // a short burst of filtered noise
     const n = Math.round(sr * long * 6), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0), s = ctx.createBufferSource();
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * long));
@@ -125,6 +126,22 @@ export function makeSounds(ctx, to = ctx.destination) {
       for (const [k, v] of Object.entries({ positionX: x, positionY: y, positionZ: z, forwardX: fx, forwardY: fy, forwardZ: fz })) l[k].value = v;
     },
     on(yes) { master.gain.setTargetAtTime(yes ? 1 : 0, now(), 0.25); },
+    purr(where) { // where the cat is, while a hand is on it; or null. It purrs both ways, in and out
+      if (!where) { if (purring) { purring.level.gain.setTargetAtTime(0, now(), 0.5); const old = purring; purring = null; setTimeout(() => { for (const n of old.stop) n.stop(); old.p.disconnect(); }, 3000); } return; }
+      if (!purring) {
+        const p = at(where, 0.7, 1.9), level = gain(0), beat = gain(0.5), o = ctx.createOscillator(), breath = ctx.createOscillator(), pitch = gain(2.2), swell = gain(0.35), air = gain(0.65), hiss = loop(7, 0.16, soft(0.35)), low = ctx.createOscillator(), body = gain(0.05);
+        o.type = 'sawtooth'; o.frequency.value = 25; breath.frequency.value = 0.42; low.type = 'triangle'; low.frequency.value = 50;
+        chain(breath, pitch, o.frequency); chain(breath, swell, air.gain); chain(o, gain(0.5), beat.gain);
+        chain(hiss, filter('bandpass', 210, 0.8), beat); chain(low, body, beat); chain(beat, air, level, p, master);
+        for (const n of [o, breath, low]) n.start();
+        level.gain.setTargetAtTime(1, now(), 0.7);
+        purring = { p, level, stop: [o, breath, low, hiss] };
+      }
+      const [x, y, z] = where; purring.p.positionX.value = x; purring.p.positionY.value = y; purring.p.positionZ.value = z;
+    },
+    paws(where, hard) { const p = at(where, 1, 1.2); chain(p, master); knock(now() + 0.01, 110, 1.6 * hard, 0.03, p); knock(now() + 0.05, 140, 1.1 * hard, 0.025, p); },
+    beak(where) { const p = at(where, 1, 1.3); chain(p, master); knock(now() + 0.01, 2600, 0.35, 0.004, p); },
+    rustle(where) { const p = at(where, 1.2, 1); chain(p, master); for (let i = 0; i < 16; i++) knock(now() + 0.02 + i * 0.025 * (0.5 + Math.random()), 3200 + 2500 * Math.random(), 0.10 + 0.12 * Math.random(), 0.005, p); },
     candles(lit) { burning.gain.setTargetAtTime(lit ? 1 : 0, now(), lit ? 0.5 : 0.12); },
     swing(open) { // the latch, the hinges, and the weight of the door
       const p = at(DOOR, 1.8, 0.55), echo = gain(0.6), t = now() + 0.02;

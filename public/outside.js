@@ -152,5 +152,5 @@ export function makeOutside(sunDir, high = 1, glow = null) { // high: 1 when the
   all.traverse((o) => { o.frustumCulled = false; o.matrixAutoUpdate = false; });
   const weather = makeWeather({ land, banks, high, glow, sun, hazeAt: (x, y, z) => skyAt(x, y, z, sun) });
   all.add(weather.all);
-  return { all, update: weather.update };
+  return { all, update: weather.update, eats: weather.eats };
 }

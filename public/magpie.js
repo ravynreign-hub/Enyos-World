@@ -23,8 +23,8 @@ export function makeMagpie() {
   return {
     bird, part, now,
     light(toward, high) { sun.copy(toward); warm.setRGB(1.9, 0.95 + 0.25 * high, 0.42 + 0.22 * high); },
-    // flying: is it in the air? glide: does it hold its wings still? shade: does stone keep the sun from it? eye: whoever it may look at
-    update(time, dt, { flying, glide, shade = false, eye }) {
+    // eating: it picks up seeds. flying: is it in the air? glide: does it hold its wings still? shade: does stone keep the sun from it? eye: whoever it may look at
+    update(time, dt, { flying, glide, shade = false, eye, eating = false }) {
       if (!part.all) return;
       const k = (speed) => 1 - Math.exp(-dt * speed);
       reach.value += ((shade ? 0.65 : 1) - reach.value) * k(3);
@@ -49,11 +49,16 @@ export function makeMagpie() {
       const q = k(13);
       now.turn += (to[0] - now.turn) * q; now.nod += (to[1] - now.nod) * q; now.tilt += (to[2] - now.tilt) * q;
       bob = Math.max(0, bob - dt * 2.4);
-      const dip = flying ? 0 : 0.16 * Math.sin(bob * Math.PI), pitch = 0.50 * now.lean + dip;
+      const bite = time % 1.5; // down, two quick pecks, and up again to swallow with its head tipped back
+      now.down = (now.down || 0) + ((eating && bite < 0.75 ? 0.96 + 0.12 * Math.sin(bite * 26) : 0) - (now.down || 0)) * k(16);
+      if (eating) to = bite < 0.8 ? [0, 0.66, 0] : bite < 1.15 ? [0, -0.5, 0] : [0.7 * Math.sign(Math.sin(time * 0.9)), 0, 0.1];
+      const dip = flying ? 0 : now.down + 0.16 * Math.sin(bob * Math.PI), pitch = 0.50 * now.lean + dip;
       part.all.rotation.x = pitch;
-      part.all.position.y = flying ? 0.02 : 0;
+      const hip = part.legs.position, c = Math.cos(dip), s = Math.sin(dip);
+      if (flying) part.all.position.set(0, 0.02, 0);
+      else part.all.position.set(0, hip.y - (hip.y * c - hip.z * s), hip.z - (hip.y * s + hip.z * c)); // it bows from the hips:
       part.legs.rotation.x = -dip; // the feet stay where they are
-      part.head.rotation.set(now.nod - pitch * 0.9, now.turn, now.tilt, 'YXZ');
+      part.head.rotation.set(now.nod - (pitch - now.down) * 0.9, now.turn, now.tilt, 'YXZ');
       if ((later -= dt) < 0) { later = 1.5 + R() * 6; flick = 1; } // up goes the tail, and down again
       flick = Math.max(0, flick - dt * 2.6);
       part.tail.rotation.x = 0.06 * now.lean + 0.22 * (1 - now.lean) + (flying ? 0.05 * Math.sin(now.beat) : 0.34 * Math.sin(flick * Math.PI) * (0.6 + 0.4 * Math.sin(flick * 12)) - dip);

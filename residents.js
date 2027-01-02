@@ -255,6 +255,72 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     seenDoing(me, desk ? 'lays the chalk on the desk' : 'drops a piece of chalk');
     return { text: desk ? 'You lay the chalk back on the desk, beside the book.' : `You let the chalk fall. It clicks on the stone and lies still, right in front of you.` };
   }
+  // ---- seeds: a handful from the sack in the belfry, scattered on a ledge there. The magpie comes for them (sky.js).
+  const atSack = (me) => s.zone(me) === 'belfry' && near(me, { ...s.plan.SACK, id: 'sack' });
+  const hand = (me, full) => { me.seeds = full; if (me.socket) me.socket.emit('hand', { seeds: full }); };
+  function seeds(me) {
+    if (!atSack(me)) return { error: 'The sack is out of reach. Walk up to it first.' };
+    if (me.seeds) return { error: 'You have a handful already.' };
+    hand(me, true);
+    seenDoing(me, 'reaches into the sack in the corner and takes out a handful of seeds');
+    return { text: `You reach into the sack and close your hand. ${s.HANDFUL}` };
+  }
+  function scatter(me) {
+    if (!me.seeds) return { error: 'You have no seeds in your hand.' };
+    const wall = archOf(me), own = wall && s.archHere(me, wall);
+    hand(me, false);
+    if (!wall) {
+      seenDoing(me, 'lets a handful of seeds fall');
+      return { text: `You let the seeds fall. They patter on the stone, jump, and are gone into the cracks${s.zone(me) === 'room' ? '. Something may find them, some day' : ''}.` };
+    }
+    seenDoing(me, `scatters seeds on the ${wall}ern ledge`);
+    if (own !== 'north left') return { text: 'You scatter the seeds on the ledge. The wind is there before anyone else: it sweeps them off the stone, a few at a time and then all at once, and you see them go down, turning, a long way.' };
+    s.room.seeds = { at: s.room.seeds ? s.room.seeds.at : Date.now(), left: 1 };
+    broadcast('seeds', s.room.seeds);
+    return { text: 'You scatter the seeds on the ledge. Here the wind doesn\'t reach them: they roll a little, and lie still. Nothing comes, as long as you stand so close.' };
+  }
+  let fed = null; // is it there, eating?
+  function peck() { // once a second, while there is something to eat
+    const now = Date.now(), { seeds: food } = s.room, there = !!food && s.views.near(s.room.people(), food);
+    const tell = (words, kind = 'people') => { for (const x of live()) if (s.zone(x) === 'belfry' && often(x, `magpie ${words}`, 20000)) { const t = { x: s.plan.BELL.x - 2.2, z: s.plan.Z - 3.9 }; notice(x, kind, Math.abs(s.from(x, t.x, t.z).angle) <= 75 ? words : `Wings, close by, ${direction(x, t)}.`); } };
+    if (there && !fed) { fed = now; tell('A magpie comes down out of the air onto the northern ledge, folds its wings, looks at you, and begins to eat the seeds.'); }
+    if (!there && fed) { fed = null; if (food) tell('The magpie flies up from the northern ledge. Somebody came too close.'); }
+    if (!there || now - fed < 4000) return;
+    const was = Math.ceil(food.left * 12);
+    food.left = Math.round((food.left - 1 / 80) * 10000) / 10000;
+    if (food.left <= 0) { s.room.seeds = null; fed = null; broadcast('seeds', null); tell('The magpie has found the last of the seeds. It wipes its bill on the stone, left and right.'); } else if (Math.ceil(food.left * 12) !== was) broadcast('seeds', food);
+  }
+
+  // ---- the cat (cat.js). A hand on it holds up its day for a while, and then it goes on with it.
+  const PURR = 9000;
+  function pet(me) {
+    const now = Date.now(), c = s.cat(), h = s.room.cat;
+    if (s.zone(me) !== 'room' || !near(me, c)) return { error: 'The cat is out of reach.' };
+    if (c.on === 'shelf') return { text: 'You reach up. The cat looks down over the edge of the bookshelf at your hand, far below it, with interest, and stays where it is.' };
+    if (/stalk|pounce|bat|ready|jump/.test(c.doing)) return { text: 'You put out your hand. The cat doesn\'t so much as turn an ear. Whatever it is looking at, it can\'t be you.' };
+    const again = c.petted > 0;
+    if (again) h.until = now + PURR;
+    else Object.assign(h, { held: h.held + (h.until - h.from), from: now, until: now + PURR });
+    broadcast('cat', h);
+    if (!again || often(me, 'stroke', 20000)) seenDoing(me, 'strokes the cat');
+    const first = { walk: 'The cat stops, and comes around to you with its tail straight up.', stand: 'The cat pushes its head into your palm before you have quite reached it.', sleep: 'The cat doesn\'t wake, or doesn\'t let on. It uncurls one paw, spreads its toes, and curls up again.', lie: 'The cat shuts its eyes and lets its chin sink onto your hand. It is heavier than you thought.',
+      wash: 'The cat stops in the middle of a lick, its tongue still out, and then leans into your hand.', stretch: 'The cat stretches a little farther, into your hand.', puzzled: 'The cat looks at you as if it had been you all along. Then it leans into your hand.' }[c.doing] || 'The cat lifts its chin, and turns its head so that you reach the right place behind its ear.';
+    const more = ['It purrs. You feel it in your whole hand before you hear it.', 'It pushes its head up under your fingers, first the one side, then the other, and purrs.', 'Its fur is thick and very soft, and warm from wherever it lay last. It purrs like something with wheels.'];
+    me.strokes = (me.strokes || 0) + 1;
+    return { text: again ? more[me.strokes % 3] : `${first} ${more[0]}` };
+  }
+  let did = null;
+  function prowl() { // what somebody in the room would look up for
+    const c = s.cat(), was = did;
+    did = c.n;
+    if (was === null || was === c.n || !live().length) return;
+    const words = c.doing === 'pounce' ? 'The cat leaps at something that isn\'t there' : c.doing !== 'jump' ? '' : c.on === 'shelf' ? 'The cat jumps down from the bookshelf' : c.on === 'floor' ? 'The cat jumps onto the desk, right onto the open book'
+      : c.to > c.from ? 'The cat jumps from the desk to the top of the bookshelf, higher than you would have thought' : 'The cat jumps down from the desk';
+    if (words) for (const x of live()) if (s.zone(x) === 'room' && Date.now() - x.seen < 20 * 60000 && s.from(x, c.x, c.z).d <= s.KNOW && Math.abs(s.from(x, c.x, c.z).angle) <= 60 && often(x, `cat ${c.doing}`, 60000)) notice(x, 'cat', `${words}, ${direction(x, c)}.`);
+  }
+  setInterval(peck, 1000).unref();
+  setInterval(prowl, 200).unref();
+
   const EMPTY = 'You have no chalk in your hand. Its place is on the desk. If it isn\'t there, someone has it, or dropped it somewhere.';
 
   // Writing with it, on whatever is bare. -> { text } or { error }
@@ -429,6 +495,14 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     return close.includes(faced) ? faced : close.sort((a, c) => off[a] - off[c])[0] || null;
   };
   function interact(me, { at, act, text: words, spot }) {
+    if (at === 'cat') {
+      if (act === 'pet') return pet(me);
+      const c = s.cat();
+      if (s.zone(me) !== 'room' || (!near(me, c) && c.on !== 'shelf')) return { error: 'The cat has gone somewhere else.' };
+      return { title: 'A cat', text: s.catWords(me).replace(' You could put out a hand: use cat', ''), choices: [{ act: 'pet', label: c.on === 'shelf' ? 'Reach up' : 'Pet it' }] };
+    }
+    if (at === 'sack') return act ? seeds(me) : atSack(me) ? { title: 'A sack of seeds', text: s.SACK, choices: me.seeds ? [] : [{ act: 'take', label: 'Take a handful' }] } : { error: 'You are too far from the sack.' };
+    if (at === 'hand') return scatter(me);
     if (at === 'stand') { stand(me); return { text: 'You get up.' }; }
     if ((at === 'window' || at === 'mirror') && act === 'sit') {
       const wall = sideOf(me), q = wall && freeSeat(me, wall);
@@ -441,9 +515,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (at === 'arch') {
       const wall = archOf(me), q = wall && act === 'sit' && freeSeat(me, wall);
       if (!wall) return { error: 'You are too far from the arches.' };
+      if (act === 'scatter') return scatter(me);
       if (act === 'sit') return q ? sit(me, q) : { error: 'Every place on that side is taken.' };
-      const own = s.archHere(me, wall), bird = s.views.birds(wall, s.room.people());
-      return { title: own ? `The ${own.split(' ')[1]} arch, looking ${wall}` : `Looking ${wall}`, text: [own ? s.views.ARCHES[own]() : '', s.OPEN[wall], bird].filter(Boolean).join('\n\n'), choices: [{ act: 'sit', label: 'Sit on the ledge' }] };
+      const own = s.archHere(me, wall), bird = s.views.birds(wall, s.room.people(), s.room.seeds);
+      return { title: own ? `The ${own.split(' ')[1]} arch, looking ${wall}` : `Looking ${wall}`, text: [own ? s.views.ARCHES[own]() : '', s.OPEN[wall], bird].filter(Boolean).join('\n\n'), choices: [...(me.seeds ? [{ act: 'scatter', label: 'Scatter the seeds on the ledge' }] : []), { act: 'sit', label: 'Sit on the ledge' }] };
     }
     if (at === 'piece') return act === 'drop' ? drop(me) : take(me);
     if (at === 'desk' && act === 'take') return s.room.piece.desk ? take(me) : { error: 'It isn\'t on the desk any more.' };
@@ -515,8 +590,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   }
 
   // What a word points at: a thing in the room, someone they can see, or where they last saw or heard someone.
-  function find(me, word) {
-    const t = s.thing(word, me);
+  // Someone's whole name always means that person, also when a thing here is called the same: Crow, and the crow on the beam.
+  function find(me, word, people = false) { // people: nobody waves to a bookshelf
+    const whole = word.toLowerCase().replace(/^(?:to|at|toward|towards)\s+/, '').trim(), known = others(me).find((x) => x.name.toLowerCase() === whole && recognised(me, x));
+    if (known) return { person: known, x: known.x, z: known.z, stop: 1.6 };
+    const last = me.resident.places.get(whole), here = last && Date.now() - last.t < 5 * 60000 && !s.apart(me, last);
+    const t = !here && !people && s.thing(word, me);
     if (t) return { ...t, known: true };
     const name = word.toLowerCase().replace(/^(?:to|at|toward|towards)\s+/, '').trim();
     const all = others(me).filter((o) => s.sight(me, o));
@@ -526,7 +605,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const v = [...me.resident.places].find(([n, at]) => n.startsWith(name) && Date.now() - at.t < 5 * 60000);
     return v ? { place: true, x: v[1].x, z: v[1].z, stop: 1.6 } : null;
   }
-  const lost = (word, me) => (me && s.zone(me) !== 'room' ? `You don't see "${word}" from here. You can name: the gallery door, the star door, the leaf door, the torches, the stairs, the slits, the belfry, the bell, its letters, the rope, the arches (left north arch, right north arch and so on), the landing, the gallery, or a person you can see.`
+  const lost = (word, me) => (me && s.zone(me) !== 'room' ? `You don't see "${word}" from here. You can name: the gallery door, the star door, the leaf door, the torches, the stairs, the slits, the belfry, the bell, its letters, the rope, the sack, the arches (left north arch, right north arch and so on), the landing, the gallery, or a person you can see.`
     : /\b(?:stairs?|staircase|steps|tower|belfry|landing)\b/i.test(word) ? `You see no ${/tower|belfry|landing/i.exec(word)?.[0].toLowerCase() || 'stair'} in this room. There is a door in the east wall.`
     : /^(?:up|down)(?:stairs)?$/i.test(word.trim()) ? `You see no way ${/^up/i.test(word.trim()) ? 'up' : 'down'} in this room. There is a door in the east wall.`
     : `You don't see "${word}" from here. You can look around, or name something in the room: candles, the door, the bookshelf, the desk, the chalk, pools of light, the north, east, south or west windows, or a person you can see.`);
@@ -551,7 +630,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
 
   // A hug: you walk up to them, hold them a moment, and step back again.
   async function hug(me, name) {
-    const o = name ? (find(me, name) || {}).person : facedBy(me);
+    const o = name ? (find(me, name, true) || {}).person : facedBy(me);
     if (!o) return name ? lost(name, me) : { error: 'There is nobody in front of you to hug. Say who: hug NAME' };
     const away = (d, aside = 0) => { // a spot d from them, on your side; a little aside, so that your heads are side by side
       const far = Math.hypot(me.x - o.x, me.z - o.z), [ux, uz] = far > 0.05 ? [(me.x - o.x) / far, (me.z - o.z) / far] : [-Math.sin(o.ry), -Math.cos(o.ry)];
@@ -570,6 +649,12 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     await pause(HUG);
     if (avatars.has(me.id) && avatars.has(o.id) && s.from(me, o.x, o.z).d < 0.9) place(me, ...away(0.95), s.facing(me, o.x, o.z));
     return done;
+  }
+
+  function follow(me, t) { // after the cat, up to where it is now
+    const d = Math.hypot(t.x - me.x, t.z - me.z), goal = t.goal || (d < t.stop ? [me.x, me.z] : [t.x + ((me.x - t.x) * t.stop) / d, t.z + ((me.z - t.z) * t.stop) / d]);
+    stand(me);
+    return walk(me, s.route(me, ...goal));
   }
 
   const acts = {
@@ -680,6 +765,15 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       }
       if (t.torch) return s.zone(me) === 'landing' ? 'You hold your hands toward the nearest torch. It is hot, and smells of pitch.' : 'You are too far from the torches. First: go landing';
       if (t.name === 'rope') return acts.ring(me);
+      if (t.cat) { // it may walk off while you come closer
+        for (let i = 0; i < 3 && !near(me, s.cat()); i++) { const c = find(me, 'cat'); if (!(await follow(me, c))) return 'You stop on the way.'; }
+        const c = s.cat();
+        place(me, me.x, me.z, s.facing(me, c.x, c.z));
+        return near(me, c) ? pet(me) : 'The cat is always a few steps ahead of you. Then it sits down somewhere else, as if it had been going there anyway.';
+      }
+      if (t.sack) return acts.take(me, { at: 'seeds' });
+      if (t.wall && s.zone(me) === 'belfry') return me.seeds ? acts.drop(me, { at: `seeds on ${w}` }) : 'An open arch, with a ledge as high as your waist. You can sit in it: sit, or look out of it: look out';
+      if (t.name === 'seeds') return t.unseen ? 'The seeds are in your hand. To let go of them: put seeds on ledge, or: drop seeds' : t.words();
       if (t.piece) return s.holds(me) ? 'The chalk is in your hand. To write with it: chalk WORDS. To let go of it: drop chalk' : acts.take(me, { at: 'chalk' });
       if (t.bell) return s.zone(me) === 'belfry' ? 'You reach up and lay your hand on the rim of the bell. The bronze is cold, and trembles a little with the wind. To ring it, pull the rope: ring bell' : 'You are too far from the bell. First: go belfry';
       if (t.name === 'birds' || t.name === 'beams') return 'You reach up. They are more than an arm\'s length over your fingers, and don\'t move away. The smaller one puts its head on one side and looks at your hand.';
@@ -712,15 +806,22 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     },
     async gesture(me, { how = '', to = '' }) {
       if (typeof how !== 'string' || !Object.hasOwn(EMOTES, how)) return { error: canDo };
-      const name = bare(to);
+      const name = bare(to), it = name && how !== 'jump' && !(find(me, name, true) || {}).person && s.thing(name, me);
+      if (it && it.cat) { // the cat is no person, but nobody can help it
+        if (how === 'hug') return acts.use(me, { at: 'cat' });
+        place(me, me.x, me.z, s.facing(me, it.x, it.z));
+        await pause(REST - (Date.now() - (me.gestured || 0)));
+        const done = emote(me, how, null);
+        return done.error ? done : { text: `${done.text.slice(0, -1)}, to the cat. ${s.cat().doing === 'sleep' ? 'It is asleep.' : 'It looks at you, and shuts its eyes slowly, and opens them again.'}` };
+      }
       if (how === 'hug') return hug(me, name);
       if (name && how !== 'jump') {
-        const t = find(me, name);
+        const t = find(me, name, true);
         if (!t || !t.person) return lost(name, me);
         place(me, me.x, me.z, s.facing(me, t.x, t.z));
       }
       await pause((how === 'jump' ? 450 : REST) - (Date.now() - (me[how === 'jump' ? 'jumped' : 'gestured'] || 0)));
-      const t = name && how !== 'jump' && find(me, name); // they may have gone meanwhile
+      const t = name && how !== 'jump' && find(me, name, true); // they may have gone meanwhile
       if (t && !t.person) return lost(name, me);
       if (t) return emote(me, how, t.person);
       const aimed = how !== 'jump' && facedBy(me), done = emote(me, how, aimed || null);
@@ -775,7 +876,15 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       return chalk(me, spots, words);
     },
     async take(me, { at = '' }) {
-      if (at.trim() && !/chalk$/i.test(at.trim())) return 'You can only pick up the chalk, for now.';
+      if (/\b(?:seeds?|grain|handful|sack)\b/i.test(at)) {
+        if (s.zone(me) !== 'belfry') return me.seeds ? 'You have a handful already.' : 'You see no seeds here.';
+        if (!me.seeds && !atSack(me) && !(await walk(me, s.route(me, s.plan.SACK.x - 0.62, s.plan.SACK.z - 0.62)))) return 'You stop on the way.';
+        if (!avatars.has(me.id)) return 'You are no longer in the room.';
+        place(me, me.x, me.z, s.facing(me, s.plan.SACK.x, s.plan.SACK.z));
+        return seeds(me);
+      }
+      if (/\bcat\b/i.test(at) && s.zone(me) === 'room') return 'You try to pick it up. The cat turns into something without bones, and is on the floor again. It doesn\'t seem to hold it against you.';
+      if (at.trim() && !/chalk$/i.test(at.trim())) return s.zone(me) === 'belfry' ? 'You can\'t pick that up.' : 'You can only pick up the chalk in here, for now.';
       if (!s.holds(me) && s.pieceSeen(me)) { // you walk over to it
         const p = s.room.piece, t = p.desk ? s.DESK : p, { d } = s.from(me, t.x, t.z);
         if (d > (p.desk ? s.REACH : 1.2)) {
@@ -788,6 +897,14 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     },
     async drop(me, { at = '' }) {
       const desk = /\b(?:back|desk|table)\b/i.test(at);
+      if (/\b(?:seeds?|grain|handful)\b/i.test(at) || (me.seeds && !s.holds(me) && !/chalk/i.test(at))) {
+        const ledge = /\b(?:ledge|sill|arch|north|south|east|west|out|outside|window|wall)\b/i.test(at);
+        if (me.seeds && ledge && s.zone(me) === 'belfry') { // the one they name, or else the one they are at
+          const named = /\b(north|south|east|west)/i.exec(at), side = /\b(left|right)\b/i.exec(at), here = archOf(me), own = here && s.archHere(me, here), want = `${named ? named[1].toLowerCase() : here} ${side ? side[1].toLowerCase() : ''}`.trim();
+          if (named || side ? !own || !own.startsWith(named ? want : here) || (side && !own.endsWith(side[1].toLowerCase())) : !own) return `Which ledge? There are two open arches on every side. Go and stand at one first, such as: go left ${named ? named[1].toLowerCase() : s.compass(me.ry)} arch then put seeds on ledge`;
+        }
+        return scatter(me);
+      }
       if (at.trim() && !desk && !/\bchalk\b/i.test(at)) return 'You can only be holding the chalk, for now.';
       if (desk && s.holds(me) && s.zone(me) === 'room') { // you walk over to it
         if (!near(me, s.DESK) && !(await walk(me, s.route(me, ...s.DESK.goal)))) return 'You stop on the way.';
