@@ -41,17 +41,26 @@ const SIGHTS = {
 
 // From the belfry: no glass. The floor there is 41 units over the grass, about fifty-five steps.
 const WHERE = (people, seeds) => sky.birds(sky.now(), people, seeds);
-function birds(side, people, seeds) { // the birds on that side, or ''. seeds: what somebody scattered on the northern ledge
-  const [magpie, kite] = WHERE(people, seeds);
-  if (side === 'north' && magpie === 'arch' && seeds) return 'A magpie is on the northern ledge, at its left end, eating the seeds that lie there. It picks one up, tips back its head, hops a little to the side and takes the next, and between two of them it looks at you with one eye.';
+function birds(side, people, seeds) { // the birds on that side, or ''. seeds: what somebody scattered on the ledges
+  const [magpie, kite] = WHERE(people, seeds), eating = feeding(people, seeds).filter((f) => f.on.startsWith(side));
+  if (eating.length) return [...eating.map((f) => MEAL[f.who](onLedge(f.on))), ...(side === 'west' ? [flying(magpie, kite)] : [])].filter(Boolean).join(' ');
   if (side === 'north') return magpie === 'arch' ? 'A magpie sits on the outer edge of the northern ledge, at its left end, with its long tail out over the drop, and watches you with one eye.' : '';
-  if (side !== 'west') return '';
+  return side === 'west' ? flying(magpie, kite) : '';
+}
+const onLedge = (on) => `on the ${on.split(' ')[0]}ern ledge, in the ${on.split(' ')[1]} arch`;
+const feeding = (people, seeds) => WHERE(people, seeds).map((on, i) => ({ who: ['magpie', 'kite'][i], on })).filter((f) => sky.LEDGES[f.on]); // who eats, and where
+const MEAL = {
+  magpie: (where) => `A magpie is ${where}, eating the seeds that lie there. It picks one up, tips back its head, hops a little to the side and takes the next, and between two of them it looks at you with one eye.`,
+  kite: (where) => `A red kite stands ${where}, with its long wings folded, eating the seeds that lie there. It is a great bird of prey, and much too big for them. It bends down for every single one all the same, and in between it looks at you with one pale eye.`,
+};
+function flying(magpie, kite) { // over the great roof, as seen from the west side
   if (magpie === 'circling' && kite === 'circling') return `Two birds circle over the roof, against the ${LIGHT()} sky: a magpie, all quick wingbeats, and high above it a red kite that doesn't move its wings at all.`;
   return [{ ridge: 'A magpie sits on the ridge of the great roof, its long tail sharp against the sky.', circling: `A magpie flies round and round over the roof, against the ${LIGHT()} sky. The white in its wings opens and shuts like a fan.` }[magpie],
     { ridge: 'A big rust-red bird of prey with a pale head sits on the ridge of the great roof, facing the wind: a red kite.', pinnacle: 'A red kite sits on a pinnacle at the corner of the roof, to the left: a big rust-red bird of prey with a pale head.', circling: `A red kite hangs on the wind over the roof, round and round, against the ${LIGHT()} sky. Its long wings hardly ever beat. It steers with its tail, which is forked like a swallow\'s, and there is a pale window in each wing.` }[kite]].filter(Boolean).join(' ');
 }
-const near = (people, seeds) => WHERE(people, seeds)[0] === 'arch';
-const MAGPIE = () => 'It is black and white, as if cut from two cloths: black head and breast, white belly, a long white patch on each shoulder. The black is not only black. There is deep blue in its folded wings, and green in its tail, which is as long as the rest of it. It never keeps quite still. It turns the side of its face to you to see you better, then the other side, and its tail flicks up and sinks again. It would not let you come within arm\'s reach.';
+const near = (people, seeds) => { const at = WHERE(people, seeds)[0]; return at === 'arch' || !!sky.LEDGES[at]; }; // the magpie
+const KITE = () => 'The kite is as big as a cat, and looks bigger. Its back and its breast are rust-red, with dark brown in between, and its head is pale grey with thin dark streaks, as if it had been drawn with a pen. Its bill is yellow at the root, and bent down at the tip into a black hook. The tail under its folded wings is forked. It takes its time with everything.';
+const MAGPIE = () => 'The magpie is black and white, as if cut from two cloths: black head and breast, white belly, a long white patch on each shoulder. The black is not only black. There is deep blue in its folded wings, and green in its tail, which is as long as the rest of it. It never keeps quite still. It turns the side of its face to you to see you better, then the other side, and its tail flicks up and sinks again. Unless there is something to eat, it lets nobody come close.';
 const OPEN = {
   get west() { return `There is no glass here. The roof of the gallery lies right below you: you could throw a stone onto it. A steep ridge of dark lead runs away from you, taller than this tower, with a thin spire rising from its middle and a small round window glowing amber in its near end. Lower roofs slope down on both sides of it to a stone railing with a pinnacle at every corner, and outside that the buttresses lean in from their pillars. Over and beside the ridge you see down the whole valley. ${SUN()}`; },
   get north() { return `There is no glass here. If you leaned out and dropped a pebble, you could count to three before it reached the grass, about fifty-five steps straight below. Lean over the ledge, or sit on it, and you see that people live down there: twenty or so small roofs close to the foot of the wall, with warm light in their windows, a string of lamps over a market, and smoke going up. Beyond the grass stands the northern cliff with its trees, dark blue with dusk, its top a little higher than you are.${CLOUD()}`; },
@@ -74,7 +83,7 @@ const archAt = (wall, k) => `${wall} ${Math.sign(k) === Math.sign(LEFT[wall]) ? 
 
 const FARTHER = { // by name, from the belfry: which sides, and what
   valley: ['west', 'north', 'south', 'east'], river: ['south', 'west'], mist: ['south', 'north'], cliffs: ['north', 'south', 'west'], trees: ['north', 'south', 'east'], grassland: ['north', 'east'],
-  sky: ['west', 'east', 'north', 'south'], stars: ['east'], hills: ['east'], reliquary: ['east'], buttresses: ['west', 'east'], smoke: ['north'], sun: ['west'], roof: ['west', 'east'], town: ['north', 'south'], birds: ['west', 'north'],
+  sky: ['west', 'east', 'north', 'south'], stars: ['east'], hills: ['east'], reliquary: ['east'], buttresses: ['west', 'east'], smoke: ['north'], sun: ['west'], roof: ['west', 'east'], town: ['north', 'south'], birds: ['west', 'north', 'south', 'east'],
 };
 const NEAR = {
   get sun() { return `${SUN()} Up here nothing colors it.`; },
@@ -87,4 +96,4 @@ const NEAR = {
   get 'buttresses east'() { return 'They go down both sides of the long roof, one behind the other, smaller and smaller. On the far naves they are as high as the cliffs.'; },
 };
 
-module.exports = { OUTSIDE, SIGHTS, OPEN, ARCHES, archAt, LEFT, FARTHER, NEAR, birds, near, MAGPIE, sky, stage, LIGHT };
+module.exports = { OUTSIDE, SIGHTS, OPEN, ARCHES, archAt, LEFT, FARTHER, NEAR, birds, near, feeding, onLedge, MAGPIE, KITE, sky, stage, LIGHT };

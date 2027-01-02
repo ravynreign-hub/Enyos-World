@@ -256,7 +256,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     seenDoing(me, desk ? 'lays the chalk on the desk' : 'drops a piece of chalk');
     return { text: desk ? 'You lay the chalk back on the desk, beside the book.' : `You let the chalk fall. It clicks on the stone and lies still, right in front of you.` };
   }
-  // ---- seeds: a handful from the sack in the belfry, scattered on a ledge there. The magpie comes for them (sky.js).
+  // ---- seeds: a handful from the sack in the belfry, scattered on a ledge there. The magpie comes for them on the northern half, the kite on the southern half (sky.js).
   const atSack = (me) => s.zone(me) === 'belfry' && near(me, { ...s.plan.SACK, id: 'sack' });
   const hand = (me, full) => { me.seeds = full; if (me.socket) me.socket.emit('hand', { seeds: full }); };
   function seeds(me) {
@@ -275,21 +275,30 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       return { text: `You let the seeds fall. They patter on the stone, jump, and are gone into the cracks${s.zone(me) === 'room' ? '. Something may find them, some day' : ''}.` };
     }
     seenDoing(me, `scatters seeds on the ${wall}ern ledge`);
-    if (own !== 'north left') return { text: 'You scatter the seeds on the ledge. The wind is there before anyone else: it sweeps them off the stone, a few at a time and then all at once, and you see them go down, turning, a long way.' };
-    s.room.seeds = { at: s.room.seeds ? s.room.seeds.at : Date.now(), left: 1 };
+    const L = s.views.sky.LEDGES, on = own || Object.keys(L).filter((k) => k.startsWith(wall)).sort((a, b) => Math.hypot(L[a].x - me.x, L[a].z - me.z) - Math.hypot(L[b].x - me.x, L[b].z - me.z))[0], there = s.room.seeds.find((p) => p.on === on);
+    if (there) there.left = 1; else s.room.seeds.push({ on, at: Date.now(), left: 1 });
     broadcast('seeds', s.room.seeds);
-    return { text: 'You scatter the seeds on the ledge. Here the wind doesn\'t reach them: they roll a little, and lie still. Now somebody has to find them.' };
+    return { text: 'You scatter the seeds on the ledge. They roll a little, and lie still. Now somebody has to find them.' };
   }
-  let fed = null; // is it there, eating?
+  const fed = {}; // who is there, eating: on which ledge, and since when
+  const MEALS = {
+    magpie: { comes: (on) => `A magpie comes down out of the air onto the ${on}ern ledge, folds its wings, looks at you, and begins to eat the seeds.`, done: 'The magpie has found the last of the seeds. It wipes its bill on the stone, left and right.' },
+    kite: { comes: (on) => `The light goes out of an arch for a moment. A great rust-red bird comes down onto the ${on}ern ledge, folds its long wings, looks at you, and begins to eat the seeds.`, done: 'The red kite has found the last of the seeds. It looks at the bare stone for a while, as if there might be more.' },
+  };
   function peck() { // once a second, while there is something to eat
-    const now = Date.now(), { seeds: food } = s.room, there = !!food && s.views.near(s.room.people(), food);
-    const tell = (words, kind = 'people') => { for (const x of live()) if (s.zone(x) === 'belfry' && often(x, `magpie ${words}`, 20000)) { const t = { x: s.plan.BELL.x - 2.2, z: s.plan.Z - 3.9 }; notice(x, kind, Math.abs(s.from(x, t.x, t.z).angle) <= 75 ? words : `Wings, close by, ${direction(x, t)}.`); } };
-    if (there && !fed) { fed = now; tell('A magpie comes down out of the air onto the northern ledge, folds its wings, looks at you, and begins to eat the seeds.'); }
-    if (!there && fed) { fed = null; }
-    if (!there || now - fed < 4000) return;
-    const was = Math.ceil(food.left * 12);
-    food.left = Math.round((food.left - 1 / 80) * 10000) / 10000;
-    if (food.left <= 0) { s.room.seeds = null; fed = null; broadcast('seeds', null); tell('The magpie has found the last of the seeds. It wipes its bill on the stone, left and right.'); } else if (Math.ceil(food.left * 12) !== was) broadcast('seeds', food);
+    if (!s.room.seeds.length) return;
+    const now = Date.now(), there = s.views.feeding(s.room.people(), s.room.seeds);
+    for (const who of Object.keys(MEALS)) {
+      const at = there.find((f) => f.who === who), L = at && s.views.sky.LEDGES[at.on];
+      const tell = (words) => { for (const x of live()) if (s.zone(x) === 'belfry' && often(x, `${who} ${words}`, 20000)) notice(x, 'people', Math.abs(s.from(x, L.x, L.z).angle) <= 75 ? words : `Wings, close by, ${direction(x, L)}.`); };
+      if (!at) { delete fed[who]; continue; }
+      if (!fed[who] || fed[who].on !== at.on) { fed[who] = { on: at.on, since: now }; tell(MEALS[who].comes(at.on.split(' ')[0])); }
+      if (now - fed[who].since < 4000) continue;
+      const food = s.room.seeds.find((p) => p.on === at.on), was = Math.ceil(food.left * 12);
+      food.left = Math.round((food.left - 1 / 80) * 10000) / 10000;
+      if (food.left <= 0) { s.room.seeds.splice(s.room.seeds.indexOf(food), 1); delete fed[who]; tell(MEALS[who].done); }
+      if (food.left <= 0 || Math.ceil(food.left * 12) !== was) broadcast('seeds', s.room.seeds);
+    }
   }
 
   // ---- the cat (cat.js). A hand on it holds up its day for a while, and then it goes on with it.

@@ -577,15 +577,29 @@
     scene.add(birds.all);
     // The cat of the gallery: where it is comes from cat.js, the same for everyone. And the sack of seeds in the belfry, with what lies on the ledge.
     const cat = makeCat(), sack = new THREE.Group(), strewn = new THREE.Group(), husks = new THREE.Group();
-    let stroked = { held: 0, from: 0, until: 0 }, seeds = null, seedsInHand = false, catNow = catDay.at(sky.now(), stroked), pecked = 0;
+    let stroked = { held: 0, from: 0, until: 0 }, seeds = [], seedsInHand = false, catNow = catDay.at(sky.now(), stroked), pecked = 0;
     sack.position.set(plan.SACK.x, plan.HIGH, plan.SACK.z); sack.scale.setScalar(1.12);
-    strewn.position.set(sky.PERCH.arch.x, sky.PERCH.arch.y + 0.012, sky.PERCH.arch.z + 0.15); husks.position.set(sky.PERCH.arch.x - 0.45, sky.PERCH.arch.y + 0.012, sky.PERCH.arch.z + 0.38);
+    husks.position.set(sky.PERCH.arch.x - 0.45, sky.PERCH.arch.y + 0.012, sky.PERCH.arch.z + 0.38);
     strewn.scale.setScalar(1.45); husks.scale.setScalar(1.35);
-    strewn.visible = false;
-    scene.add(cat.all, sack, strewn, husks);
+    scene.add(cat.all, sack, husks);
     dress(sack, 'sack', { sack, strewn, husks });
-    const setSeeds = (now) => { seeds = now; strewn.visible = !!now; for (const m of strewn.children) if (now && m.geometry.index) m.geometry.setDrawRange(0, 3 * Math.ceil((m.geometry.index.count / 3) * now.left)); };
-    sack.userData.ready.then(() => setSeeds(seeds));
+    const heaps = {}; // on each ledge where somebody has scattered seeds, as much as is left of them
+    function setSeeds(now) {
+      seeds = now;
+      if (!strewn.ready) return;
+      for (const p of now) if (!heaps[p.on]) {
+        const h = heaps[p.on] = strewn.clone(), { x, y, z, nx, nz } = sky.LEDGES[p.on];
+        h.position.set(x - nx * 0.15, y + 0.012, z - nz * 0.15); h.rotation.y = Math.atan2(-nx, -nz); if (nx < 0) h.scale.x *= 0.72; // narrower arches there
+        for (const m of h.children) { m.geometry = m.geometry.clone(); for (const ink of m.children) ink.geometry = m.geometry; }
+        scene.add(h);
+      }
+      for (const [on, h] of Object.entries(heaps)) {
+        const p = now.find((q) => q.on === on);
+        h.visible = !!p;
+        for (const m of h.children) if (p && m.geometry.index) m.geometry.setDrawRange(0, 3 * Math.ceil((m.geometry.index.count / 3) * p.left));
+      }
+    }
+    sack.userData.ready.then(() => { strewn.ready = true; setSeeds(seeds); });
     function liveWith(time, dt, view) { // once for every picture
       const was = catNow, inside = plan.zone(view.position) === 'room' || door.open, up = /belfry|stair/.test(plan.zone(view.position));
       front.update(dt, time);
@@ -596,7 +610,7 @@
       if (!sounds || !soundOn) return;
       sounds.purr(catNow.petted && inside ? [catNow.x, catNow.y + 0.2, catNow.z] : null);
       if (/jump|pounce/.test(was.doing) && was.doing !== catNow.doing && inside) sounds.paws([catNow.x, catNow.y, catNow.z], was.from > 0.5 && was.to < was.from ? 1 : 0.5);
-      if (up && outside.eats?.() && time - pecked > 0.24 && time % 1.5 < 0.7) { pecked = time; sounds.beak(strewn.position.toArray()); }
+      if (up && time - pecked > 0.24 && time % 1.5 < 0.7) for (const where of outside.eats?.() || []) { pecked = time; sounds.beak(where); }
     }
     ahead(); // the figures of those who live here, so that nobody waits for them at the door
     function drop(all) {
@@ -1515,7 +1529,7 @@
       stick.position.set(piece.x, piece.desk ? 0.838 : 0.013 + (up > 0 && up < plan.HIGH ? Math.ceil(up / step) * step : up), piece.z);
     }
     socket.on('piece', setPiece);
-    socket.on('seeds', (now) => { if (now && (!seeds || now.left > seeds.left) && soundOn) sounds?.rustle(strewn.position.toArray()); setSeeds(now); });
+    socket.on('seeds', (now) => { for (const p of now) if (soundOn && p.left > (seeds.find((q) => q.on === p.on)?.left || 0)) { const { x, y, z } = sky.LEDGES[p.on]; sounds?.rustle([x, y, z]); } setSeeds(now); });
     socket.on('cat', (now) => { stroked = now; });
     socket.on('hand', (now) => { seedsInHand = now.seeds; document.getElementById('handful').style.display = seedsInHand ? 'block' : 'none'; });
     // What is written in the room, for the browsers of those who live here: if the world restarts and has forgotten, it asks for it back.
@@ -1635,7 +1649,7 @@
       setTimeout(() => setPiece(room.piece));
       if (room.now) { const off = room.now - Date.now(); sky.now = () => Date.now() + off; } // the world's clock: this computer's may be off
       if (room.cat) stroked = room.cat;
-      setSeeds(room.seeds || null); seedsInHand = false; document.getElementById('handful').style.display = 'none';
+      setSeeds(room.seeds || []); seedsInHand = false; document.getElementById('handful').style.display = 'none';
       if (!mine.look) chooseBody(); // the first time, if they have no figure of their own
       myId = id;
       wanted = name;

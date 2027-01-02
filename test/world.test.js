@@ -888,17 +888,21 @@ test('a name before a thing: Crow is a person, also where a crow sits on a beam'
 
 test('seeds from the sack bring the magpie to its ledge', async () => {
   const sky = require('../sky'), now = Date.now(), A = sky.PERCH.arch;
-  for (let i = 0; i < 40; i++) { const t = now + i * 240000; assert.equal(sky.birds(t, [], { at: t - 7000, left: 1 })[0], 'arch'); assert.equal(sky.birds(t, [{ x: A.x, z: A.z + 0.93 }], { at: t - 7000, left: 1 })[0], 'arch'); assert.equal(sky.birds(t, [{ x: A.x, z: A.z + 0.93, seat: { sx: A.x + 0.1, sz: A.z } }], { at: t - 7000, left: 1 })[0], 'gone'); }
+  for (let i = 0; i < 40; i++) { const t = now + i * 240000; const on = (k) => ({ on: k, at: t - 7000, left: 1 }), N = 'north left';
+    assert.equal(sky.birds(t, [{ x: A.x, z: A.z + 0.93 }], [on(N)])[0], N); assert.equal(sky.birds(t, [{ x: A.x, z: A.z + 0.93, seat: { sx: A.x + 0.1, sz: A.z } }], [on(N)])[0], 'gone');
+    for (const k of Object.keys(sky.LEDGES)) assert.equal(sky.birds(t, [], [on(k)])[/north|east left|west right/.test(k) ? 0 : 1], k); // the magpie on the northern half, the kite on the southern
+    assert.deepEqual(sky.birds(t, [], [on('south right'), on(N), on('south left')]), [N, 'south right']); }
   const plan = require('../tower-plan');
   for (let i = 0; i < 5000; i++) { const [x, z] = plan.inside(50 + Math.random() * 7, -5 + Math.random() * 6, { x: 53, z: -2 }, true); assert.ok(Math.hypot(x - plan.SACK.x, z - plan.SACK.z) > plan.SACK.r + 0.28 && x <= 55.41 && z <= -0.19, `${x} ${z}`); }
   const { token: t } = await me('enter', undefined, { name: 'Betony' }), { token: o } = await me('enter', undefined, { name: 'Sanicle' }), run = async (what, more) => { const r = await me(what, t, more); return r.text || r.error; };
   assert.match(await run('take', { at: 'seeds' }), /no seeds here/); await run('go', { to: 'door' }); await run('use', { at: 'door' }); const [up] = await Promise.all([run('go', { to: 'up' }), me('go', o, { to: 'up' })]); assert.match(up, /brown sack/);
   await me('go', o, { to: 'right south arch' }); await me('turn', o, { to: 'north' });
   assert.match(await run('look', { at: 'sack' }), /something in it/); await run('go', { to: 'sack' }); assert.match(await run('look', { at: 'sack' }), /scoop/); assert.match(await run('take', { at: 'seeds' }), /sunflower seeds/); assert.match(await run('take', { at: 'seeds' }), /already/); assert.match(await run('look', { at: 'seeds' }), /A handful/);
-  await run('go', { to: 'right south arch' }); assert.match(await run('drop', { at: 'seeds on ledge' }), /wind/);
+  await run('go', { to: 'right south arch' }); assert.match(await run('drop', { at: 'seeds on ledge' }), /lie still/); assert.match(await run('look', { at: 'seeds' }), /Seeds lie scattered on the southern ledge, in the right arch/);
   await run('use', { at: 'sack' }); await run('go', { to: 'left north arch' }); assert.match(await run('look'), /husks/); assert.match(await run('drop', { at: 'seeds on ledge' }), /lie still/); assert.match(await run('look', { at: 'seeds' }), /Seeds lie scattered/);
   await run('go', { to: 'right south arch' }); await sleep(7500);
-  await run('turn', { to: 'north' }); assert.match(await run('look'), /eating the seeds/); assert.match((await me('listen', o, { seconds: 0 })).sounds, /a beak on stone/);
+  await run('turn', { to: 'north' }); assert.match(await run('look'), /magpie is on the northern ledge, in the left arch, eating the seeds/); assert.match((await me('listen', o, { seconds: 0 })).sounds, /southern ledge[^.]*slow|northern ledge[^.]*quick/);
+  await run('turn', { to: 'south' }); assert.match(await run('look'), /red kite stands on the southern ledge, in the right arch/); assert.match(await run('look', { at: 'kite' }), /The kite is as big as a cat/); await run('turn', { to: 'north' });
   const heard = (await me('look', o)).noticed.join(' ') + (await run('look')); assert.ok(heard);
   await me('leave', o); await me('leave', t);
 });
