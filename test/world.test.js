@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.before(async () => {
   // A copy, so that tests never write to the real event log.
-  for (const f of ['server.js', 'senses.js', 'residents.js', 'tower-plan.js', 'sky.js', 'cat.js', 'views.js', 'writing.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
+  for (const f of ['server.js', 'senses.js', 'residents.js', 'tower-plan.js', 'hall.js', 'sky.js', 'cat.js', 'views.js', 'writing.js', 'names.js', 'looks.json', 'books.json', 'design.js', 'public', 'world.py', 'WORLD-GUIDE.md']) fs.cpSync(path.join(ROOT, f), path.join(tmp, f), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
   fs.writeFileSync(path.join(tmp, 'owners.json'), JSON.stringify({ Rowan: { owner: print(KEY.rowan), color: '#8e44ad', look: 'enyo' }, Quillon: { owner: print('5'.repeat(48)), roams: true } }));
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -43,15 +43,59 @@ test('left, right and behind are right, whichever way you face', () => {
   for (const [x, z] of [[3, 4], [-7, 2], [1, -9]]) assert.equal(s.where(s.from({ x: 0, z: 0, ry: s.facing({ x: 0, z: 0 }, x, z) }, x, z).angle), 'straight ahead');
 });
 
-test('nobody walks through the candle stand', () => {
-  for (let i = 0; i < 20000; i++) {
-    const r = () => (Math.random() - 0.5) * 28, a = s.placed(r(), r());
-    let p = a;
-    for (const q of s.route({ x: a[0], z: a[1] }, r(), r())) {
-      for (let k = 0; k <= 50; k++) assert.ok(Math.hypot(p[0] + ((q[0] - p[0]) * k) / 50, p[1] + ((q[1] - p[1]) * k) / 50) > 0.95);
-      p = q;
+test('nobody walks through pillars, pews, candles or railings, and every way leads there', () => {
+  const H = s.plan.hall, r = (a, b) => a + Math.random() * (b - a), put = (x, z, y) => H.step(x, z, { x: y ? -20 : -10, z: y ? -15 : 0, y });
+  for (let i = 0; i < 150; i++) {
+    const a = put(r(-35, 15), r(-17, 17), i % 2 ? 0 : H.UP), b = put(r(-35, 15), r(-17, 17), i % 3 ? 0 : H.UP);
+    if (H.spiralAt(a.x, a.z) || H.spiralAt(b.x, b.z)) continue; // on the steps themselves nobody is sent anywhere
+    let p = { ...a };
+    for (const q of H.route(a, b)) for (let n = 0; n < 700; n++) {
+      const d = Math.hypot(q[0] - p.x, q[1] - p.z), k = Math.min(0.14, d);
+      if (d < 0.01) break;
+      const next = H.step(p.x + ((q[0] - p.x) * k) / d, p.z + ((q[1] - p.z) * k) / d, p);
+      assert.ok(Math.abs(next.y - p.y) < 0.95, 'no jump between the floors'); // only step by step
+      p = next;
+      if (p.y < 0.01) {
+        for (const c of H.STANDS) assert.ok(Math.hypot(p.x - c.x, p.z - c.z) > 0.95);
+        for (const x of H.PILLARS) for (const z of [-H.NAVE, H.NAVE]) assert.ok(Math.hypot(p.x - x, p.z - z) > 0.6);
+        for (const w of H.PEWS) assert.ok(!(Math.abs(p.x - w.x) < 0.3 && p.z > w.a && p.z < w.b), 'not through a pew');
+      } else if (H.upstairs(p.y) && p.x < H.EDGE) assert.ok(p.x < H.LOFT || Math.abs(p.z) > H.NAVE, 'not over the railing');
     }
+    assert.ok(Math.hypot(p.x - b.x, p.z - b.z) < 0.35 && Math.abs(p.y - b.y) < 0.1, `${JSON.stringify([a, b, p])}`);
   }
+});
+
+test('the tribune: up the spiral stair, along the railing, and down again', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Yarrow', key: '6a'.repeat(24) }), { token: u } = await me('enter', undefined, { name: 'Sedge', key: '6b'.repeat(24) });
+  await me('go', u, { to: 'pews' }); await me('turn', u, { to: 'east' });
+  assert.match((await me('look', t, { at: 'the tribune' })).text, /second floor[^]*Two spiral stairs/); assert.match((await me('look', t, { at: 'stairs' })).text, /black iron[^]*go tribune/);
+  const up = await me('go', t, { to: 'upstairs' }); assert.match(up.text, /You climb the spiral stair[^]*up on the tribune/);
+  assert.ok((await state('Yarrow')).pos.y > 5.5);
+  assert.match((await me('look', t, { at: 'down' })).text, /slabs|railing|nave/i); assert.match((await me('chalk', t, { text: 'x' })).error, /Chalk doesn't hold/);
+  assert.match((await me('sit', t)).text || '', /no seat up here/);
+  assert.match((await me('go', t, { to: 'west tribune' })).text, /over the front door/);
+  assert.match((await me('look', t, { at: 'around' })).text, /down on the floor of the cathedral|Someone is far off/);
+  assert.match((await me('go', t, { to: 'north windows' })).text, /up on the tribune/);
+  assert.match((await me('go', t, { to: 'down' })).text, /You go down the spiral stair/); assert.ok((await state('Yarrow')).pos.y < 0.1);
+  await me('leave', t); await me('leave', u);
+});
+
+test('from the tribune all the way to someone below', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Yarrow', key: '6a'.repeat(24) }), { token: u } = await me('enter', undefined, { name: 'Sedge', key: '6b'.repeat(24) });
+  await Promise.all([me('go', u, { to: 'pews' }).then(() => me('go', u, { to: 'pillars' })), me('go', t, { to: 'north tribune' })]); assert.match((await me('look', t, { at: 'around' })).text, /Sedge is/); assert.match((await me('go', t, { to: 'Sedge' })).text, /Sedge/); assert.ok((await state('Yarrow')).pos.y < 0.1); // all the way to someone below
+  await me('leave', t); await me('leave', u);
+});
+
+test('the pews: three rows on both sides of the way, and room for four in each', async () => {
+  const { token: t } = await me('enter', undefined, { name: 'Teazle', key: '6c'.repeat(24) }), b = await browser('Burdock', '6d'.repeat(24)), P = s.plan.hall.PEW_SEATS;
+  assert.equal(P.length, 24); assert.equal(new Set(P.map((q) => q.sx)).size, 3);
+  await me('go', t, { to: 'pews' }); assert.match((await me('look', t, { at: 'pews' })).text, /dark oak[^]*sit pew/); assert.match((await me('sit', t, { at: 'pew' })).text, /You sit down in the pew/); await b.ask('interact', {});
+  const list = b.got.filter(([e]) => e === 'avatars').pop()[1], seat = list.find((a) => a.name === 'Teazle').seat; assert.ok(seat?.pew);
+  const next = P.find((q) => q.sx === seat.sx && Math.abs(q.sz - seat.sz) > 0.5 && Math.abs(q.sz - seat.sz) < 1.6);
+  await b.send(`42${JSON.stringify(['move', { x: next.x, y: 0, z: next.z, ry: -1.57, floor: 0 }])}`);
+  const r = await b.ask('interact', { at: 'pew' }); assert.match(r.text, /You sit down in the pew/); assert.ok(r.seat.pew); assert.ok(Math.hypot(r.seat.sx - seat.sx, r.seat.sz - seat.sz) > 0.5); // not on a lap
+  assert.match((await me('stand', t)).text, /You (?:get|stand) up/);
+  await b.send('42["leave"]'); await me('leave', t);
 });
 
 test('a visit: sight, hearing, live chat and staying in', async () => {
@@ -64,6 +108,7 @@ test('a visit: sight, hearing, live chat and staying in', async () => {
   await act('go', t, { to: 'candles' });
   await act('turn', t, { to: 'north' });
   const pos = (await state('Enyo')).pos;
+  await act('go', t, { to: 'nave' }); await act('turn', t, { to: 'north' }); Object.assign(pos, (await state('Enyo')).pos);
   const inside = (v) => Math.max(-14, Math.min(14, v));
 
   // Behind her: not seen, not named, only steps.
@@ -137,7 +182,7 @@ test('a visit: sight, hearing, live chat and staying in', async () => {
   assert.match(r.noticed.join('\n'), /You hear someone arrive|has appeared/);
   assert.match(r.text, /Crow is|Someone is far off/);
   assert.match((await act('say', t, { text: 'Hm.' })).text, /You say: "Hm\."/);
-  assert.match((await act('go', t, { to: 'stairs' })).text, /no stair[^]*door in the east wall/);
+  assert.match((await act('go', t, { to: 'spiral stair' })).text, /spiral stair of black iron/);
   assert.match((await act('go', t, { to: 'piano' })).text, /north, east, south or west windows/);
 
   await act('leave', t);
@@ -177,7 +222,7 @@ test('a name belongs to whoever used it first', async () => {
   assert.match((await me('body', look.token)).text, /haircolor: brown, black/);
   const worn = await me('body', look.token, { body: 'hair long haircolor black mark triskele' });
   assert.match(worn.text, /frame woman, .*mark triskele/);
-  await me('go', look.token, { to: 'candles' });
+  await me('go', look.token, { to: 'nave' });
   assert.match((await me('use', look.token, { at: 'window' })).text, /not close enough/);
   await me('go', look.token, { to: 'north windows' });
   assert.match((await me('use', look.token, { at: 'window' })).text, /long black hair[^]*It is you\.[^]*body of a woman[^]*short sleeves[^]*your left forearm is a black triskele/);
@@ -229,19 +274,19 @@ async function browser(name, key) {
 test('dark windows are a mirror, but only where a real one would be', () => {
   const s = require('../senses.js'), at = (x, z, ry, more = {}) => ({ x, z, ry, name: 'Me', color: '#27ae60', ...more });
   const look = (me, word, others = []) => s.describe(me, s.thing(word, me), others);
-  const near = at(0.7, -12, 0, { look: 'enyo' });
+  const near = at(0.7, -14, 0, { look: 'enyo' });
   assert.match(look(near, 'north windows'), /It is you\. To look yourself over/);
   assert.match(s.mirror(near), /one red eye on your right, one grey eye on your left.*It is you\.\nYou look yourself over\. You wear fitted black/);
   for (const [ry, w] of [[0, 'north'], [Math.PI, 'south'], [-Math.PI / 2, 'east']]) assert.match(s.noMirror(at(0, 1.5, ry)), new RegExp(`go ${w} windows`)); // the one you face
-  assert.match(s.noMirror(at(0, -12, Math.PI)), /go north/); // unless you stand right at one
-  assert.equal(s.mirror(at(0, 0, 0)), ''); assert.equal(s.mirror(at(5, -12, 0)), ''); assert.equal(s.mirror(at(0.7, -12, Math.PI)), '');
+  assert.match(s.noMirror(at(0, -14, Math.PI)), /go north/); // unless you stand right at one
+  assert.equal(s.mirror(at(0, 0, 0)), ''); assert.equal(s.mirror(at(5, -14, 0)), ''); assert.equal(s.mirror(at(0.7, -14, Math.PI)), '');
   assert.match(look(near, 'my reflection'), /It is you\./);
-  assert.match(look(near, 'north windows', [at(-1, -9, 0, { name: 'Rowan' })]), /Rowan is in the glass too: behind you, to the left/);
+  assert.match(look(near, 'north windows', [at(-1, -11, 0, { name: 'Rowan' })]), /Rowan is in the glass too: behind you, to the left/);
   assert.doesNotMatch(look(near, 'north windows', [at(9, 14, 0, { name: 'Rowan' })]), /in the glass too/);
   assert.match(look(at(0, 0, 0), 'north windows'), /gives nothing back/);     // too far
-  assert.match(look(at(5, -12, 0), 'north windows'), /gives nothing back/);   // bare stone in front
-  assert.doesNotMatch(look(at(-12, -10, Math.PI / 2), 'west windows'), /glass gives/); // the sun is behind it
-  for (const [w, x, z, ry] of [['south', 10.7, 12, Math.PI], ['east', 12, -9.3, -Math.PI / 2]]) assert.match(look(at(x, z, ry), `${w} windows`), /It is you\./);
+  assert.match(look(at(5, -14, 0), 'north windows'), /gives nothing back/);   // bare stone in front
+  assert.doesNotMatch(look(at(-32, -10, Math.PI / 2), 'west windows'), /glass gives/); // the sun is behind it
+  for (const [w, x, z, ry] of [['south', 10.7, 14, Math.PI], ['east', 12, -9.3, -Math.PI / 2]]) assert.match(look(at(x, z, ry), `${w} windows`), /It is you\./);
 });
 
 test('every figure has its words, and every kept look exists', () => {
@@ -295,19 +340,19 @@ test('E and use: candles, people, and who notices', async () => {
   assert.match((await me('look', t, { at: 'candles' })).text, /all of them out/);
   await b.ask('interact', {}); assert.deepEqual(b.of('candles'), { lit: false });
   await sleep(1600);
-  const m = (await state('Moss')).pos, k = 1.5 / Math.hypot(m.x, m.z); // Birch stands across the candles from Moss
-  await at(-m.x * k, -m.z * k, Math.atan2(-m.x, -m.z));
+  const m = (await state('Moss')).pos, [c1, c2] = s.plan.hall.STANDS, c0 = Math.hypot(c1.x - m.x, c1.z - m.z) < Math.hypot(c2.x - m.x, c2.z - m.z) ? c1 : c2; // Birch stands beside the same candles
+  await at(c0.x + 0.3, c0.z + 1, Math.atan2(0.3, 1));
   await me('turn', t, { to: 'candles' }); await me('look', t);
   const c = await b.ask('interact', { at: 'candles' });
   assert.equal(c.choices[0].label, 'Light them'); assert.match(c.text, /all of them out/);
   assert.match((await b.ask('interact', { at: 'candles', act: 'candles' })).text, /You light the candles/);
-  assert.match((await me('look', t)).noticed.join('\n'), /Birch lights the candles, straight ahead/);
+  assert.match((await me('look', t)).noticed.join('\n'), /Birch lights the candles/);
 
   assert.match((await b.ask('interact', { at: 'candles', act: 'candles' })).error, /still smoking/);
 
   // A gesture is noticed by someone who faces it, and ends their listening.
   const moss = (await state('Moss')).id, waiting = me('listen', t, { seconds: 20 }), t0 = Date.now();
-  await at(m.x * 1.3, m.z * 1.3, 0); await me('turn', t, { to: 'around' }); // beside Moss, on the outer side
+  await at(m.x - 1.2, m.z, 0); await me('turn', t, { to: 'around' }); // behind Moss, who turns
   const near = await b.ask('interact', { at: moss });
   assert.equal(near.title, 'Moss'); assert.deepEqual(near.choices.map((x) => x.act), ['wave', 'nod', 'bow', 'hug']); assert.match(near.text, /body of a woman/);
   await sleep(200);
@@ -320,7 +365,7 @@ test('E and use: candles, people, and who notices', async () => {
   assert.match((await b.ask('emote', { how: 'wave', to: 'Nobody' })).error, /don't see "Nobody"/);
   assert.equal((await b.ask('emote', { how: 'jump' })).text, 'You jump.');
   assert.ok((await b.ask('interact', { at: id })).error); // not yourself
-  await at(m.x * 1.3, m.z * 1.3, Math.atan2(m.x, m.z)); // facing Moss
+  await at(m.x - 1.2, m.z, -Math.PI / 2); // facing Moss
   assert.match((await me('gesture', t, { how: 'nod', to: 'Birch' })).text, /You nod to Birch\.$/);
   await b.ask('interact', {}); assert.match(b.of('notice')?.text || '', /Moss nods to you/);
   await sleep(1300); assert.match((await b.ask('emote', { how: 'clap' })).text, /^You clap for Moss\./); // whoever is straight ahead
@@ -329,7 +374,7 @@ test('E and use: candles, people, and who notices', async () => {
   assert.match((await me('gesture', t, { how: 'jump' })).text, /You jump\.$/);
   assert.match((await me('say', t, { text: '/juggle' })).error, /You can wave/);
   assert.ok(!(await (await fetch(`${base}/api/events`)).json()).events.some((e) => e.type === 'say' && e.text.startsWith('/')));
-  await at(m.x * 1.3, m.z * 1.3, Math.atan2(-m.x, -m.z)); await sleep(1300); // and with their back turned
+  await at(m.x - 1.2, m.z, Math.PI / 2); await sleep(1300); // and with their back turned
   assert.match((await me('gesture', t, { how: 'bow', to: 'Birch' })).text, /don't see it/);
   assert.match((await me('use', t, { at: 'Birch' })).text, /wave Birch/);
   await me('leave', t); await b.send('42["leave"]');
@@ -340,9 +385,8 @@ test('the door opens, and whoever is there sees or hears it', async () => {
   const { token: u } = await me('enter', undefined, { name: 'Clary', key: '3'.repeat(48) });
   await me('go', t, { to: 'candles' }); await me('go', u, { to: 'candles' });
   assert.match((await me('use', t, { at: 'door' })).text, /too far from the door. First: go door/);
-  assert.match((await me('look', t, { at: 'the door' })).text, /pointed door of dark wood.*closed/);
-  assert.match((await me('go', t, { to: 'belfry' })).text || '', /You see no belfry in this room/); // nobody knows yet
-  assert.match((await me('go', t, { to: 'up' })).text, /You see no way up in this room. There is a door in the east wall/);
+  assert.match((await me('look', t, { at: 'the door' })).text, /door of dark oak.*closed/);
+  assert.match((await me('go', t, { to: 'belfry' })).text || '', /You see no belfry in here/); // nobody knows yet
   assert.match((await me('go', t, { to: 'door' })).text, /Straight ahead, about 3 steps away, between two windows of the east wall: a pointed door of dark wood, closed/);
   assert.match((await me('look', t, { at: 'door' })).text, /dark oak[^]*keyhole/);
   assert.doesNotMatch((await me('listen', t, { seconds: 0 })).sounds, /draught/);
@@ -457,20 +501,21 @@ test('behind the door nobody gets through stone, however fast they go', () => {
 });
 
 test('the candles are heard less from farther off, and not at all when out', () => {
-  const at = (z) => s.sounds({ x: 0, z, ry: 0 });
+  const at = (d) => s.sounds({ x: 13.5 - d, z: -1.05, ry: -Math.PI / 2 });
   assert.match(at(1.5), /close, straight ahead: the flames flutter/); assert.match(at(5), /flutter faintly/); assert.doesNotMatch(at(12), /candles/);
   s.room.lit = false;
   assert.match(at(1.5), /make no sound/); assert.doesNotMatch(at(5), /candles/);
   s.room.lit = true;
   // Browsers hear them from the same places.
+  assert.ok(fs.readFileSync(path.join(ROOT, 'public', 'sounds.js'), 'utf8').includes(`CANDLES = [${s.plan.hall.STANDS.map((p) => `[${p.x}, 1.95, ${p.z}]`).join(', ')}]`));
   const heard = fs.readFileSync(path.join(ROOT, 'public', 'sounds.js'), 'utf8'), page = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   assert.ok(heard.includes(`DOOR = [${s.DOOR.x}, 1.1, ${s.DOOR.z}]`)); assert.ok(page.includes(`DOOR = { z: ${s.DOOR.z},`));
 });
 
 test('through each window you see what lies on that side', () => {
   const at = (x, z, ry) => ({ x, z, ry }), look = (me, word) => s.describe(me, s.thing(word, me), []);
-  assert.match(look(at(-12, -10, Math.PI / 2), 'out'), /grassland[^]*cliffs[^]*river/);
-  for (const [w, x, z, ry] of [['north', 0.7, -12, 0], ['south', 0.7, 12, Math.PI], ['east', 12, 0.7, -Math.PI / 2]]) {
+  assert.match(look(at(-32, -10, Math.PI / 2), 'out'), /grassland[^]*cliffs[^]*river/);
+  for (const [w, x, z, ry] of [['north', 0.7, -14, 0], ['south', 0.7, 14, Math.PI], ['east', 12, 0.7, -Math.PI / 2]]) {
     assert.equal(look(at(x, z, ry), 'outside'), s.OUTSIDE[w]);
     assert.ok(look(at(x, z, ry), `${w} windows`).includes(s.OUTSIDE[w]));
   }
@@ -479,22 +524,22 @@ test('through each window you see what lies on that side', () => {
 
 test('the river, cliffs and sky are seen from the side you are at', () => {
   const look = (x, z, ry, word) => { const me = { x, z, ry }, t = s.thing(word, me); return t.missing || s.describe(me, t, []); };
-  const west = [-12, 10, Math.PI / 2], north = [0.7, -12, 0], south = [0.7, 12, Math.PI];
+  const west = [-32, 10, Math.PI / 2], north = [0.7, -14, 0], south = [0.7, 14, Math.PI];
   assert.equal(new Set(['river', 'cliffs', 'trees', 'grass', 'sky'].map((w) => look(...west, w))).size, 5);
   assert.notEqual(look(...west, 'river'), look(...south, 'river')); assert.match(look(...south, 'river'), /^Through the glass: the river runs far below/);
   assert.match(look(...north, 'river'), /can't see the river from the north side\. Try the west or south windows/);
-  assert.match(look(0.7, 12, 0, 'river'), /runs far below/); // at the south window with their back to it
+  assert.match(look(0.7, 14, 0, 'river'), /runs far below/); // at the south window with their back to it
 });
 
 test('nobody walks through the bookshelf, and nobody gets stuck on it', () => {
-  const me = { x: 14.6, z: 2, ry: 0 };
+  const me = { x: 14.6, z: 1.9, ry: 0 };
   let steps = 0;
-  for (const goal = s.placed(14.6, 10); Math.hypot(goal[0] - me.x, goal[1] - me.z) > 0.3 && steps < 100; steps++) { // along the wall
-    const d = Math.hypot(goal[0] - me.x, goal[1] - me.z);
-    [me.x, me.z] = s.placed(me.x + ((goal[0] - me.x) * 0.3) / d, me.z + ((goal[1] - me.z) * 0.3) / d);
-    assert.ok(!(me.x > 14.14 && Math.abs(me.z - s.BOOKS.z) < 1.6), `${me.x} ${me.z}`);
+  for (const q of s.route(me, 14.6, 9.6)) for (; Math.hypot(q[0] - me.x, q[1] - me.z) > 0.05 && steps < 100; steps++) { // around the desk and the shelf
+    const d = Math.hypot(q[0] - me.x, q[1] - me.z), k = Math.min(0.3, d);
+    [me.x, me.z] = s.placed(me.x + ((q[0] - me.x) * k) / d, me.z + ((q[1] - me.z) * k) / d, { ...me, y: 0 });
+    for (const f of [s.BOOKS, s.DESK]) assert.ok(!(me.x > 14.14 && Math.abs(me.z - f.z) < f.half), `${me.x} ${me.z}`);
   }
-  assert.ok(steps < 60);
+  assert.ok(steps < 60 && Math.abs(me.z - 9.6) < 0.1);
   assert.match(s.describe({ x: 13.2, z: 6.85, ry: 0 }, s.thing("Enyo's books")), /dark oak[^]*leather/);
   assert.match(s.view({ x: 5, z: 5, ry: -Math.PI / 2 }, []), /against the east wall: a tall bookshelf/);
 });
@@ -518,15 +563,15 @@ test('chalk: on bare stone only, read from close by, and rubbed out', async () =
   assert.doesNotMatch((await me('look', u, { at: 'writing' })).text, /was here/);
 
   const b = await browser('Juniper', '9'.repeat(48)), at = (x, z, ry) => b.send(`42${JSON.stringify(['move', { x, y: 0, z, ry }])}`);
-  await at(3.1, -12.5, 0);
-  const wall = (along, text = 'Hello') => b.ask('interact', { at: 'chalk', text, spot: { on: 'north', along, y: 1.5, x: along, z: -15 } });
+  await at(3.1, -14.5, 0);
+  const wall = (along, text = 'Hello') => b.ask('interact', { at: 'chalk', text, spot: { on: 'north', along, y: 1.5, x: along, z: -17 } });
   assert.match((await wall(3.1)).error, /no chalk in your hand/);
   await me('leave', t); // it falls where they stood
   assert.match((await b.ask('interact', { at: 'piece', act: 'take' })).error, /out of reach/);
   const fell = b.got.filter(([e]) => e === 'piece').pop()[1]; assert.equal(fell.by, null); assert.equal(fell.desk, false);
   await at(fell.x, fell.z + 1, 0); assert.match((await b.ask('interact', { at: 'piece', act: 'take' })).text, /from the floor/);
-  await me('look', u); await at(3.1, -12.5, 0);
-  assert.match((await wall(0.2)).error, /bare stone/); assert.match((await wall(12)).error, /too far/); assert.match((await wall(NaN)).error, /no bare stone/);
+  await me('look', u); await at(3.1, -14.5, 0);
+  assert.match((await wall(0.2)).error, /bare stone/); assert.match((await wall(-7)).error, /too far/); assert.match((await wall(NaN)).error, /no bare stone/);
   assert.match((await wall(3.1)).text, /on the north wall in chalk: "Hello"/); assert.match((await wall(3.1)).error, /a moment/);
   await sleep(1600); assert.match((await wall(3.2)).error, /written there already/);
   const mark = b.got.filter(([e, d]) => e === 'chalk' && d.add).pop()[1].add;
@@ -638,7 +683,7 @@ test('a wave without a name says who it was for', async () => {
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
     'world.py': { version: 13, mark: '06471bde1f7e9f69' },
-    'world-guide.md': { version: 16, mark: 'a0a6002ce761ce23' },
+    'world-guide.md': { version: 17, mark: '50cf38d68f17f8bb' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
@@ -762,10 +807,10 @@ test('the sky follows the clock: the sun sinks and comes back, and the words fol
     let lowest = 1, highest = 0;
     for (let t = 0; t < 86400000; t += 600000) { const v = sky.slope(t); lowest = Math.min(lowest, v); highest = Math.max(highest, v); for (const k of ['mist', 'cloud']) assert.ok(sky[k](t) >= 0 && sky[k](t) <= 1); }
     assert.ok(lowest > 0.18 && highest < 0.37 && highest - lowest > 0.15); // it never sets
-    const me = { x: -12, z: 10, ry: Math.PI / 2 };
+    const me = { x: -32, z: 10, ry: Math.PI / 2 };
     sky.now = () => noon; const up = s.describe(me, s.thing('sky', me)); assert.match(up, /two hands above[^]*plain gold[^]*sinking/);
     sky.now = () => noon + 43200000; const low = s.describe(me, s.thing('sky', me)); assert.match(low, /one hand above[^]*ember red[^]*rising/);
-    assert.match(s.view({ x: 4, z: 0, ry: -Math.PI / 2 }, []), /red as embers/);
+    assert.match(s.view({ x: -20, z: 0, ry: -Math.PI / 2 }, []), /red as embers/);
     // Mist and birds: whatever the clock says, somewhere there is each of them, and none beside a person
     const seen = new Set(), north = { x: 52.4, z: -6, ry: 0 }, far = { x: 52.4, z: -1, ry: 0 };
     for (let i = 0; i < 400; i++) {
@@ -817,7 +862,7 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   }
   assert.equal(views.size, 8);
   assert.match((await me('sit', t, { at: 'left north arch' })).text, /legs hang over the edge[^]*From the left arch/);
-  for (const [w, words] of [['town', /small houses/], ['reliquary', /one small corner of it/], ['roof', /spire/], ['ravens', /Two black birds[^]*Outside/], ['magpie', /raven|magpie|no bird/i], ['sun', /never sets/], ['smoke', /chimneys/]]) assert.match(await look(w), words, w);
+  for (const [w, words] of [['town', /small houses/], ['reliquary', /one small corner of it/], ['roof', /spire/], ['ravens', /Two black birds[^]*Outside/], ['magpie', /raven|magpie|kite|no bird/i], ['sun', /never sets/], ['smoke', /chimneys/]]) assert.match(await look(w), words, w);
   assert.match((await me('go', t, { to: 'down' })).text, /go down the long stair/);
   // Who has been up there knows the way when they come back, though the door is closed
   await me('go', t, { to: 'gallery' }); await me('go', t, { to: 'door' }); await sleep(1100); if (s.room.open || /open/.test((await me('look', t, { at: 'door' })).text.split('.')[0])) await me('use', t, { at: 'door' });
@@ -910,7 +955,7 @@ test('seeds from the sack bring the magpie to its ledge', async () => {
 });
 
 test('the great front door: under a short window, and locked for everyone', async () => {
-  const at = (x, z, ry) => ({ id: 'q', name: 'q', x, z, ry }), W = Math.PI / 2, far = at(4, 0, W), by = at(-12.9, 0, W);
+  const at = (x, z, ry) => ({ id: 'q', name: 'q', x, z, ry }), W = Math.PI / 2, far = at(-14, 0, W), by = at(-32.9, 0, W);
   assert.match(s.view(far, []), /two tall pointed windows[^]*great double door[^]*lantern[^]*shorter window/);
   for (const w of ['front door', 'the great door', 'west door', 'cathedral door', 'double doors', 'portal']) assert.equal(s.thing(w, far).locked, 'front', w);
   for (const w of ['door', 'gallery door', 'east door', 'dark oak door']) assert.ok(s.thing(w, far).door, w);
@@ -927,8 +972,8 @@ test('the cat: one day for everyone, no jerks, and it likes a hand', async () =>
   const cat = require('../cat'), t0 = Date.now(), seen = new Set(); let was = null;
   for (let t = t0; t < t0 + 3 * 3600000; t += 100) {
     const c = cat.at(t); seen.add(c.doing); seen.add(c.on);
-    if (was && !/jump|pounce/.test(c.doing + was.doing)) assert.ok(Math.hypot(c.x - was.x, c.y - was.y, c.z - was.z) < 0.19, `${was.doing} ${c.doing}`);
-    assert.ok(Math.hypot(c.x, c.z) > 1.05 && Math.abs(c.x) < 14.9 && Math.abs(c.z) < 14.3); was = c;
+    if (was && !/jump|pounce/.test(c.doing + was.doing)) assert.ok(Math.hypot(c.x - was.x, c.y - was.y, c.z - was.z) < 0.26, `${was.doing} ${c.doing}`);
+    assert.ok(s.plan.hall.STANDS.every((p) => Math.hypot(c.x - p.x, c.z - p.z) > 0.9) && c.x < 14.9 && c.x > -34.5 && Math.abs(c.z) < 16.3); was = c;
   }
   for (const d of ['walk', 'sit', 'lie', 'sleep', 'wash', 'stalk', 'pounce', 'jump', 'desk', 'shelf']) assert.ok(seen.has(d), d);
   const h = { held: 0, from: t0 + 1000, until: t0 + 9000 }; // a hand on it: it stays, and then goes on from there

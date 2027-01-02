@@ -1,22 +1,23 @@
 // The cat of the gallery, worked out from the clock alone, like the sky: where it is, and what it is doing there. The server
 // uses this file and hands the same one to browsers (as /cat.js), so that people and nems always share one cat.
 // Only a hand that strokes it can hold up its day: `held` tells how much (residents.js).
+const hall = require('./hall');
 const SPELL = 50000, ROUND = 20; // a walk and whatever comes after it; and in every round it goes up onto the bookshelf once
-const CALM = 0.8, BRISK = 1.7;   // how fast it walks, in units a second
+const CALM = 0.8, BRISK = 1.7, TROT = 2.5; // how fast it walks, in units a second
 function chance(n) { let h = Math.imul(n ^ 0x3c6ef372, 0x2545f491); h ^= h >>> 15; h = Math.imul(h, 0x9e3779b1); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }
 
 // Where it likes to be on the floor, what it looks at from there, and what it does.
 const SPOTS = [
-  { x: 2.6, z: -2.5, look: [-15, 0], acts: ['lie', 'sleep', 'wash', 'sleep'] },       // pools of colored light
-  { x: 3.4, z: 7.4, look: [-15, 10], acts: ['sleep', 'lie', 'wash'] },
-  { x: -2.4, z: -11.7, look: [-15, -10], acts: ['lie', 'pounce', 'sleep'] },
-  { x: 1.25, z: 1.15, look: [0, 0], acts: ['lie', 'wash', 'sit'] },                   // by the candles
-  { x: -1.3, z: 1.2, look: [0, 0], acts: ['sit', 'lie', 'wash'] },
+  { x: -8.6, z: -4.2, look: [-35, 0], acts: ['lie', 'sleep', 'wash', 'sleep'] },       // pools of colored light
+  { x: -4.4, z: 5.6, look: [-35, 10], acts: ['sleep', 'lie', 'wash'] },
+  { x: -12.4, z: -10.6, look: [-35, -10], acts: ['lie', 'pounce', 'sleep'] },
+  { x: 12.2, z: -4.7, look: [13.5, -5.35], acts: ['lie', 'wash', 'sit'] },                   // by the candles
+  { x: 12.1, z: -0.6, look: [13.5, -1.05], acts: ['sit', 'lie', 'wash'] },
   { x: 13.5, z: -2.3, look: [15, -3.2], acts: ['sit', 'wash'] },                      // at the door, waiting for somebody to open it
   { x: 13.6, z: 8.6, look: [0, 4], acts: ['wash', 'pounce', 'sit'] },                 // by the bookshelf
-  { x: -12.9, z: 1.4, look: [-15, 0], acts: ['sit', 'sit', 'wash'] },                 // before the front door, which is shut
-  { x: -6.5, z: -13, look: [-6.5, 0], acts: ['pounce', 'wash', 'lie'] },
-  { x: 5.5, z: 12.9, look: [5, 0], acts: ['pounce', 'sit', 'wash'] },
+  { x: -32.9, z: 1.4, look: [-35, 0], acts: ['sit', 'sit', 'lie'] },                   // before the front door, which is shut
+  { x: -6.5, z: -14.6, look: [-6.5, 0], acts: ['pounce', 'wash', 'lie'] },
+  { x: 5.5, z: 14.4, look: [5, 0], acts: ['pounce', 'sit', 'wash'] },
   { x: 8.3, z: -8.2, look: [2, -4], acts: ['pounce', 'pounce', 'lie'] },
   { x: -7.5, z: 6.2, look: [0, 2], acts: ['pounce', 'wash', 'sit'] },
 ];
@@ -46,18 +47,16 @@ function day(k) {
   const was = end(k - 1), p = spot(k), out = [];
   let here = was.high === 'shelf' ? { ...TOP, ry: INTO } : was.high === 'desk' ? { ...BOOK, ry: INTO } : { x: was.x, y: 0, z: was.z, ry: was.ry };
   const add = (doing, s, to = here, more = {}) => { out.push({ doing, ms: s * 1000, a: here, b: { ...here, ...to }, on: here.y > 2 ? 'shelf' : here.y > 0.5 ? 'desk' : 'floor', ...more }); here = { ...here, ...to }; };
-  const walk = (x, z) => {
+  const walk = (x, z, all = 0) => { // all: how long the whole way is
     const d = Math.hypot(x - here.x, z - here.z);
     if (d < 0.05) return;
-    const speed = d > 9 ? BRISK : CALM, ry = facing(here, { x, z });
+    const speed = Math.max(d, all) > 24 ? TROT : Math.max(d, all) > 9 ? BRISK : CALM, ry = facing(here, { x, z });
     here = { ...here, ry };
     add('walk', d / speed, { x, z, ry }, { speed });
   };
-  const go = (x, z) => { // over the floor, around the candles
-    const dx = x - here.x, dz = z - here.z, l = dx * dx + dz * dz, t = l ? -(here.x * dx + here.z * dz) / l : 0;
-    const n = [here.x + dx * t, here.z + dz * t], gap = Math.hypot(...n);
-    if (t > 0 && t < 1 && gap < 1.15) { const o = gap > 0.01 ? [n[0] / gap, n[1] / gap] : [-dz / Math.sqrt(l), dx / Math.sqrt(l)]; walk(o[0] * 1.6, o[1] * 1.6); }
-    walk(x, z);
+  const go = (x, z) => { // over the floor, around the pews, the pillars and the candles
+    const points = hall.route({ x: here.x, z: here.z, y: 0 }, { x, z, y: 0 }), all = points.reduce((n, p, i) => n + Math.hypot(p[0] - (i ? points[i - 1][0] : here.x), p[1] - (i ? points[i - 1][1] : here.z)), 0);
+    for (const p of points) walk(...p, all);
   };
   const jump = (to, high, s) => { here = { ...here, ry: facing(here, to) }; add('ready', 1.1); add('jump', s, { ...to, ry: here.ry }, { high }); add('stand', 0.5); };
   const moves = !(p.high && p.high === was.high);

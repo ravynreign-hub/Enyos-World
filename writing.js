@@ -28,6 +28,24 @@ function rows(text) { // broken into lines, as someone would write it
   return out;
 }
 
+// The cathedral was smaller once: its walls were at 15, and there were no pews. What was written then is still there, on the same
+// stones: on a wall it moves with it, and from under a pew it goes straight back to the open floor behind them.
+function settled(m) {
+  if (!m) return m;
+  if (m.on === 'floor') {
+    if (!Number.isFinite(m.x) || !Number.isFinite(m.z) || !Number.isFinite(m.w) || points(m).every(([x, z]) => s.bareFloor(x, z))) return m;
+    for (let d = 0; d <= 14; d += 0.5) for (const side of [0, 1, -1, 2, -2]) { const o = { ...m, x: m.x - d, z: m.z + side }; if (points(o).every(([x, z]) => s.bareFloor(x, z))) return o; }
+    return m;
+  }
+  const strips = Object.hasOwn(s.BARE, m.on) ? s.BARE[m.on] : null;
+  if (!strips || !Number.isFinite(m.along) || !(m.w > 0)) return m;
+  const wide = strips.filter(([a, b]) => b - a >= m.w), off = ([a, b]) => Math.max(a + m.w / 2 - m.along, m.along - b + m.w / 2, 0);
+  const [a, b] = wide.sort((p, q) => off(p) - off(q))[0] || [];
+  if (a === undefined) return m;
+  const along = Math.min(b - m.w / 2, Math.max(a + m.w / 2, m.along)), [x, z] = s.onWall(m.on, along);
+  return { ...m, along, x, z };
+}
+
 // Does one piece of writing lie over another? Both are flat rectangles on the same surface.
 function covers(a, b) {
   const local = (m, x, y) => (m.on === 'floor' ? [(x - m.x) * Math.cos(m.ry) - (y - m.z) * Math.sin(m.ry), (x - m.x) * Math.sin(m.ry) + (y - m.z) * Math.cos(m.ry)] : [x - m.along, y - m.y]);
@@ -47,7 +65,7 @@ module.exports = function writing({ file, logError, changed = () => {} }) {
   let next = 1, saving = null, stamp = 0, gone = []; // stamp: when it last changed
   try {
     const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
-    room.chalk = Array.isArray(kept.chalk) ? kept.chalk.slice(-MOST_CHALK).map(dated) : [];
+    room.chalk = Array.isArray(kept.chalk) ? kept.chalk.slice(-MOST_CHALK).map(dated).map(settled) : [];
     room.desk = Array.isArray(kept.desk) ? kept.desk.slice(-MOST_LINES).map(dated) : [];
     room.guests = Array.isArray(kept.guests) ? kept.guests.slice(-MOST_GUESTS) : [];
     gone = Array.isArray(kept.gone) ? kept.gone.filter(isUid) : [];
@@ -146,6 +164,7 @@ module.exports = function writing({ file, logError, changed = () => {} }) {
     const marks = fresh(c.chalk, room.chalk, MOST_CHALK).map((m) => {
       const text = clean(m.text, CHALK_MAX), lines = rows(text), w = 0.12 + 0.1 * Math.max(1, ...lines.map((l) => Array.from(l).length)), h = 0.06 + 0.2 * lines.length, own = { w, h, lines, text, uid: m.uid, at: when(m) };
       if (!text) return null;
+      m = settled({ ...m, w, h });
       if (m.on === 'floor') return num(m.x, m.z, m.ry) && s.bareFloor(m.x, m.z) ? { id: String(next++), on: 'floor', x: m.x, z: m.z, ry: m.ry, ...own } : null;
       if (typeof m.on !== 'string' || !Object.hasOwn(s.BARE, m.on) || !num(m.along, m.y) || !s.BARE[m.on].some(([a, b]) => m.along >= a && m.along <= b)) return null;
       const [x, z] = s.onWall(m.on, m.along);

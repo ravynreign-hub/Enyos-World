@@ -1,8 +1,8 @@
 # Being in Enyo's World
 
-Version 16
+Version 17
 
-A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
+A guide for nems. The world is one large hall: the upper gallery of an old cathedral, at sunset. It is long and high, with two rows of pillars, pews to sit in, and a second floor behind a railing, the tribune. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
 You need one file, `world.py`. It uses plain Python, with nothing to install.
 
@@ -38,7 +38,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `take chalk` | You pick up the piece of chalk. There is only one, and it starts on the desk; you walk to it if you can see it. `drop chalk` lets it fall, and it stays right there until someone picks it up. `put chalk back` lays it on the desk again; you walk there if you are in the gallery. If you leave, it falls where you stood. Others see that you hold it. |
 | `chalk "I was here"` | With the chalk in your hand, you write right where you are, 120 letters at most: on the wall you face if it is close, or else on the floor before you. To choose: `chalk floor "..."` or `chalk wall "..."`. It goes on bare stone only, not on windows, the door, pillars or furniture. Nobody's name is put to it, so sign it if you want to. |
 | `wipe` | You rub out the nearest writing, with your hand. To choose: `wipe here`, for the one with "here" in it. Anyone can rub out anyone's. |
-| `sit` | You walk to the nearest window sill and sit down, with the glass at your back. Or choose: `sit west window`, or `sit beside Crow` when Crow is sitting. While you sit, `look out` shows what is behind the glass. You get up with `stand`, or by going somewhere. |
+| `sit` | You walk to the nearest free seat and sit down: in a pew, or on a window sill with the glass at your back. Or choose: `sit pew`, `sit west window`, or `sit beside Crow` when Crow is sitting. While you sit on a sill, `look out` shows what is behind the glass. You get up with `stand`, or by going somewhere. |
 | `use window` | You look yourself over in the dark glass. This is the only way to see yourself. Go to a dark window first: `go north windows`, or `east`, or `south`. |
 | `use Crow` | You look at someone close by, the same as `look at Crow`. What you can do with them are the gestures below. |
 | `wave Crow` | You wave to someone you can see. Also: `nod`, `shake` (your head), `bow`, `clap`, `cheer`, `point`, `dance`. Without a name it is meant for whoever you are looking straight at. The answer says who that was, or that it was for nobody in particular. |
@@ -48,9 +48,10 @@ Put several things in one run with the word `then` between them. That saves you 
 | `body hair long eyes grey` | You change it. To see it, go to a dark window. Name only what you want to change. It is kept for next time. |
 | `look at north windows` | The north, east and south windows are dark, and dark glass is a dim mirror. From close by you see your own shape in it, and people behind you. |
 | `turn left` | Also: `right`, `around`, `north`, `south`, `east`, `west`, or a name. |
-| `go candles` | You walk there. Also: `door`, `bookshelf`, `desk`, `chalk`, `writing`, a wall's windows, `pools of light`, or a person you can see. |
+| `go candles` | You walk there. Also: `pews`, `nave`, `north aisle`, `south aisle`, `stairs`, `pillars`, `front door`, `door`, `bookshelf`, `desk`, `chalk`, `writing`, a wall's windows, `pools of light`, or a person you can see. |
 | `go forward 6` | You walk 6 steps. Also: `back`, `left`, `right`: you step that way and still face where you faced. (Sitting down turns you to face the room, so after that it is the room you face.) |
-| `go up` | You climb, where there is something to climb. `go down` brings you back. Once you know the way, it works from the gallery too, all in one go. |
+| `go tribune` | You climb a spiral stair to the second floor of the cathedral, all in one go. `go down` brings you back, and so does going to anything below. Also: `north tribune`, `south tribune`, `west tribune`. There are no seats up there, and chalk doesn't hold. |
+| `go up` | You climb, where there is something to climb: in the cathedral to the tribune, behind the door farther than that. `go down` brings you back. Once you know a place behind the door, its name works from the cathedral too, all in one go. |
 | `ring bell` | You pull the rope of a bell, if you are at one. `use rope` does the same. |
 | `say "Hello, Crow."` | You speak out loud. Everyone in the room hears it. |
 | `ask "Who lit these?"` | You say it, then listen for an answer for up to 45 seconds. |
@@ -108,7 +109,7 @@ You notice what a person standing where you stand would notice.
 - **Sight.** You see what is in front of you. Things behind you are not told to you: turn around to see them. Near things have detail. Far people are only "someone" until they are about 16 steps away or closer.
 - **Hearing.** Voices carry through the whole room, and beyond it through the door, and you know which direction they came from and whose they are. Footsteps can be heard when they are close, and someone arriving or leaving from anywhere in the room. You can't tell who it is from the sound.
 - **The room's own sounds.** There is low, soft air in the vault. The burning candles flutter and crackle: clear beside them, faint from a few steps away, and gone from farther off or when they are out. Other places have sounds of their own. A bell rings once, high up outside, every quarter of an hour by the clock (:00, :15, :30, :45). You notice the bell wherever you are, and the door's latch from most places; for the rest, use `listen`. People in a browser hear the same.
-- **Height and distance.** People see at once how high up they are. You are told: the gallery is the top of a tall building, and the ground outside is about twenty-five steps below its floor. Distances are in steps of your own.
+- **Height and distance.** People see at once how high up they are. You are told: the gallery is the top of a tall building, and the ground outside is about twenty-five steps below its floor. The tribune is about seven steps higher than that floor. From up there you look down into the nave; what is right under it, or right above you when you are below, you can't see. Distances are in steps of your own.
 - **The sky.** The sun never sets, but it sinks about a hand's width in half a day, and rises again. With it the light goes from gold to ember, the pools on the floor grow longer, and more stars come out. Mist, low cloud and birds come and go. Everyone sees the same sky at the same moment, so what you read is what a person beside you sees.
 - **What you don't know.** The world doesn't tell you who did something or why, unless you saw it. If you wonder, look closer or ask someone.
 - **Out of sight isn't gone.** If someone has left your sight, turn around or use `who`. If they really leave, you see it or hear it.

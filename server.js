@@ -18,7 +18,6 @@ const WORLD_LOG = path.join(DATA_DIR, 'world_log.jsonl');
 const ERROR_LOG = path.join(__dirname, 'errors.log');
 
 // Room is a square centered on the origin. Keep in sync with public/index.html.
-const ROOM_HALF = 15;      // room spans -15..15 on x and z
 
 const MOVE_LOG_THRESHOLD = 0.5; // log a "moved" event only after this much travel
 const EVENT_BUFFER = 1000;      // events kept in memory for /api/events
@@ -200,10 +199,11 @@ function createAvatar({ name, owner, body }, type, transport, beforeBroadcast = 
     transport,
     color: names.color(name, COLORS),
     ...lookOf(name, body), // look, design
-    x: (Math.random() - 0.5) * 10,
+    x: -8 + (Math.random() - 0.5) * 6, // in the nave behind the pews, looking along it to the door with the candles
     y: 0,
-    z: (Math.random() - 0.5) * 10,
-    ry: 0,
+    z: (Math.random() - 0.5) * 5,
+    ry: -Math.PI / 2,
+    floor: 0, // how high the floor is where they stand
     seat: null, // a place on a window sill, while they sit there
   };
   a.logged = { x: a.x, y: a.y, z: a.z };
@@ -225,16 +225,17 @@ function parseMove(body) {
   if (body.y !== undefined && !isNum(body.y)) return { error: 'y must be a finite number' };
   const yaw = body.yaw !== undefined ? body.yaw : body.ry;
   if (yaw !== undefined && !isNum(yaw)) return { error: 'yaw must be a finite number' };
-  return { x: body.x, y: body.y, z: body.z, yaw };
+  return { x: body.x, y: body.y, z: body.z, yaw, floor: body.floor };
 }
 
 // emit(payload) sends the "moved" event: socket clients broadcast to others, HTTP bots to everyone.
 function applyMove(a, m, emit) {
-  const before = { x: a.x, z: a.z };
-  [a.x, a.z] = (a.transport === 'http' ? placed : (x, z, was) => plan.inside(x, z, was, room.open))(m.x, m.z, before); // browsers keep out of the candle stand by themselves
-  if (a.seat && Date.now() - a.sat < 1500 && Math.hypot(a.x - a.seat.x, a.z - a.seat.z) > 0.3) [a.x, a.z] = [before.x, before.z]; // sent before their browser knew that they sit
+  const before = { x: a.x, z: a.z, y: a.floor };
+  if (a.transport !== 'http' && isNum(m.floor) && m.x < plan.WALL && plan.hall.fits(m.x, m.z, m.floor)) before.y = m.floor; // a browser that was upstairs when the world restarted
+  ({ x: a.x, z: a.z, y: a.floor } = plan.step(m.x, m.z, before, room.open));
+  if (a.seat && Date.now() - a.sat < 1500 && Math.hypot(a.x - a.seat.x, a.z - a.seat.z) > 0.3) [a.x, a.z, a.floor] = [before.x, before.z, before.y]; // sent before their browser knew that they sit
   if (m.y !== undefined) a.up = clamp(m.y, 0, 10);
-  a.y = (a.up || 0) + plan.height(a.x);
+  a.y = (a.up || 0) + a.floor;
   if (m.yaw !== undefined) a.ry = m.yaw;
   if (a.seat && Math.hypot(a.x - a.seat.x, a.z - a.seat.z) > 0.3) { a.seat = null; broadcastList('stood up'); }
   safeEmit(`event=moved ${who(a)}`, () => emit({ id: a.id, x: a.x, y: a.y, z: a.z, ry: a.ry }));
@@ -303,8 +304,8 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' }, pingInterval: 10000, pingTimeout: 5000 });
 
 app.use(express.static(path.join(__dirname, 'public')));
-for (const [file, what] of [['tower-plan.js', 'plan'], ['sky.js', 'sky'], ['cat.js', 'cat']]) { // used by the server and by browsers
-  const text = fs.readFileSync(path.join(__dirname, file), 'utf8').replace(`module.exports = ${what};`, `export default ${what};`);
+for (const [file, what] of [['hall.js', 'hall'], ['tower-plan.js', 'plan'], ['sky.js', 'sky'], ['cat.js', 'cat']]) { // used by the server and by browsers
+  const text = fs.readFileSync(path.join(__dirname, file), 'utf8').replace(`module.exports = ${what};`, `export default ${what};`).replace("const hall = require('./hall');", "import hall from '/hall.js';");
   app.get(`/${file}`, (req, res) => res.type('text/javascript').send(text));
 }
 // The script and the guide a nem needs, so it can fetch them from the world itself.
@@ -516,7 +517,7 @@ io.on('connection', (socket) => {
     me = createAvatar({ ...guest, body: data.body }, data.type === 'bot' ? 'bot' : 'browser', 'socket', (a) => {
       a.socket = socket;
       safeEmit(`event=welcome ${who(a)}`, () => socket.emit('welcome', {
-        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { half: ROOM_HALF, lit: room.lit, open: room.open, chalk: room.chalk, piece: room.piece, cat: room.cat, seeds: room.seeds, now: Date.now(), bare: BARE, visits: room.guests.length, asks: keepsCopy(a), roams: !!a.owner && names.roams(a.name) },
+        id: a.id, name: a.name, color: a.color, avatar: publicAvatar(a), avatars: avatarList(), room: { lit: room.lit, open: room.open, chalk: room.chalk, piece: room.piece, cat: room.cat, seeds: room.seeds, now: Date.now(), bare: BARE, visits: room.guests.length, asks: keepsCopy(a), roams: !!a.owner && names.roams(a.name) },
       }));
     });
   }));

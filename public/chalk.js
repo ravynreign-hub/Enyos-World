@@ -77,9 +77,9 @@ export function stoneAhead(eye, dir, bare, most = 3.2) {
   let best = null;
   const hit = (t, spot) => { if (t > 0 && (!best || t < best.t)) best = { t, ...spot(eye.x + dir.x * t, eye.y + dir.y * t, eye.z + dir.z * t) }; };
   if (dir.y < -0.05) hit(-eye.y / dir.y, (x, y, z) => ({ on: 'floor', x, z }));
-  if (dir.z < 0) hit((-15 - eye.z) / dir.z, (x, y) => ({ on: 'north', along: x, y, x, z: -15 }));
-  if (dir.z > 0) hit((15 - eye.z) / dir.z, (x, y) => ({ on: 'south', along: x, y, x, z: 15 }));
-  if (dir.x < 0) hit((-15 - eye.x) / dir.x, (x, y, z) => ({ on: 'west', along: z, y, x: -15, z }));
+  if (dir.z < 0) hit((-17 - eye.z) / dir.z, (x, y) => ({ on: 'north', along: x, y, x, z: -17 })); // where the walls are: hall.js
+  if (dir.z > 0) hit((17 - eye.z) / dir.z, (x, y) => ({ on: 'south', along: x, y, x, z: 17 }));
+  if (dir.x < 0) hit((-35 - eye.x) / dir.x, (x, y, z) => ({ on: 'west', along: z, y, x: -35, z }));
   if (dir.x > 0) hit((15 - eye.x) / dir.x, (x, y, z) => ({ on: 'east', along: z, y, x: 15, z }));
   if (!best || best.t > most) return null;
   if (best.on !== 'floor' && !(best.y > 0.42 && best.y < 2.4 && (bare?.[best.on] || []).some(([a, b]) => best.along > a && best.along < b))) return null;

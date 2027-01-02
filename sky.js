@@ -20,7 +20,7 @@ const ARCH = { x: 52.4 - 2.2, y: 21.95, z: -3.2 - 3.93 }; // the outer edge of t
 const ledge = (nx, nz, along, bird) => ({ x: 52.4 + (nx ? nx * 3.93 : along), y: 21.95, z: -3.2 + (nz ? nz * 3.93 : along), nx, nz, along, bird });
 const LEDGES = { 'north left': ledge(0, -1, -2.2, 0), 'north right': ledge(0, -1, 2.2, 0), 'east left': ledge(1, 0, -2.2, 0), 'west right': ledge(-1, 0, -2.6, 0),
   'south left': ledge(0, 1, 1.65, 1), 'south right': ledge(0, 1, -1.65, 1), 'east right': ledge(1, 0, 1.65, 1), 'west left': ledge(-1, 0, 2.5, 1) }; // it is big, and needs the middle of the arch
-const PERCH = { ...LEDGES, arch: ARCH, ridge: { x: 9, y: 28.62, z: 0 }, pinnacle: { x: 15.9, y: 23.12, z: 15.9 } };
+const PERCH = { ...LEDGES, arch: ARCH, ridge: { x: 9, y: 29.62, z: 0 }, pinnacle: { x: 15.9, y: 23.12, z: 17.9 } };
 const HABITS = [['gone', 'arch', 'circling', 'ridge', 'arch', 'circling'], ['gone', 'pinnacle', 'circling', 'gone', 'pinnacle', 'ridge']];
 const SHY = 2.6, SOON = 6000; // nobody comes closer than this, unless there is something to eat: then it stays, whoever stands there. So long it waits before it dares
 function chance(n) { let h = Math.imul(n ^ 0x5bd1e995, 0x2545f491); h ^= h >>> 15; h = Math.imul(h, 0x9e3779b1); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }

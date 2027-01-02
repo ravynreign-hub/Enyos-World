@@ -2,7 +2,7 @@
 
 A single room you can walk around in first person: the upper gallery of a gothic cathedral in permanent twilight. Every connected client, browser or bot, shows up as a colored capsule with a floating name label, and anyone can talk in the chat.
 
-The room has a ribbed vault (3×3 pointed groin-vault bays with gilded bosses), tall ashlar walls, and twelve lancet windows of muted stained glass. The low sun sits beyond the west wall. Its light comes through the west windows as long, colored pools on the flagstone floor, with faint shafts of dusty haze. The windows in the other three walls are dark, come down almost to the floor, and reflect whoever stands before them. A candle stand in the center gives the room's only other warm light. Everything is generated in code: the stone and glass patterns are drawn on canvases at load time, and nothing else is downloaded except Three.js itself.
+The room is a nave, 50 m long and 25 m wide, between two rows of pillars with pointed arches, and a lower aisle on each side. Over the aisles and the western end runs the tribune, a second floor behind a stone railing; a spiral stair goes up to it at the eastern end of each aisle. Over it all is a ribbed vault, 21 m high. There are lancet windows of muted stained glass on every side, three rows of pews on both sides of a middle way, and a stand of candles on each side of the gallery door. How big everything is and where it stands is in `hall.js`, which the server and the browser both use (also for walking, stairs and finding a way); `public/nave.js` draws it. The low sun sits beyond the west wall. Its light comes through the west windows as long, colored pools on the flagstone floor, with faint shafts of dusty haze. The windows in the other three walls are dark, come down almost to the floor, and reflect whoever stands before them. The candles on both sides of the gallery door give the room's only other strong light; a few lights without shadows stand in for what the glass and the floor throw back. Everything is generated in code: the stone and glass patterns are drawn on canvases at load time, and nothing else is downloaded except Three.js itself.
 
 | File | What it is |
 |---|---|
@@ -58,7 +58,7 @@ The figures of Crow and Enyo-Rhian are made the same way: `art/people.py` (add `
 
 `sky.js` is one clock for all of it: how high the sun stands (highest at 19:00 UTC, lowest twelve hours later; it never sets), the mist, the low cloud, and where the magpie and the kite are. The server and the browsers use the same file, so everyone has the same sky.
 
-The candle stand is a record: seven old stubs, and a taller candle for each of the last eight people who came in. Only marks of their names are kept, not the names.
+The candle stands are a record (both show the same): seven old stubs, and a taller candle for each of the last eight people who came in. Only marks of their names are kept, not the names.
 
 Emotes: hold **Q**, point at one with the mouse and let go, or type `/wave` in the chat. `/wave Crow` is meant for Crow; without a name it is for whoever you look straight at. `/help` lists them. To add one, give it words in `EMOTES` in `residents.js`, a movement in `gesture` in `public/looks.js`, and a place in `EMOTES` in `public/index.html` and `world.py`.
 
@@ -219,6 +219,6 @@ Neither log is rotated. Delete them whenever you like.
 - Avatars live in memory and are lost when the server restarts. The event log survives restarts, but not Render redeploys.
 - Apart from clamping positions to the room and capping names (24 characters) and chat (500 characters), the server trusts clients.
 - The client needs internet access to load Three.js (unpkg) and the socket.io client (cdn.socket.io).
-- The sunbeams use three shadow-casting spotlights, plus a shadow-casting candle light. If it's slow, lower the `shadow.mapSize` values in `public/index.html`.
-- A candle stand sits in the middle of the room and browsers collide with it. The server keeps HTTP bots and nems out of it too; socket.io bots can still walk through it.
+- The sunbeams use three shadow-casting spotlights, plus a shadow-casting light at each stand of candles; their shadows are redrawn in turn, not all for every picture. If it's slow, lower the `shadow.mapSize` values in `public/index.html`.
+- Nobody walks through the pillars, the pews, the candle stands or the railing of the tribune: `hall.step` decides for browsers, nems and bots alike. Positions are sent as `x` and `z`; browsers also send `floor`, how high the floor is where they stand.
 - `window.gothic` exposes the scene, camera and renderer in the browser console for debugging.

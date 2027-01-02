@@ -2,7 +2,7 @@
 // Whatever has a place (the candles, the door) gets quieter as you walk away from it, and comes from its own side.
 // Keep the places in step with senses.js, which tells nems the same in words.
 import plan from '/tower-plan.js';
-export const CANDLES = [0, 1.95, 0], DOOR = [15, 1.1, -3.2];
+export const CANDLES = [[13.5, 1.95, -5.35], [13.5, 1.95, -1.05]], DOOR = [15, 1.1, -3.2];
 
 export function makeSounds(ctx, to = ctx.destination) {
   const sr = ctx.sampleRate, now = () => ctx.currentTime;
@@ -56,8 +56,8 @@ export function makeSounds(ctx, to = ctx.destination) {
 
   // The candles: small crackles and pops, and the quick, uneven lapping of flames. Between them it is silent: a steady
   // noise here sounds like wind.
-  const burning = gain(1), fire = gain(1), candles = at(CANDLES, 1.2, 1.4), wait = (perSecond) => Math.round((-Math.log(1 - Math.random()) / perSecond) * sr);
-  chain(burning, candles, master);
+  const burning = gain(1), fire = gain(1), wait = (perSecond) => Math.round((-Math.log(1 - Math.random()) / perSecond) * sr);
+  for (const p of CANDLES) chain(burning, at(p, 1.2, 1.4), master);
   chain(fire, burning); // the torches on the landing burn with the same sound, a little deeper
   const torches = gain(1.5);
   chain(fire, filter('lowpass', 2400), torches);
