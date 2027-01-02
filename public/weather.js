@@ -1,7 +1,11 @@
-// What moves outside: mist on the river, low cloud at the northern cliff, smoke over the town, and two ravens.
-// How much there is of it, and where the ravens are, comes from sky.js, which the world's words for nems use too.
+// What moves outside: mist on the river, low cloud at the northern cliff, smoke over the town, and two birds, a magpie and a raven.
+// How much there is of it, and where the birds are, comes from sky.js, which the world's words for nems use too.
 import * as THREE from 'three';
 import sky from '/sky.js';
+import { makeMagpie } from './magpie.js';
+
+let magpie = null; // one for good: everything else here is drawn again whenever the sun has moved
+const OUTSIDE = new THREE.Vector3(sky.PERCH.arch.x - 4, sky.PERCH.arch.y + 3, sky.PERCH.arch.z - 7); // it comes to the arch, and leaves it, by way of the open air
 
 function puff(seed) { // a soft, uneven patch
   const c = document.createElement('canvas'), g = c.getContext('2d');
@@ -33,7 +37,7 @@ function makeRaven() {
   return { bird, wings: [wing(-1), wing(1)] };
 }
 
-export function makeWeather({ land, banks, high, glow, hazeAt }) {
+export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
   const all = new THREE.Group(), soft = [];
   const tint = (x, y, z, k) => new THREE.Color().setRGB(...hazeAt(x, y, z).map((v, i) => Math.min(1, v * k + [0.1, 0.09, 0.1][i])), THREE.SRGBColorSpace);
   const patch = (what, x, y, z, w, h, much, i) => {
@@ -52,11 +56,34 @@ export function makeWeather({ land, banks, high, glow, hazeAt }) {
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: PUFFS[i % 2], color: new THREE.Color().setRGB(0.42 + 0.1 * high, 0.38 + 0.08 * high, 0.42, THREE.SRGBColorSpace), transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false }));
     all.add(m); smoke.push({ m, x, z, y: land(x, z) + 4.5, from: i / 9 });
   }
-  const flock = [0, 1].map((i) => ({ ...makeRaven(), i, last: null, away: 1 }));
+  const flock = [{ ...makeRaven(), i: 1, last: null }];
   for (const f of flock) { f.bird.visible = false; all.add(f.bird); }
+  magpie ||= { ...makeMagpie(), last: null, by: false, way: 0 };
+  magpie.light(sun, high); all.add(magpie.bird);
   const goal = new THREE.Vector3(), was = new THREE.Vector3();
 
-  function update(time, dt, now, people) {
+  function flies(time, dt, at, eye) { // the magpie
+    const f = magpie, here = f.bird.position, p = sky.PERCH[at], a = time * 0.19, arch = sky.PERCH.arch;
+    if (p) goal.set(p.x, p.y, p.z);
+    else if (at === 'circling') goal.set(6 + 24 * Math.cos(a), 31.5 + 1.2 * Math.sin(time * 0.5), 2 + 20 * Math.sin(a));
+    else goal.set(-240, 50, 60);
+    if (!f.last) here.copy(goal);
+    else if (f.last !== at) f.by = at === 'arch' || here.distanceTo(arch) < 2;
+    f.last = at;
+    const last = goal.distanceTo(here);
+    if (f.by) { if (here.distanceTo(OUTSIDE) < 0.8) f.by = false; else goal.copy(OUTSIDE); }
+    was.copy(here);
+    const d = goal.distanceTo(was), speed = p && !f.by ? Math.min(11, 1.2 + d * 2.2) : 11; // slower as it comes in to land
+    here.lerp(goal, at === 'circling' && !f.by && d < 8 ? 1 - Math.exp(-3 * dt) : d > 0.001 ? Math.min(1, (speed * dt) / d) : 1);
+    f.bird.visible = at !== 'gone' || last > 5;
+    const flying = f.by || d > 0.03 || !p, dx = here.x - was.x, dz = here.z - was.z;
+    const look = flying ? (Math.hypot(dx, dz) > 1e-5 && d > 0.3 ? Math.atan2(dx, dz) : f.way) : at === 'arch' ? -0.95 : -1.2; // on the ledge its side is to the room, and its tail hangs out over the edge
+    f.way += Math.atan2(Math.sin(look - f.way), Math.cos(look - f.way)) * (1 - Math.exp(-dt * 7));
+    f.bird.rotation.set(0, f.way, at === 'circling' && !f.by ? -0.25 : 0, 'YXZ');
+    if (f.bird.visible) f.update(time, dt, { flying, glide: flying && d > 2.5 - 2 * (at === 'circling') && Math.sin(time * 1.9) > 0.35, shade: !flying && at === 'arch', eye: eye && eye.distanceTo(here) < 14 ? eye : null });
+  }
+
+  function update(time, dt, now, people, eye) {
     const much = { mist: sky.mist(now), cloud: sky.cloud(now) };
     for (const { m, what, much: k, x, i } of soft) {
       m.material.opacity = k * Math.min(1, Math.max(0, much[what] - 0.12) * 1.25) * (0.82 + 0.18 * Math.sin(time * 0.05 + i * 2));
@@ -69,7 +96,8 @@ export function makeWeather({ land, banks, high, glow, hazeAt }) {
       m.scale.set(3 + 11 * t, 4 + 9 * t, 1);
       m.material.opacity = 0.62 * Math.min(1, t * 8) * (1 - t);
     }
-    const where = sky.ravens(now, people);
+    const where = sky.birds(now, people);
+    flies(time, dt, where[0], eye);
     for (const f of flock) {
       const at = where[f.i], p = sky.PERCH[at], a = time * 0.16 + f.i * 0.5;
       if (p) goal.set(p.x, p.y, p.z);

@@ -150,7 +150,7 @@ export function makeOutside(sunDir, high = 1, glow = null) { // high: 1 when the
   });
   all.add(makeReliquary({ seen, land, sun, high, glow }));
   all.traverse((o) => { o.frustumCulled = false; o.matrixAutoUpdate = false; });
-  const weather = makeWeather({ land, banks, high, glow, hazeAt: (x, y, z) => skyAt(x, y, z, sun) });
+  const weather = makeWeather({ land, banks, high, glow, sun, hazeAt: (x, y, z) => skyAt(x, y, z, sun) });
   all.add(weather.all);
   return { all, update: weather.update };
 }

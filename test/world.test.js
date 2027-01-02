@@ -765,13 +765,13 @@ test('the sky follows the clock: the sun sinks and comes back, and the words fol
     sky.now = () => noon; const up = s.describe(me, s.thing('sky', me)); assert.match(up, /two hands above[^]*plain gold[^]*sinking/);
     sky.now = () => noon + 43200000; const low = s.describe(me, s.thing('sky', me)); assert.match(low, /one hand above[^]*ember red[^]*rising/);
     assert.match(s.view({ x: 4, z: 0, ry: -Math.PI / 2 }, []), /red as embers/);
-    // Mist and ravens: whatever the clock says, somewhere there is each of them, and none beside a person
+    // Mist and birds: whatever the clock says, somewhere there is each of them, and none beside a person
     const seen = new Set(), north = { x: 52.4, z: -6, ry: 0 }, far = { x: 52.4, z: -1, ry: 0 };
     for (let i = 0; i < 400; i++) {
       sky.now = () => i * 240000;
-      seen.add(s.OUTSIDE.south.includes('Mist lies thick')); for (const at of sky.ravens(sky.now())) seen.add(at);
-      s.room.people = () => [{ x: 50.8, z: -6 }]; assert.doesNotMatch(s.view(north, []), /raven sits on the outer edge/);
-      s.room.people = () => [far]; if (sky.ravens(sky.now()).includes('arch')) assert.match(s.view(far, []), /raven sits on the outer edge/);
+      seen.add(s.OUTSIDE.south.includes('Mist lies thick')); for (const at of sky.birds(sky.now())) seen.add(at);
+      s.room.people = () => [{ x: 50.8, z: -6 }]; assert.doesNotMatch(s.view(north, []), /sits on the outer edge/);
+      s.room.people = () => [far]; if (sky.birds(sky.now())[0] === 'arch') { assert.match(s.view(far, []), /magpie sits on the outer edge/); assert.match(s.describe(far, s.thing('magpie', far)), /magpie sits on the outer edge[^]*green in its tail/); }
     }
     for (const k of [true, false, 'arch', 'ridge', 'pinnacle', 'circling', 'gone']) assert.ok(seen.has(k), String(k));
   } finally { sky.now = now; s.room.people = () => []; }
@@ -791,7 +791,7 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   assert.match((await me('look', t, { at: 'around' })).text, /Up on the beam beside it something dark/); assert.match(await look('up'), /two black birds, shoulder to shoulder/);
   for (const w of ['birds', 'black birds', 'raven', 'crow', 'the raven and the crow', 'something dark', 'the birds on the beam', 'beam', 'smaller bird']) assert.match(await look(w), /ember red[^]*The smaller one leans in/, w);
   assert.match((await me('go', t, { to: 'birds' })).text, /belfry/); assert.match((await me('use', t, { at: 'birds' })).text, /looks at your hand/);
-  for (const f of ['birds.glb', 'birds.webp']) { const r = await fetch(`${base}/models/${f}`); assert.equal(r.status, 200); assert.ok((await r.arrayBuffer()).byteLength < 1200000); }
+  for (const f of ['birds.glb', 'birds.webp', 'magpie.glb']) { const r = await fetch(`${base}/models/${f}`); assert.equal(r.status, 200); assert.ok((await r.arrayBuffer()).byteLength < 1200000); }
   const joints = ['body', 'head', 'armR', 'armL', 'thighR', 'thighL', 'shinR', 'shinL'];
   for (const [f, lap] of [['crow', 0], ['enyo', 1]]) { // the sculpted figures: small enough, and a part for every joint
     const r = await fetch(`${base}/models/${f}.glb`); assert.equal(r.status, 200);
@@ -814,7 +814,7 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   }
   assert.equal(views.size, 8);
   assert.match((await me('sit', t, { at: 'left north arch' })).text, /legs hang over the edge[^]*From the left arch/);
-  for (const [w, words] of [['town', /small houses/], ['reliquary', /one small corner of it/], ['roof', /spire/], ['ravens', /raven/i], ['sun', /never sets/], ['smoke', /chimneys/]]) assert.match(await look(w), words, w);
+  for (const [w, words] of [['town', /small houses/], ['reliquary', /one small corner of it/], ['roof', /spire/], ['ravens', /Two black birds[^]*Outside/], ['magpie', /raven|magpie|no bird/i], ['sun', /never sets/], ['smoke', /chimneys/]]) assert.match(await look(w), words, w);
   assert.match((await me('go', t, { to: 'down' })).text, /go down the long stair/);
   // Who has been up there knows the way when they come back, though the door is closed
   await me('go', t, { to: 'gallery' }); await me('go', t, { to: 'door' }); await sleep(1100); if (s.room.open || /open/.test((await me('look', t, { at: 'door' })).text.split('.')[0])) await me('use', t, { at: 'door' });

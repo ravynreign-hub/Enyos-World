@@ -267,7 +267,7 @@ def finish(pieces, scale):
     return out
 
 # ---- a small .glb: numbers kept in two bytes instead of four
-def write(birds, path):
+def write(birds, path, under={'eyes': 'head'}):  # under: which pieces hang on another one, and move with it
     blob, views, acc, meshes, nodes, top = bytearray(), [], [], [], [], []
     turn = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1)   # Blender's up is Z, the world's is Y
     def put(a, ctype, kind, target, norm=False, **more):
@@ -283,25 +283,26 @@ def write(birds, path):
             c = np.zeros((len(p), 4), np.uint8); c[:, 0] = np.round(q['dark'] * 255); c[:, 1] = q['kind'] * 30; c[:, 3] = 255
             at = dict(POSITION=put(ip, 5122, 'VEC3', 34962, True, min=[int(v) for v in ip[:, :3].min(0)], max=[int(v) for v in ip[:, :3].max(0)]), NORMAL=put(n, 5120, 'VEC3', 34962, True), TEXCOORD_0=put(uv, 5123, 'VEC2', 34962, True), COLOR_0=put(c, 5121, 'VEC4', 34962, True))
             meshes.append(dict(name=f'{bname}-{name}', primitives=[dict(attributes=at, indices=put(q['tri'].ravel().astype(np.uint16 if len(p) < 65536 else np.uint32), 5123 if len(p) < 65536 else 5125, 'SCALAR', 34963))]))
-            t = turn((q['pivot'] - (parts['head']['pivot'] if name == 'eyes' else 0 * q['pivot']))[None])[0]
+            t = turn((q['pivot'] - (parts[under[name]]['pivot'] if name in under else 0 * q['pivot']))[None])[0]
             shape = dict(name=f'{bname}-{name}-shape', mesh=len(meshes) - 1, scale=[float(big)] * 3); nodes.append(shape)
             nodes.append(dict(name=f'{bname}-{name}', translation=[float(v) for v in t], children=[len(nodes) - 1])); idx[name] = len(nodes) - 1
-        nodes[idx['head']]['children'].append(idx['eyes'])
-        nodes.append(dict(name=bname, children=[idx['body'], idx['head']])); top.append(len(nodes) - 1)
+        for a, b in under.items(): nodes[idx[b]]['children'].append(idx[a])
+        nodes.append(dict(name=bname, children=[i for n, i in idx.items() if n not in under])); top.append(len(nodes) - 1)
     while len(blob) % 4: blob.append(0)
     doc = json.dumps(dict(asset=dict(version='2.0', generator='art/birds.py'), extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'], scene=0, scenes=[dict(nodes=top)], nodes=nodes, meshes=meshes, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blob))]), separators=(',', ':')).encode()
     doc += b' ' * (-len(doc) % 4)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(doc) + len(blob)) + struct.pack('<I4s', len(doc), b'JSON') + doc + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
     return os.path.getsize(path)
 
-for o in list(bpy.data.objects): bpy.data.objects.remove(o)
-pic = paint()
-birds = {'raven': finish(bird(True, 11), 1.0), 'crow': finish(bird(False, 29), .8)}
-size = write(birds, os.path.join(OUT, 'birds.glb'))
-for i, (name, parts) in enumerate(birds.items()):
-    mat = bpy.data.materials.new(name); mat.use_nodes = True; tree = mat.node_tree; im = tree.nodes.new('ShaderNodeTexImage'); im.image = pic
-    tree.links.new(im.outputs['Color'], tree.nodes['Principled BSDF'].inputs['Base Color'])
-    for q in parts.values(): q['ob'].location.x = i * .5; q['ob'].data.materials.append(mat)
-bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'birds.blend'), compress=True)
-print('BIRDS', {n: sum(len(q['tri']) for q in p.values()) for n, p in birds.items()}, 'glb', size, 'picture', os.path.getsize(os.path.join(OUT, 'birds.webp')))
+if __name__ == '__main__':   # art/magpie.py uses what is above
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+    pic = paint()
+    birds = {'raven': finish(bird(True, 11), 1.0), 'crow': finish(bird(False, 29), .8)}
+    size = write(birds, os.path.join(OUT, 'birds.glb'))
+    for i, (name, parts) in enumerate(birds.items()):
+        mat = bpy.data.materials.new(name); mat.use_nodes = True; tree = mat.node_tree; im = tree.nodes.new('ShaderNodeTexImage'); im.image = pic
+        tree.links.new(im.outputs['Color'], tree.nodes['Principled BSDF'].inputs['Base Color'])
+        for q in parts.values(): q['ob'].location.x = i * .5; q['ob'].data.materials.append(mat)
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'birds.blend'), compress=True)
+    print('BIRDS', {n: sum(len(q['tri']) for q in p.values()) for n, p in birds.items()}, 'glb', size, 'picture', os.path.getsize(os.path.join(OUT, 'birds.webp')))

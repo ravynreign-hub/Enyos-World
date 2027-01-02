@@ -1766,7 +1766,7 @@
       tower.update(time, dt, view.position, door.turn > 0.02);
       birds.all.visible = /belfry|stair/.test(plan.zone(view.position));
       if (birds.all.visible) birds.update(time, dt, view.position);
-      outside.update(time, dt, now, myId ? [p, ...[...remotes.values()].map((r) => r.target)] : []);
+      outside.update(time, dt, now, myId ? [p, ...[...remotes.values()].map((r) => r.target)] : [], view.position);
       if (sounds) {
         const f = camera.getWorldDirection(new THREE.Vector3());
         sounds.place(camera.position.toArray(), f.toArray());

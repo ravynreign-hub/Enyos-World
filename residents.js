@@ -14,7 +14,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const live = () => Array.from(avatars.values()).filter((a) => a.resident);
   const others = (me) => Array.from(avatars.values()).filter((a) => a !== me);
-  s.room.people = () => Array.from(avatars.values()); // the ravens keep away from people
+  s.room.people = () => Array.from(avatars.values()); // the magpie keeps away from people
 
   function notice(me, kind, text) {
     const list = me.resident.noticed;
