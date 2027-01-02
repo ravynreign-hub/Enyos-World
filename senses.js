@@ -136,6 +136,8 @@ function windows(wall, n, d) {
     + (lit ? 'The sunset behind makes them glow' : 'No sun is behind them, so the colors are dim. The dark glass shines a little');
 }
 
+// From the landing, while it is closed, you see its back, where the work shows (open, it stands with its back to the wall there)
+const doorBack = () => (room.open ? 'The gallery door, of dark oak, with two long iron hinges across its planks and a heavy iron ring. It stands open, swung in against the wall of the landing, and beyond the arch lies the gallery.' : 'The back of the gallery door. From here you see how it was made: three bars of oak lie across the planks and a fourth slants up from the hinges, and along each of them the ends of the nails come through, hammered flat. It has an iron ring like the one in front. Over the ring is the latch, in two staples, and under it the iron box of the lock, with a keyhole. It is closed.');
 const door = (d) => (d <= 4.5
   ? 'The gallery door: a door of dark oak, set deep in the stone under a pointed arch and a little taller than a person. Two long iron hinges reach across the planks between rows of nails. It has a heavy iron ring for a handle, and a keyhole under it. ' + (room.open ? 'It stands open, swung away from the gallery. Behind it is a small landing in torchlight.' : 'It is closed.')
   : `A pointed door of dark wood, small in the great wall. It ${room.open ? 'stands open, and torchlight shows behind it' : 'is closed'}.`);
@@ -376,7 +378,7 @@ function describe(me, t, others = []) {
   if (t.words) return t.words(d);
   if (zone(me) !== 'room' && !t.door) return `You can't see that from here. It is in the gallery: go ${t.name}`;
   if (t.name === 'candles') return candles(d);
-  if (t.door) return door(d);
+  if (t.door) return zone(me) === 'landing' ? doorBack() : door(d);
   if (t.shelf) return shelf(d);
   if (t.desk) return desk(d);
   if (t.chalk) return room.chalk.filter((m) => readable(me, m)).sort((a, b) => from(me, a.x, a.z).d - from(me, b.x, b.z).d).map((m) => written(me, m)).join('\n') || `Something is written there in chalk, ${far(d)}. You would have to go closer to read it.`;
@@ -550,4 +552,4 @@ function towerThing(w, me) {
     : what === 'sun' ? views.NEAR.sun : views.NEAR[`${what} ${side}`] || (own && !['river', 'reliquary'].includes(what) ? own.replace('higher than this gallery', 'a little higher than you are, even up here') : OPEN[side])) };
 }
 
-module.exports = { cat, catWords, SACK, HANDFUL, views, archHere, NAMES, CAST, holds, pieceSeen, zone, apart, plan: T, straight, LOCKED, BELL, who, room, OUTSIDE, DOOR, door, BOOKS, LIBRARY, shelf, DESK, desk, lines, BARE, bareFloor, onWall, seats, surface, written, compass, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route, OPEN };
+module.exports = { cat, catWords, SACK, HANDFUL, views, archHere, NAMES, CAST, holds, pieceSeen, zone, apart, plan: T, straight, LOCKED, BELL, who, room, OUTSIDE, DOOR, door, doorBack, BOOKS, LIBRARY, shelf, DESK, desk, lines, BARE, bareFloor, onWall, seats, surface, written, compass, sounds, REACH, mirror, noMirror, darkWall, close, candles, STEP, KNOW, COMPASS, UP, from, facing, where, far, sight, view, look, person, thing, describe, down, placed, route, OPEN };

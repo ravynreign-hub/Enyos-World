@@ -134,7 +134,7 @@
     import { ahead, dress } from './painted.js';
     import { makeCat } from './cat-body.js';
     import catDay from '/cat.js';
-    import { doorIron, makeFront, portalOutline } from './doors.js';
+    import { doorIron, doorBack, makeFront, portalOutline } from './doors.js';
     import plan from '/tower-plan.js';
     import sky from '/sky.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -435,7 +435,7 @@
 
     // The door: oak planks on iron hinges, under a stone arch. `door.turn` goes from 0 (closed) to 1 (open).
     // It hangs on the landing's side of the wall and is a little wider than the opening, so it swings clear of the stone.
-    const door = { open: false, turn: 0, leaf: new THREE.Group(), ring: null };
+    const door = { open: false, turn: 0, leaf: new THREE.Group(), ring: null, back: null };
     function makeDoor() {
       const all = new THREE.Group(), { leaf } = door, LAP = 0.04, THICK = 0.05;
       const frame = new THREE.Shape(doorOutline(0.22));
@@ -450,12 +450,13 @@
       for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / (DOOR.hw * 2) + 0.5, pos.getY(i) / (DOOR.spring + DOOR.rise));
       const oak = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.75 }));
       const front = doorIron({ hw: DOOR.hw, straps: [0.55, 1.95], nails: [0.25, 0.9, 1.25, 1.6, 2.3], ring: 1.22 });
-      const back = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.017, 8, 20).translate(0, -0.1, 0), front.ring.material); // to pull it shut from the landing
-      back.position.set(front.ring.position.x, 1.22, -THICK - 0.03);
+      const back = doorBack({ hw: DOOR.hw, oak: oak.material, ring: 1.22 }); // what you see from the landing
+      back.all.position.z = -THICK;
+      door.back = back.ring;
       door.ring = front.ring;
       const planks = new THREE.Group();
       planks.position.x = DOOR.hw + LAP; // the hinges are where the leaf turns
-      planks.add(oak, front.all, back);
+      planks.add(oak, front.all, back.all);
       leaf.add(planks);
       leaf.position.set(DOOR.z - DOOR.hw - LAP, 0, -0.035);
       all.add(arch, step, leaf);
@@ -1819,7 +1820,7 @@
         door.turn += Math.sign(swing) * Math.min(Math.abs(swing), dt / (door.open ? 1.3 : 0.75));
         const a = 1.92 * door.turn * door.turn * (3 - 2 * door.turn);
         door.leaf.rotation.y = a;
-        door.ring.rotation.z = Math.sin(door.turn * Math.PI) * 0.5;
+        door.ring.rotation.z = door.back.rotation.z = Math.sin(door.turn * Math.PI) * 0.5;
       }
       const now = sky.now();
       if (Math.abs(sky.slope(now) - drawnAt) > 0.006) drawOutside(now); // about every half hour

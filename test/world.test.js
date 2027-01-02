@@ -785,6 +785,8 @@ test('three doors, eight arches and the bell each have words of their own', asyn
   await me('go', t, { to: 'desk' }); assert.match(await look('book'), /writing desk/); assert.match(await look('bookshelf'), /full of old books/);
   assert.match((await me('go', t, { to: 'gallery door' })).text, /steps|already/); if (!s.room.open) await me('use', t, { at: 'door' }); await me('go', t, { to: 'landing' });
   assert.match((await me('look', t, { at: 'around' })).text, /star door[^]*leaf door[^]*gallery door/);
+  assert.match((await me('look', t, { at: 'gallery door' })).text, /stands open, swung in against the wall/);
+  s.room.open = false; assert.match(s.describe({ x: 18.2, z: -3.2, ry: Math.PI / 2 }, { door: true }), /The back of the gallery door[^]*three bars of oak[^]*keyhole/); s.room.open = true;
   await me('go', t, { to: 'star door' }); assert.match((await me('use', t, { at: 'door' })).text, /It is locked/); assert.match(await look('door'), /^(?:You turn[^\n]*\n)?The star door/);
   await me('go', t, { to: 'leaf door' }); assert.match(await look('door'), /The leaf door/); assert.match(await look('narrow door'), /two narrow doors[^]*star door[^]*leaf door/);
   assert.match((await me('go', t, { to: 'up' })).text, /climb the long stair[^]*blade of light/);

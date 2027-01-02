@@ -555,7 +555,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (at === 'door') {
       if (act) return swing(me);
       if (!near(me, s.DOOR)) return { error: 'You are too far from the door. Walk up to it first.' };
-      return { title: 'The gallery door', text: s.door(0), choices: [{ act: 'door', label: s.room.open ? 'Close it' : 'Open it' }] };
+      return { title: 'The gallery door', text: s.zone(me) === 'landing' ? s.doorBack() : s.door(0), choices: [{ act: 'door', label: s.room.open ? 'Close it' : 'Open it' }] };
     }
     if (at === 'left' || at === 'right' || at === 'front') {
       const r = tryDoor(me, at);

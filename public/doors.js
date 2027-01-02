@@ -114,3 +114,33 @@ export function makeFront({ pointed, oak, stone, deep, glow }) {
     for (const r of ring) r.rotation.z = 0.7 * left * Math.sin(left * 9);
   } };
 }
+
+// The back of the gallery door, as seen from the landing. Here the work shows: bars of oak hold the planks together, the nails come
+// through, and beside the ring are the latch and the box of the lock. Same x as the front; z goes away from the planks, below 0.
+export function doorBack({ hw, oak, ring: up }) {
+  const all = new THREE.Group(), wood = [], iron = [], put = (g, x, y, z) => iron.push((g.index ? g.toNonIndexed() : g).translate(x, y, z));
+  const bar = (a, b, tall, deep, n) => { // one board, with the grain along it: a strip of one plank of the picture
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]), g = new THREE.BoxGeometry(long, tall, deep), { uv, position: p } = g.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (n + 0.1 + 0.8 * (p.getY(i) / tall + 0.5)) / 6, p.getX(i) / 2.6 + 0.5);
+    wood.push(g.rotateZ(Math.atan2(b[1] - a[1], b[0] - a[0])).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -deep / 2));
+  };
+  const side = hw - 0.05, rows = [0.38, 1.56, 2.26];
+  bar([-side + 0.06, 0.44], [side * 0.42, 1.5], 0.15, 0.036, 2);  // from the hinge upward: it keeps the door from sagging
+  rows.forEach((y, i) => bar([-side, y], [side, y], 0.17, 0.045, i * 2));
+  for (const y of rows) for (let i = 0; i < 6; i++) for (const k of [-0.042, 0.042]) put(new THREE.CylinderGeometry(0.014, 0.018, 0.012, 6).rotateX(-Math.PI / 2), hw * (-0.835 + i * 0.334) + k * 0.6, y + k, -0.05);
+  for (const t of [0.2, 0.5, 0.8]) put(new THREE.CylinderGeometry(0.014, 0.018, 0.012, 6).rotateX(-Math.PI / 2), (-side + 0.06) * (1 - t) + side * 0.42 * t, 0.44 + 1.06 * t, -0.041);
+  for (const y of [0.55, 1.95]) put(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), -hw - 0.02, y, -0.02); // the knuckles of the hinges
+  const x = hw * 0.67, lock = up - 0.33;
+  put(new THREE.CylinderGeometry(0.06, 0.066, 0.03, 14).rotateX(Math.PI / 2), x, up, -0.015);
+  put(new THREE.BoxGeometry(0.3, 0.2, 0.05), x + 0.02, lock, -0.025);
+  put(new THREE.BoxGeometry(0.34, 0.022, 0.056), x + 0.02, lock + 0.09, -0.026); put(new THREE.BoxGeometry(0.34, 0.022, 0.056), x + 0.02, lock - 0.09, -0.026);
+  for (const sx of [-0.12, 0.16]) for (const sy of [-0.05, 0.05]) put(new THREE.SphereGeometry(0.012, 6, 4), x + sx, lock + sy, -0.052);
+  put(new THREE.BoxGeometry(0.46, 0.042, 0.018), hw - 0.19, up + 0.13, -0.03);  // the latch, in its two staples
+  for (const sx of [0.34, 0.07]) { put(new THREE.BoxGeometry(0.026, 0.1, 0.014), hw - sx, up + 0.13, -0.046); for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.026, 0.018, 0.045), hw - sx, up + 0.13 + s * 0.041, -0.023); }
+  put(new THREE.BoxGeometry(0.022, 0.13, 0.014), x, up + 0.07, -0.036);         // what the ring lifts it with
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.017, 8, 20).translate(0, -0.1, 0), metal);
+  ring.position.set(x, up, -0.055);
+  all.add(new THREE.Mesh(mergeGeometries(wood), oak), new THREE.Mesh(mergeGeometries(iron), metal), ring);
+  for (const g of [new THREE.CircleGeometry(0.016, 10).translate(0, 0.022, 0), new THREE.PlaneGeometry(0.014, 0.055)]) all.add(new THREE.Mesh(g.rotateY(Math.PI).translate(x, lock, -0.0515), HOLE));
+  return { all, ring };
+}
