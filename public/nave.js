@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import hall from '/hall.js';
 
-const { WEST, EAST, SIDE, NAVE, UP, LOFT, EDGE, PILLARS, FRONTS, PEWS, SPIRALS, TURN } = hall;
+const { WEST, EAST, SIDE, NAVE, UP, LOFT, EDGE, PILLARS, FRONTS, PEWS, SPIRALS, RUN, STEPS } = hall;
 export const SPRING = 13, RISE = 8.5, CROWN = SPRING + RISE; // the vault of the nave: where it begins, and how much higher it goes
 const LUNETTE = 3.6, AISLE = 12.5, AISLE_RISE = 1.7;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -75,7 +75,14 @@ export function makeNave({ wall, trim, rib, gold, oakTex, wallTex, floorTex, vau
     slab(WEST, EDGE, Math.min(s * (NAVE - 0.5), s * SIDE), Math.max(s * (NAVE - 0.5), s * SIDE));
     put(trim, box(LOFT, EAST, UP - 0.3, UP + 0.04, Math.min(s * (NAVE - 0.56), s * (NAVE - 0.3)), Math.max(s * (NAVE - 0.56), s * (NAVE - 0.3))));
     for (const x of PILLARS) if (x < EDGE) put(trim, box(x - 0.16, x + 0.16, UP - 0.62, UP - 0.34, Math.min(s * NAVE, s * SIDE), Math.max(s * NAVE, s * SIDE)));
-    put(trim, box(EDGE - 0.1, EDGE + 0.08, UP - 0.4, UP + 0.03, Math.min(s * NAVE, s * SIDE), Math.max(s * NAVE, s * SIDE)));
+    const p = SPIRALS.find((q) => q.z * s > 0), wide = SIDE - Math.abs(p.z), far = p.x - wide / Math.tan(hall.GATE);
+    put(trim, box(EDGE - 0.1, EDGE + 0.08, UP - 0.4, UP + 0.03, Math.min(s * NAVE, p.z), Math.max(s * NAVE, p.z)));
+    // the landing: from the post to the floor of the tribune and to the wall, where the steps end
+    const plate = new THREE.Shape([[p.x, p.z], [EDGE - 0.02, p.z], [EDGE - 0.02, s * SIDE], [far, s * SIDE]].map(([x, z]) => new THREE.Vector2(x, -z)));
+    put(wall, metres(new THREE.ExtrudeGeometry(plate, { depth: 0.24, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, UP - 0.26, 0)));
+    put(paving, metres(new THREE.ShapeGeometry(plate).rotateX(-Math.PI / 2).translate(0, UP, 0)));
+    put(trim, box(EDGE, p.x, UP - 0.34, UP + 0.03, p.z - 0.07, p.z + 0.07));
+    { const l = Math.hypot(p.x - far, wide); put(trim, new THREE.BoxGeometry(l, 0.3, 0.1).rotateY(Math.atan2(s * wide, p.x - far)).translate((p.x + far) / 2, UP - 0.145, (p.z + s * SIDE) / 2)); }
     put(trim, box(WEST, EDGE, UP - 0.5, UP, s * SIDE - 0.14, s * SIDE + 0.5)); // where it crosses the windows
   }
   slab(WEST, LOFT + 0.5, 0.5 - NAVE, NAVE - 0.5);
@@ -97,9 +104,11 @@ export function makeNave({ wall, trim, rib, gold, oakTex, wallTex, floorTex, vau
   for (const s of [-1, 1]) {
     const line = s * (NAVE - 0.2);
     railing(LOFT, EDGE + 0.1, line, 'x');
-    railing(Math.min(s * (NAVE - 0.2), s * 14.85), Math.max(s * (NAVE - 0.2), s * 14.85), EDGE, 'z'); // toward the stair, which is open beside the wall
+    const end = SPIRALS.find((q) => q.z * s > 0).z;
+    railing(Math.min(s * (NAVE - 0.2), end), Math.max(s * (NAVE - 0.2), end), EDGE, 'z'); // toward the stair
+    railing(EDGE, SPIRALS[0].x - 0.1, end, 'x'); // and along the landing, over the foot of the stair
     for (const x of [LOFT, ...PILLARS.slice(2), EDGE]) { put(trim, box(x - 0.11, x + 0.11, UP, UP + 1.08, line - 0.11, line + 0.11)); put(gold, new THREE.SphereGeometry(0.1, 10, 8).translate(x, UP + 1.17, line), false); }
-    put(trim, box(EDGE - 0.1, EDGE + 0.1, UP, UP + 1.08, s * 14.85 - 0.1, s * 14.85 + 0.1)); put(gold, new THREE.SphereGeometry(0.1, 10, 8).translate(EDGE, UP + 1.17, s * 14.85), false);
+    put(trim, box(EDGE - 0.1, EDGE + 0.1, UP, UP + 1.08, end - 0.1, end + 0.1)); put(gold, new THREE.SphereGeometry(0.1, 10, 8).translate(EDGE, UP + 1.17, end), false);
   }
   railing(0.2 - NAVE, NAVE - 0.2, LOFT + 0.2, 'z');
   for (const z of FRONTS) { put(trim, box(LOFT + 0.09, LOFT + 0.31, UP, UP + 1.08, z - 0.11, z + 0.11)); put(gold, new THREE.SphereGeometry(0.1, 10, 8).translate(LOFT + 0.2, UP + 1.17, z), false); }
@@ -107,14 +116,13 @@ export function makeNave({ wall, trim, rib, gold, oakTex, wallTex, floorTex, vau
   places.forEach((m, i) => row.setMatrixAt(i, m)); row.castShadow = row.receiveShadow = true; row.frustumCulled = false;
   all.add(row);
 
-  // ---- the spiral stairs: treads of oak on black iron, once around a post
+  // ---- the spiral stairs: treads of oak on black iron, around a post, up to the landing
   const oak = new THREE.MeshStandardMaterial({ map: oakTex, color: 0xb8cfc4, roughness: 0.85 }), iron = new THREE.MeshStandardMaterial({ color: 0x35302d, roughness: 0.5, metalness: 0.55 });
-  const STEPS = 28;
   for (const p of SPIRALS) {
     put(iron, new THREE.CylinderGeometry(0.11, 0.11, UP + 1.3, 12).translate(p.x, (UP + 1.3) / 2, p.z)); put(gold, new THREE.SphereGeometry(0.17, 12, 10).translate(p.x, UP + 1.42, p.z), false); put(iron, ring(0.3, 0.2, 0.2, p.x, 0, p.z, 12));
     const edge = [], lower = [];
-    for (let i = 0; i < STEPS; i++) {
-      const a = (i / STEPS) * TURN, b = ((i + 1.12) / STEPS) * TURN, y = ((i + 1) / STEPS) * UP, s = new THREE.Shape();
+    for (let i = 0; i < STEPS - 1; i++) {
+      const a = (i / STEPS) * RUN, b = ((i + 1.12) / STEPS) * RUN, y = ((i + 1) / STEPS) * UP, s = new THREE.Shape();
       const at = (t, r) => { const [x, z] = hall.onSpiral(p, t, r); return [x, -z]; };
       s.moveTo(...at(a, 0.08)); for (let k = 0; k <= 3; k++) s.lineTo(...at(a + ((b - a) * k) / 3, 1.62)); s.lineTo(...at(b, 0.08));
       const tread = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y - 0.05, 0), { uv, position: q } = tread.attributes;
@@ -123,9 +131,15 @@ export function makeNave({ wall, trim, rib, gold, oakTex, wallTex, floorTex, vau
       const m = (a + b) / 2, riser = new THREE.BoxGeometry(1.5, 0.12, 0.03).translate(0.86, 0, 0), [dx, dz] = hall.onSpiral(p, a + 0.02, 1);
       put(iron, riser.rotateY(-Math.atan2(dz - p.z, dx - p.x)).translate(p.x, y - 0.11, p.z));
       const [bx, bz] = hall.onSpiral(p, m, 1.58);
-      const gate = a < 0.62 || a > TURN - 0.8; // open at the foot and at the top
+      const gate = a < 0.62; // open at the foot
       if (!gate) { put(iron, new THREE.CylinderGeometry(0.017, 0.017, 0.98, 6).translate(bx, y + 0.49, bz)); if (i % 3 === 0) put(gold, new THREE.SphereGeometry(0.04, 8, 6).translate(bx, y + 0.5, bz), false); edge.push(V(bx, y + 0.98, bz)); }
       lower.push(V(...[hall.onSpiral(p, m, 1.6)].flatMap(([x, z]) => [x, y - 0.1, z])));
+    }
+    { // the last piece of the rail goes from the steps straight to the wall, along the edge of the landing
+      const wide = SIDE - Math.abs(p.z), most = wide / Math.sin(hall.GATE), at = (r) => hall.onSpiral(p, RUN, r), [ax, az] = at(1.6), [bx, bz] = at(most);
+      tube([V(ax, UP + 0.98, az), V((ax + bx) / 2, UP + 0.98, (az + bz) / 2), V(bx, UP + 0.98, bz)], 0.035, iron, 6);
+      for (let r = 1.6; r < most; r += 0.2) { const [x, z] = at(r); put(iron, new THREE.CylinderGeometry(0.017, 0.017, 0.98, 6).translate(x, UP + 0.49, z)); }
+      edge.push(V(ax, UP + 0.98, az));
     }
     tube(edge, 0.035, iron, 60); tube(lower, 0.05, iron, 60);
     for (const e of [edge[0], edge[edge.length - 1]]) { put(iron, new THREE.CylinderGeometry(0.035, 0.035, 1.1, 8).translate(e.x, e.y - 0.5, e.z)); put(gold, new THREE.SphereGeometry(0.08, 10, 8).translate(e.x, e.y + 0.09, e.z), false); }

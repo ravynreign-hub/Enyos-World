@@ -11,14 +11,17 @@ const PANES = { north: [-30, -20, -10, 0, 10], south: [-30, -20, -10, 0, 10], ea
 const STANDS = [{ x: 13.5, z: -5.35 }, { x: 13.5, z: -1.05 }]; // the candles, on both sides of the gallery door
 const BODY = 0.4;
 
-// The pews look east, toward the door with the candles: three rows, and two in each row with a way between them.
-const PEW = { rows: [6.2, 3.9, 1.6], blocks: [[-6.7, -1.7], [1.7, 6.7]], deep: 0.46 }; // x; from z to z; half as deep
+// The pews look east, toward the door with the candles: nine rows, and two in each row with a way between them.
+const PEW = { rows: Array.from({ length: 9 }, (_, i) => +(6.2 - i * 2.3).toFixed(1)), blocks: [[-6.7, -1.7], [1.7, 6.7]], deep: 0.46 }; // x; from z to z; half as deep
 const PEWS = PEW.rows.flatMap((x) => PEW.blocks.map(([a, b]) => ({ x, a, b })));
 const PEW_SEATS = PEWS.flatMap(({ x, a }) => [0.7, 1.9, 3.1, 4.3].map((k) => ({ wall: 'pew', pew: true, up: -0.03, ry: -Math.PI / 2, x: x + 0.98, z: a + k, sx: x + 0.02, sz: a + k })));
 
-// The two spiral stairs. You step on from the west, go once around the post, and step off to the west again, one floor higher.
+// The two spiral stairs. You step on from the west and go around the post. The last piece of the circle is no stair any more but a
+// landing, as high as the tribune and joined to it: there you walk off to the west again, one floor higher.
 const TURN = Math.PI * 2, GATE = 0.85, R = 1.7;   // how much of the circle is open at the foot and at the top; how wide it is
 const SPIRALS = [{ name: 'north', x: 12.9, z: -14.95, s: 1 }, { name: 'south', x: 12.9, z: 14.95, s: -1 }]; // s: which way it turns
+const RUN = TURN - GATE, STEPS = 26;              // the steps are done here, and the landing begins; how many there are
+const lift = (a) => UP * Math.min(1, a / RUN);    // how high it is there
 const around = (p, x, z) => { const a = Math.atan2(p.s * (z - p.z), p.x - x); return a < 0 ? a + TURN : a; }; // 0 in the west
 const onSpiral = (p, a, r) => [p.x - Math.cos(a) * r, p.z + p.s * Math.sin(a) * r];
 const spiralAt = (x, z) => SPIRALS.find((p) => Math.hypot(x - p.x, z - p.z) < R) || null;
@@ -26,7 +29,9 @@ const spiralAt = (x, z) => SPIRALS.find((p) => Math.hypot(x - p.x, z - p.z) < R)
 const box = (x0, x1, z0, z1) => ({ x: [x0, x1], z: [z0, z1] });
 const GROUND = [box(WEST + BODY, EAST - BODY, -SIDE + BODY, SIDE - BODY)];
 const EDGE = 11.0; // the floor of the tribune ends here: behind it is the stair
-const TRIBUNE = [box(WEST + BODY, EDGE - 0.1, -SIDE + BODY, -NAVE - 0.75), box(WEST + BODY, EDGE - 0.1, NAVE + 0.75, SIDE - BODY), box(WEST + BODY, LOFT - 0.75, -SIDE + BODY, SIDE - BODY)];
+const RAIL = 0.3; // nobody stands closer to the railing of the landing
+const TRIBUNE = [box(WEST + BODY, EDGE - 0.1, -SIDE + BODY, -NAVE - 0.75), box(WEST + BODY, EDGE - 0.1, NAVE + 0.75, SIDE - BODY), box(WEST + BODY, LOFT - 0.75, -SIDE + BODY, SIDE - BODY),
+  ...SPIRALS.map(({ z }) => (z < 0 ? box(EDGE - 0.6, EDGE + 0.5, -SIDE + BODY, z - RAIL) : box(EDGE - 0.6, EDGE + 0.5, z + RAIL, SIDE - BODY)))]; // the last two: the landings
 const ROUND = { // what is in the way: round things on each floor
   low: [...PILLARS.flatMap((x) => [-NAVE, NAVE].map((z) => ({ x, z, r: 0.6 }))), ...FRONTS.map((z) => ({ x: LOFT, z, r: 0.6 })), ...STANDS.map((p) => ({ ...p, r: 0.65 }))],
   high: PILLARS.slice(0, 1).flatMap((x) => [-NAVE, NAVE].map((z) => ({ x, z, r: 0.5 }))),
@@ -56,29 +61,35 @@ function clear(x, z, high) { // out of everything that stands there, and inside 
 // Someone at `was` (x, z and y, how high their floor is) wants to be at x, z: where they end up, and how high the floor is there.
 function step(x, z, was) {
   const y = was.y || 0;
+  const inward = (p, a) => { if (a > RUN) z = p.s > 0 ? Math.min(z, p.z - RAIL) : Math.max(z, p.z + RAIL); }; // on the landing, behind its railing
   for (const p of SPIRALS) {
     const r = Math.hypot(x - p.x, z - p.z), before = Math.hypot(was.x - p.x, was.z - p.z), a = around(p, x, z);
-    const on = before < R && (y > 0.001 || around(p, was.x, was.z) < GATE) && y < UP - 0.001; // on its steps already
+    const on = before < R && (y > 0.001 || around(p, was.x, was.z) < GATE) && (y < UP - 0.001 || around(p, was.x, was.z) > RUN); // on its steps already, or on the landing
     if (on) {
       if (r >= R - 0.3 && (y < UP / 2 ? a < GATE : a > TURN - GATE)) {
-        if (r < R) return { x, z, y: (a / TURN) * UP };
+        if (r < R) { inward(p, a); return { x, z, y: Math.min(UP - 0.002, lift(a)) }; }
         const [cx, cz] = clear(x, z, y > UP / 2);
         return { x: cx, z: cz, y: y > UP / 2 ? UP : 0 };
       }
-      const k = Math.min(R - 0.3, Math.max(0.5, r)), far = Math.abs((a / TURN) * UP - y) > UP * 0.45; // never from the foot to the top at once
-      const turn = far ? around(p, was.x, was.z) : a, [sx, sz] = onSpiral(p, turn, k);
-      return { x: sx, z: sz, y: (turn / TURN) * UP };
+      const k = Math.min(R - 0.3, Math.max(0.5, r)), far = Math.abs(lift(a) - y) > UP * 0.45; // never from the foot to the top at once
+      const turn = far ? around(p, was.x, was.z) : a;
+      [x, z] = onSpiral(p, turn, k); inward(p, turn);
+      return { x, z, y: Math.min(UP - 0.002, lift(turn)) };
     }
     if (r >= R + 0.3) continue;
     const high = upstairs(y);
-    if (high ? a > TURN - GATE : a < GATE) return r < R ? { x, z, y: Math.min(UP - 0.002, Math.max(0.002, (a / TURN) * UP)) } : { x, z, y: high ? UP : 0 };
+    if (high ? a > TURN - GATE : a < GATE) {
+      if (r < R) { inward(p, a); return { x, z, y: Math.min(UP - 0.002, Math.max(0.002, lift(a))) }; }
+      if (high) break; // on the landing, outside the circle
+      return { x, z, y: 0 };
+    }
     [x, z] = onSpiral(p, a, R + 0.3);
   }
   const high = upstairs(y), [cx, cz] = clear(x, z, high);
   return { x: cx, z: cz, y: high ? UP : 0 };
 }
 // Can someone's floor be this high there?
-const fits = (x, z, y) => { const p = spiralAt(x, z); return Math.abs(y) < 0.1 || (p ? Math.abs((around(p, x, z) / TURN) * UP - y) < 0.9 || Math.abs(y - UP) < 0.1 : Math.abs(y - UP) < 0.1 && TRIBUNE.some((f) => x > f.x[0] - 0.3 && x < f.x[1] + 1.3 && z > f.z[0] - 0.3 && z < f.z[1] + 0.3)); };
+const fits = (x, z, y) => { const p = spiralAt(x, z); return Math.abs(y) < 0.1 || (p ? Math.abs(lift(around(p, x, z)) - y) < 0.9 || Math.abs(y - UP) < 0.1 : Math.abs(y - UP) < 0.1 && TRIBUNE.some((f) => x > f.x[0] - 0.3 && x < f.x[1] + 1.3 && z > f.z[0] - 0.3 && z < f.z[1] + 0.3)); };
 
 // ---- finding the way: over a grid of half steps, and then as straight as it goes
 const GRID = 0.4, W = Math.round((EAST - WEST) / GRID) + 1, D = Math.round((2 * SIDE) / GRID) + 1, maps = {};
@@ -137,5 +148,5 @@ function route(a, b) {
   return SPIRALS.map((p) => { const [g0, g1] = high ? [foot(p), top(p)] : [top(p), foot(p)], all = [...over(at, g0, !high), ...climb(p, high), g1, ...over(g1, to, high)]; return [long(at, all), all]; }).sort((m, n) => m[0] - n[0])[0][1];
 }
 
-const hall = { WEST, EAST, SIDE, NAVE, BAY, UP, LOFT, EDGE, PILLARS, FRONTS, LINE, PANES, STANDS, PEW, PEWS, PEW_SEATS, SPIRALS, R, GATE, TURN, TRIBUNE, around, onSpiral, spiralAt, step, fits, route, upstairs };
+const hall = { WEST, EAST, SIDE, NAVE, BAY, UP, LOFT, EDGE, PILLARS, FRONTS, LINE, PANES, STANDS, PEW, PEWS, PEW_SEATS, SPIRALS, R, GATE, TURN, RUN, STEPS, lift, TRIBUNE, around, onSpiral, spiralAt, step, fits, route, upstairs };
 module.exports = hall;

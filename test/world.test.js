@@ -86,9 +86,20 @@ test('from the tribune all the way to someone below', async () => {
   await me('leave', t); await me('leave', u);
 });
 
-test('the pews: three rows on both sides of the way, and room for four in each', async () => {
+test('the stairs end on a landing, level with the tribune', () => {
+  const H = s.plan.hall;
+  for (const p of H.SPIRALS) {
+    assert.ok(H.lift(H.RUN) === H.UP && H.lift(H.TURN - 0.1) === H.UP); // flat, all the way to where it is open
+    let w = { x: H.EDGE - 1, z: p.z + p.s * -1, y: H.UP }; const to = H.onSpiral(p, H.TURN - 0.5, 1.1), up = [];
+    for (let i = 0; i < 80; i++) { const d = Math.hypot(to[0] - w.x, to[1] - w.z), k = Math.min(1, 0.05 / Math.max(d, 0.05)), was = w; w = H.step(w.x + (to[0] - w.x) * k, w.z + (to[1] - w.z) * k, w); up.push(Math.hypot(w.x - was.x, w.y - was.y, w.z - was.z)); }
+    assert.ok(Math.hypot(w.x - to[0], w.z - to[1]) < 0.1 && Math.abs(w.y - H.UP) < 0.01 && Math.max(...up) < 0.12, JSON.stringify(w)); // nobody falls or is moved on the way onto it
+    const over = H.step(p.x - 1, p.z + p.s * 0.2, { x: p.x - 1, z: p.z - p.s * 0.35, y: H.UP }); assert.ok(over.y > H.UP - 0.01 && p.s * (over.z - p.z) < 0); // the railing holds
+  }
+});
+
+test('the pews: nine rows on both sides of the way, and room for four in each', async () => {
   const { token: t } = await me('enter', undefined, { name: 'Teazle', key: '6c'.repeat(24) }), b = await browser('Burdock', '6d'.repeat(24)), P = s.plan.hall.PEW_SEATS;
-  assert.equal(P.length, 24); assert.equal(new Set(P.map((q) => q.sx)).size, 3);
+  assert.equal(P.length, 72); assert.equal(new Set(P.map((q) => q.sx)).size, 9);
   await me('go', t, { to: 'pews' }); assert.match((await me('look', t, { at: 'pews' })).text, /dark oak[^]*sit pew/); assert.match((await me('sit', t, { at: 'pew' })).text, /You sit down in the pew/); await b.ask('interact', {});
   const list = b.got.filter(([e]) => e === 'avatars').pop()[1], seat = list.find((a) => a.name === 'Teazle').seat; assert.ok(seat?.pew);
   const next = P.find((q) => q.sx === seat.sx && Math.abs(q.sz - seat.sz) > 0.5 && Math.abs(q.sz - seat.sz) < 1.6);
@@ -257,14 +268,17 @@ async function browser(name, key) {
   const send = (body) => fetch(at, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body });
   await send('40'); await fetch(at).then((r) => r.text());
   await send(`42${JSON.stringify(['join', { name, type: 'browser', key }])}`);
-  const read = async () => { for (const p of (await (await fetch(at)).text()).split('\x1e')) if (p.startsWith('42')) got.push(JSON.parse(p.slice(2))); };
+  const read = async () => { for (const p of (await (await fetch(at)).text()).split('\x1e')) if (p === '2') await send('3'); else if (p.startsWith('42')) got.push(JSON.parse(p.slice(2))); };
   await read();
   const ask = async (event, data) => { // -> the world's answer
     await send(`421${JSON.stringify([event, data])}`);
-    for (let i = 0; i < 5; i++) for (const p of (await (await fetch(at)).text()).split('\x1e')) {
-      if (p === '2') await send('3'); // "still there?" "yes"
-      if (p.startsWith('431')) return JSON.parse(p.slice(3))[0];
-      if (p.startsWith('42')) got.push(JSON.parse(p.slice(2)));
+    for (let i = 0, answer; i < 40; i++) {
+      for (const p of (await (await fetch(at)).text()).split('\x1e')) {
+        if (p === '2') await send('3'); // "still there?" "yes"
+        if (p.startsWith('431')) answer = JSON.parse(p.slice(3));
+        if (p.startsWith('42')) got.push(JSON.parse(p.slice(2)));
+      }
+      if (answer) return answer[0];
     }
   };
   const rename = (to) => ask('rename', { name: to, key });
@@ -357,7 +371,7 @@ test('E and use: candles, people, and who notices', async () => {
   assert.equal(near.title, 'Moss'); assert.deepEqual(near.choices.map((x) => x.act), ['wave', 'nod', 'bow', 'hug']); assert.match(near.text, /body of a woman/);
   await sleep(200);
   const w = await b.ask('interact', { at: moss, act: 'wave' }); assert.match(w.text, /You wave to Moss\./);
-  const heard = [...(await waiting).noticed, ...(await me('listen', t, { seconds: 5 })).noticed].join('\n');
+  const first = (await waiting).noticed, [rest] = await Promise.all([me('listen', t, { seconds: 5 }), sleep(2000).then(() => b.ask('interact', {}))]), heard = [...first, ...rest.noticed].join('\n'); // Birch's browser still answers the server meanwhile
   assert.match(heard, /Birch waves to you/); assert.ok(Date.now() - t0 < 8000);
   assert.ok(b.got.some(([e, d]) => e === 'gesture' && d.id === id && d.how === 'wave'));
   assert.match((await b.ask('interact', { at: moss, act: 'juggle' })).error, /wave, nod, shake/);
@@ -579,7 +593,7 @@ test('chalk: on bare stone only, read from close by, and rubbed out', async () =
   assert.match((await b.ask('interact', { at: `chalk ${mark.id}`, act: 'wipe' })).text, /You rub it out/);
   assert.match((await b.ask('interact', { at: `chalk ${mark.id}`, act: 'wipe' })).error, /gone already/);
   assert.match((await b.ask('interact', { at: 'piece', act: 'drop' })).text, /let the chalk fall/);
-  await me('go', u, { to: 'north windows' });
+  await me('go', u, { to: 'pews' }); await me('go', u, { to: 'north windows' });
   assert.match((await me('take', u, { at: 'chalk' })).text, /from the floor/); await me('go', u, { to: 'desk' });
   assert.match((await me('drop', u, { at: 'chalk' })).text, /let the chalk fall/); assert.match((await me('take', u, { at: 'chalk' })).text, /from the floor/); // also at the desk
   assert.match((await me('drop', u, { at: 'chalk back' })).text, /back on the desk/); assert.match((await me('look', u, { at: 'desk' })).text, /chalk lies beside the book/);
@@ -975,7 +989,17 @@ test('the cat: one day for everyone, no jerks, and it likes a hand', async () =>
     if (was && !/jump|pounce/.test(c.doing + was.doing)) assert.ok(Math.hypot(c.x - was.x, c.y - was.y, c.z - was.z) < 0.26, `${was.doing} ${c.doing}`);
     assert.ok(s.plan.hall.STANDS.every((p) => Math.hypot(c.x - p.x, c.z - p.z) > 0.9) && c.x < 14.9 && c.x > -34.5 && Math.abs(c.z) < 16.3); was = c;
   }
-  for (const d of ['walk', 'sit', 'lie', 'sleep', 'wash', 'stalk', 'pounce', 'jump', 'desk', 'shelf']) assert.ok(seen.has(d), d);
+  for (const d of ['walk', 'sit', 'lie', 'sleep', 'wash', 'stalk', 'pounce', 'jump', 'desk', 'shelf', 'pew', 'stairs', 'tribune', 'rail', 'climb', 'land', 'scratch']) assert.ok(seen.has(d), d);
+  const sky = require('../sky'), now = sky.now, said = new Set(), H = s.plan.hall; // what someone close by is told about it, wherever it is
+  try {
+    for (let t = t0; t < t0 + 3 * 3600000; t += 250) {
+      sky.now = () => t; const c = s.cat(), key = `${c.on} ${c.doing} ${c.floor}`; if (said.has(key)) continue; said.add(key);
+      const z = c.z > 0 ? c.z - 1 : c.z + 1, nigh = { x: c.x, z, y: c.floor, floor: c.floor, ry: c.z > 0 ? Math.PI : 0 }, below = { x: -14, z: 0, y: 0, floor: 0, ry: 0 };
+      for (const w of [s.catWords(nigh), s.catWords(below), s.thing('cat', nigh).words()]) assert.doesNotMatch(w, /undefined|null|NaN/);
+      if (c.on === 'rail' && c.doing !== 'jump') { assert.match(s.catWords(nigh), /railing of the tribune/); assert.equal(s.thing('cat', below).y, H.UP); }
+      if (c.on === 'rail' && c.doing === 'sit') { assert.match(s.catWords(nigh), /use cat/); assert.doesNotMatch(s.catWords({ ...below, x: c.x }), /use cat/); }
+    }
+  } finally { sky.now = now; }
   const h = { held: 0, from: t0 + 1000, until: t0 + 9000 }; // a hand on it: it stays, and then goes on from there
   assert.deepEqual([cat.time(t0 + 500, h), cat.time(t0 + 5000, h), cat.time(t0 + 10000, h)], [t0 + 500, t0 + 1000, t0 + 2000]);
   const { token: t } = await me('enter', undefined, { name: 'Comfrey' }), { token: o } = await me('enter', undefined, { name: 'Teasel' });

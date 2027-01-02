@@ -1321,10 +1321,10 @@
         const it = off(piece.x, piece.z);
         if (it.d <= 2.6 && (it.angle <= 25 || it.d < 0.4)) return { at: 'piece', label: 'Pick up the chalk' };
       }
-      if (zone === 'room' && !upTop) { // the cat: you look at it, or it is right before you
+      if (zone === 'room' && upTop === (catNow.on !== 'shelf' && hall.upstairs(catNow.y))) { // the cat, on the same floor: you look at it, or it is right before you
         const c = catNow, it = off(c.x, c.z), eye = camera.getWorldPosition(new THREE.Vector3()), to = new THREE.Vector3(c.x, c.y + 0.16, c.z).sub(eye).normalize();
-        if (it.d <= 2.7 && camera.getWorldDirection(new THREE.Vector3()).dot(to) > (c.on === 'floor' ? 0.94 : 0.97)) return { at: 'cat', label: 'Cat' };
-        if (it.d <= 1.6 && c.on === 'floor' && it.angle <= 30 && (!best || it.angle < best.angle)) best = { at: 'cat', label: 'Cat', angle: it.angle };
+        if (it.d <= 2.7 && camera.getWorldDirection(new THREE.Vector3()).dot(to) > (/floor|tribune/.test(c.on) ? 0.94 : 0.97)) return { at: 'cat', label: 'Cat' };
+        if (it.d <= 1.6 && /floor|tribune/.test(c.on) && it.angle <= 30 && (!best || it.angle < best.angle)) best = { at: 'cat', label: 'Cat', angle: it.angle };
       }
       const c = hall.STANDS.map((q) => off(q.x, q.z)).sort((a, b) => a.d - b.d)[0];
       if (c.d <= 2.7 && c.angle <= 35 && (!best || c.angle < best.angle)) best = { at: 'candles', label: lit ? 'Candles' : 'Candles (out)', angle: c.angle };

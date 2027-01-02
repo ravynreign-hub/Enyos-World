@@ -183,26 +183,30 @@ function pieceHere(me, wide) { // the line in a view, for when it lies about or 
 }
 
 // ---- the cat. Where it is and what it does comes from cat.js; public/cat-body.js draws the same.
-const cat = () => CAT.at(sky.now(), room.cat);
+const cat = () => { const c = CAT.at(sky.now(), room.cat); return { ...c, floor: c.on !== 'shelf' && H.upstairs(c.y) ? H.UP : 0 }; }; // floor: whose floor it is on, the one below or the tribune
 const COAT = 'A cat with a smoke-grey coat, striped in black, with black rings around its tail. Its throat, its belly and its four paws are white, as if it had stepped in milk. Its eyes are green going to gold, its nose is red like a small heart, and there are tufts on the tips of its ears.';
 const BUSY = { // what it is doing, seen from close by; and from farther off
   walk: ['walks past on its own business, without a sound', 'walks across the floor on its own business'], sit: ['sits very upright with its tail laid out behind it, and watches the room as if it had been left in charge of it', 'sits very upright'],
   stand: ['stands still and thinks about where to go', 'stands still'], lie: ['lies with its front paws stretched out, its eyes half shut', 'lies there with its head up'], sleep: ['lies curled up asleep, its tail over its paws. Its side goes up and down, and one ear turns by itself now and then', 'lies curled up asleep'],
   wash: ['is washing. It licks a front paw and draws it over its ear, again and again, and is not to be hurried', 'is washing itself'], stretch: ['stretches, its front paws far out before it and its back end high in the air', 'stretches'],
+  climb: ['goes from step to step, front paws first, without hurrying', 'is on the stairs'], land: ['lands on all four paws, deep down in its own legs, and comes up again as if nothing had happened', 'lands'], sniff: ['smells at the carved wood with great attention', 'smells at something'],
+  scratch: ['stands on its hind legs, as long as it gets, and draws its claws down the old oak, one paw after the other', 'stands up on its hind legs against the wood and scratches'],
   ready: ['crouches, looks up, and measures the distance', 'crouches and looks up'], jump: ['is in the middle of a jump', 'is in the middle of a jump'], stalk: ['crouches flat to the floor and stares at a spot on the stone where there is nothing at all. Its back end wiggles', 'crouches flat to the floor and stares at something'],
   pounce: ['leaps, at nothing', 'leaps'], bat: ['bats with both paws at something that isn\'t there', 'bats at something on the floor'], puzzled: ['sits up and looks about, first one way and then the other, as if somebody else had just pounced on nothing', 'sits up and looks about'] };
-const catPlace = (c) => (c.on === 'shelf' ? 'on top of the bookshelf' : c.on === 'desk' ? (Math.abs(c.z - DESK.z) < 0.3 ? 'on the desk, right on the open book' : 'on the desk') : '');
+const catPlace = (c) => (c.doing === 'jump' ? '' : c.on === 'shelf' ? 'on top of the bookshelf' : c.on === 'desk' ? (Math.abs(c.z - DESK.z) < 0.3 ? 'on the desk, right on the open book' : 'on the desk') : { pew: 'on the seat of a pew', stairs: 'on the spiral stairs', tribune: 'up on the tribune', rail: 'up on the railing of the tribune' }[c.on] || (/sniff|scratch/.test(c.doing) ? 'at the end of a pew' : ''));
+const busy = (c, close) => (c.doing === 'ready' && c.down ? ['crouches, looks down, and measures the distance', 'crouches and looks down'] : BUSY[c.doing])[close ? 0 : 1];
 function catHere(me, wide) { // the line in a view
-  if (zone(me) !== 'room' || hidden(me, { ...cat(), y: 0 })) return [];
+  if (zone(me) !== 'room' || hidden(me, cat())) return [];
   const c = cat(), { d, angle } = from(me, c.x, c.z);
   if (Math.abs(angle) > wide && d > 0.6) return [];
-  return [d > KNOW ? `${upper(where(angle))}, ${far(d)}: something small and grey${c.on === 'shelf' ? ' on top of the bookshelf' : ''}${c.doing === 'walk' ? ', moving' : ''}.` : `${upper(where(angle))}, ${far(d)}: a cat${catPlace(c) ? `, ${catPlace(c)}` : ''}. It ${BUSY[c.doing][d <= 4 ? 0 : 1]}.`];
+  return [d > KNOW ? `${upper(where(angle))}, ${far(d)}: something small and grey${c.on === 'shelf' ? ' on top of the bookshelf' : catPlace(c) && c.on === 'rail' ? ' up on the railing of the tribune' : ''}${c.doing === 'walk' ? ', moving' : ''}.` : `${upper(where(angle))}, ${far(d)}: a cat${catPlace(c) ? `, ${catPlace(c)}` : ''}. It ${busy(c, d <= 4)}.`];
 }
 const catWords = (me) => {
   const c = cat(), { d, angle } = from(me, c.x, c.z);
+  if (hidden(me, c)) return 'You don\'t see the cat from here.';
   if (d > KNOW) return 'Something small and grey, too far off to make out. It may be an animal.';
-  const hand = c.on === 'shelf' ? ' It is far out of your reach up there.' : d > REACH ? '' : /stalk|pounce|bat|jump|ready/.test(c.doing) ? '' : ' It doesn\'t seem to mind you. You could put out a hand: use cat';
-  return `${d <= 6 ? COAT : 'A grey cat with black stripes and white paws.'} It ${BUSY[c.doing][d <= 6 ? 0 : 1]}${catPlace(c) ? `, ${catPlace(c)}` : ''}, ${where(angle)}, ${far(d)}.${hand}`;
+  const hand = c.on === 'shelf' ? ' It is far out of your reach up there.' : !level(me, c) ? (high(c) ? ' It is far out of your reach up there.' : '') : d > REACH ? '' : /stalk|pounce|bat|jump|ready|climb|land|scratch/.test(c.doing) ? '' : ' It doesn\'t seem to mind you. You could put out a hand: use cat';
+  return `${d <= 6 ? COAT : 'A grey cat with black stripes and white paws.'} It ${busy(c, d <= 6)}${catPlace(c) ? `, ${catPlace(c)}` : ''}, ${where(angle)}, ${far(d)}.${hand}`;
 };
 
 // Chalk near enough to read is read; from farther off you only see that it is there.
@@ -277,8 +281,8 @@ function view(me, others, turning = false) {
   if (Math.abs(books.angle) <= wide) out.push(`${upper(where(books.angle))}, ${far(books.d)}, against the east wall: a tall bookshelf of dark oak, full of books.`);
   const table = from(me, DESK.x, DESK.z);
   if (Math.abs(table.angle) <= wide) out.push(`${upper(where(table.angle))}, ${far(table.d)}, against the east wall: a small writing desk with a candle burning on it.`);
-  const pews = from(me, H.PEW.rows[1], 0), stair = spiralOf(me), steps = from(me, stair.x, stair.z);
-  if (!me.seat?.pew && Math.abs(pews.angle) <= wide) out.push(`${upper(where(pews.angle))}, ${far(pews.d)}${high(me) ? ', down in the nave' : ''}: six pews of dark oak, in three rows with a way between them, facing east.`);
+  const pews = from(me, H.PEW.rows[4], 0), stair = spiralOf(me), steps = from(me, stair.x, stair.z);
+  if (!me.seat?.pew && Math.abs(pews.angle) <= wide) out.push(`${upper(where(pews.angle))}, ${far(pews.d)}${high(me) ? ', down in the nave' : ''}: eighteen pews of dark oak, in nine rows with a way between them, facing east.`);
   if (Math.abs(steps.angle) <= wide && steps.d <= 30) out.push(`${upper(where(steps.angle))}, ${far(steps.d)}, at the eastern end of the ${stair.name} aisle: a spiral stair of black iron, going ${high(me) ? 'down to the floor of the cathedral' : 'up to the tribune'}.`);
   out.push(...catHere(me, wide), ...pieceHere(me, wide), ...chalked(me, wide));
   const pools = [-30, -24, -14, -4, 6].flatMap((x) => [-10, 10].map((c) => from(me, x, c - 0.14 * (x + LINE.west)))).some((s) => Math.abs(s.angle) <= wide);
@@ -352,7 +356,8 @@ function thing(word, me) {
   }
   if (me && zone(me) === 'room' && /^(?:(?:a|small|grey|gray|striped|tabby|old|little) )*(?:cat|kitty|kitten|puss(?:y ?cat)?|tabby|something small(?: and grey)?|animal)$/.test(w)) {
     const c = cat();
-    return { name: 'cat', cat: true, x: c.x, z: c.z, ...(c.on === 'floor' ? { stop: 0.95 } : { goal: c.on === 'desk' ? DESK.goal : BOOKS.goal }), words: () => catWords(me) };
+    const stair = c.on === 'stairs' && H.SPIRALS.find((p) => p.z * c.z > 0);
+    return { name: 'cat', cat: true, x: c.x, z: c.z, y: c.floor, ...(stair ? { goal: [...H.onSpiral(stair, c.floor ? H.TURN - 0.3 : 0.3, H.R + 0.6), c.floor] } : c.on === 'pew' ? { goal: [c.x + 0.95, c.z] } : c.on === 'desk' ? { goal: DESK.goal } : c.on === 'shelf' ? { goal: BOOKS.goal } : { stop: 0.95 }), words: () => catWords(me) };
   }
   if (me && me.seeds && /^(?:(?:my|the|a|handful|of|few) )*(?:seeds?|grain)$/.test(w)) return { name: 'seeds', unseen: true, x: me.x - Math.sin(me.ry), z: me.z - Math.cos(me.ry), words: () => HANDFUL };
   if (me && /^(?:(?:the )?(?:chalk|writing|written)(?: (?:writing|words|marks?))?|words|scribbles?|marks?)$/.test(w)) {
@@ -425,8 +430,8 @@ function straight(me, a, n) {
 
 // ---- the cathedral itself (hall.js; public/nave.js draws the same)
 const spiralOf = (me) => H.SPIRALS.reduce((a, b) => (Math.hypot(b.x - me.x, b.z - me.z) < Math.hypot(a.x - me.x, a.z - me.z) ? b : a));
-function pool() { // a place in the colored light, for where the sun is now
-  for (const c of [10, -10]) for (let x = -3; x > H.LOFT; x -= 0.5) { const z = c - 0.14 * (x + LINE.west), q = H.step(x, z, { x, z, y: 0 }); if (inSunlight({ x, z, y: 0 }) && Math.hypot(q.x - x, q.z - z) < 0.01) return [x, z]; }
+function pool() { // a place in the colored light, for where the sun is now, on the open floor behind the pews
+  for (const c of [10, -10]) for (let x = H.PEW.rows.at(-1) - 1.8; x > H.LOFT; x -= 0.5) { const z = c - 0.14 * (x + LINE.west), q = H.step(x, z, { x, z, y: 0 }); if (inSunlight({ x, z, y: 0 }) && Math.hypot(q.x - x, q.z - z) < 0.01) return [x, z]; }
   return [-22, 8];
 }
 const NAVE = 'The nave is the long middle of the cathedral, from the great front door in the west to the gallery door in the east: more than sixty steps. On each side a row of ten pillars carries pointed arches, and behind the arches lie the aisles, lower and darker. Over the aisles and the western end runs a second floor behind a stone railing, the tribune, with a second row of arches as tall as the first. Above that the vault goes up in ribs.';
@@ -440,7 +445,7 @@ function placeOf(me) { // what part of it they are in
 function hallThing(w, me) { // what can be named there
   if (!me || zone(me) !== 'room') return null;
   const up = high(me), p = spiralOf(me), side = Math.sign(p.z);
-  if (/^(?:(?:the|a|old|dark|oak|wooden|nearest|church) )*(?:pews?|bench(?:es)?|pew seats?)$/.test(w)) return { name: 'pews', pew: true, x: H.PEW.rows[1], z: 0, goal: [H.PEW.rows[2] - 1.6, 0], words: (d) => (up || d > 9 ? 'Six long benches of dark oak in the nave, three rows with a way down the middle, all facing east toward the candles.' : 'Six pews of dark oak, three rows with a way down the middle, facing east toward the gallery door and the candles. Their ends are carved into pointed arches, and the edges are rounded from the hands of everybody who ever held on there. Each has room for four. You can sit down: sit pew') };
+  if (/^(?:(?:the|a|old|dark|oak|wooden|nearest|church) )*(?:pews?|bench(?:es)?|pew seats?)$/.test(w)) return { name: 'pews', pew: true, x: H.PEW.rows[4], z: 0, goal: [H.PEW.rows[4] - 1.2, 0], words: (d) => (up || d > 9 ? 'Eighteen long benches of dark oak in the nave, nine rows with a way down the middle, all facing east toward the candles.' : 'Eighteen pews of dark oak, nine rows with a way down the middle, facing east toward the gallery door and the candles. Their ends are carved into pointed arches, and the edges are rounded from the hands of everybody who ever held on there. Each has room for four. You can sit down: sit pew') };
   if (/^(?:(?:the|a|nearest|north(?:ern)?|south(?:ern)?|black|iron|spiral|winding|round|narrow) )*(?:stairs?|staircase|stairway|steps|spiral)$/.test(w) && !/long|stone|tower|bell/.test(w)) {
     const q = /north/.test(w) ? H.SPIRALS[0] : /south/.test(w) ? H.SPIRALS[1] : p, [x, z] = H.onSpiral(q, up ? H.TURN - 0.3 : 0.3, H.R + 0.6);
     return { name: 'spiral stair', x: q.x, z: q.z, goal: up ? [x, z, LOFTY] : [x, z], words: () => `A spiral stair of black iron with treads of oak. It turns once around a thin post, and the small iron knobs on its railing are gilded. ${up ? 'It goes down to the floor of the cathedral: go down' : 'It goes up to the tribune: go tribune'}. There are two, one at the eastern end of each aisle.` };

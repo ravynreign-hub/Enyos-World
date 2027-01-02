@@ -307,7 +307,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const now = Date.now(), c = s.cat(), h = s.room.cat;
     if (s.zone(me) !== 'room' || !near(me, c)) return { error: 'The cat is out of reach.' };
     if (c.on === 'shelf') return { text: 'You reach up. The cat looks down over the edge of the bookshelf at your hand, far below it, with interest, and stays where it is.' };
-    if (/stalk|pounce|bat|ready|jump/.test(c.doing)) return { text: 'You put out your hand. The cat doesn\'t so much as turn an ear. Whatever it is looking at, it can\'t be you.' };
+    if (/stalk|pounce|bat|ready|jump|climb|land|scratch/.test(c.doing)) return { text: 'You put out your hand. The cat doesn\'t so much as turn an ear. Whatever it is looking at, it can\'t be you.' };
     const again = c.petted > 0;
     if (again) h.until = now + PURR;
     else Object.assign(h, { held: h.held + (h.until - h.from), from: now, until: now + PURR });
@@ -324,9 +324,10 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     const c = s.cat(), was = did;
     did = c.n;
     if (was === null || was === c.n || !live().length) return;
-    const words = c.doing === 'pounce' ? 'The cat leaps at something that isn\'t there' : c.doing !== 'jump' ? '' : c.on === 'shelf' ? 'The cat jumps down from the bookshelf' : c.on === 'floor' ? 'The cat jumps onto the desk, right onto the open book'
+    const words = c.doing === 'pounce' ? 'The cat leaps at something that isn\'t there' : c.doing !== 'jump' ? '' : c.on === 'rail' ? (c.into === 'floor' ? 'The cat steps off the railing of the tribune and drops all the way down into the nave. It lands on its feet' : 'The cat jumps down from the railing') : c.into === 'rail' ? 'The cat jumps onto the railing of the tribune, over nothing but air'
+      : c.into === 'pew' ? 'The cat jumps onto a pew' : c.on === 'pew' ? 'The cat jumps down from a pew' : c.on === 'shelf' ? 'The cat jumps down from the bookshelf' : c.on === 'floor' ? 'The cat jumps onto the desk, right onto the open book'
       : c.to > c.from ? 'The cat jumps from the desk to the top of the bookshelf, higher than you would have thought' : 'The cat jumps down from the desk';
-    if (words) for (const x of live()) if (s.zone(x) === 'room' && Date.now() - x.seen < 20 * 60000 && s.from(x, c.x, c.z).d <= s.KNOW && Math.abs(s.from(x, c.x, c.z).angle) <= 60 && often(x, `cat ${c.doing}`, 60000)) notice(x, 'cat', `${words}, ${direction(x, c)}.`);
+    if (words) for (const x of live()) if (s.zone(x) === 'room' && !s.hidden(x, c) && Date.now() - x.seen < 20 * 60000 && s.from(x, c.x, c.z).d <= s.KNOW && Math.abs(s.from(x, c.x, c.z).angle) <= 60 && often(x, `cat ${c.doing}`, 60000)) notice(x, 'cat', `${words}, ${direction(x, c)}.`);
   }
   setInterval(peck, 1000).unref();
   setInterval(prowl, 200).unref();

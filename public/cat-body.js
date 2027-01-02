@@ -27,6 +27,8 @@ const LOAF = { ...LIE, ...fore({ x: 0.026, z: -0.165, l: -1.35, t: -1.2, o: 0.35
 const SLEEP = pose({ ...LIE, y: 0.076, hips: 0.02, loin: 0, spine: -0.02, chest: -0.04, neck: -0.75, nod: 0.42, turn: 0.45, tilt: 0.42, bend: 1.55, roll: 0.10, ...fore({ x: 0.030, z: -0.185, l: 1.45, t: 1.5, o: 0.3 }), wrap: -0.52, lids: 1, ears: 0.25 });
 const LOW = pose({ y: 0.165, z: 0.125, hips: -0.02, loin: -0.06, spine: -0.03, chest: 0, neck: -0.25, nod: 0.25, ...fore({ x: 0.040, z: -0.150, l: 0.5, o: 0.25 }), ...hind({ x: 0.052, z: 0.120, l: 0.9, o: 0.25 }), fLz: -0.130, hLz: 0.140, tail: -0.45, curl: -0.02, ears: 0.1 });
 const STRETCH = pose({ y: 0.250, z: 0.145, hips: -0.42, loin: -0.20, spine: -0.10, chest: 0.10, neck: 0.42, nod: 0.12, ...fore({ x: 0.040, z: -0.300, l: 1.35, o: 0.1 }), ...hind({ z: 0.165 }), tail: 0.95, curl: 0.10, lids: 0.9, ears: 0.5 });
+// It sharpens its claws on the end of a pew: up on its hind legs, long and steep, both forepaws high on the wood.
+const REAR = pose({ y: 0.165, z: 0.060, hips: 0.98, loin: 0.06, spine: -0.04, chest: 0.04, neck: -0.18, nod: -0.50, ...fore({ x: 0.040, y: 0.44, z: -0.245, l: 2.25, t: 2.85, o: 0.25 }), ...hind({ x: 0.056, z: 0.075, l: 0.95, o: 0.3 }), tail: -0.55, curl: 0.16, ears: 0.25 });
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => { const o = {}; for (const k in S) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
 const line = (x, ...p) => { for (let i = 0; i + 3 < p.length; i += 2) if (x < p[i + 2]) return p[i + 1] + (p[i + 3] - p[i + 1]) * sm(p[i], p[i + 2], x); return p.at(-1); }; // through points, softly
@@ -60,11 +62,24 @@ function want(c, t, time, step) {
       p.hips = 0.02 * Math.sin(2 * w + 1); p.nod += 0.025 * Math.sin(2 * w + 2); p.chest = 0.015 * Math.sin(2 * w + 3);
       return p;
     }
+    case 'climb': { // one step of the stair: the forepaws go first, then the body, then the hind paws; the whole cat leans with the stair (tip)
+      const f = Math.min(1, Math.max(0, t / c.of)), long = c.stride / 1.15, a = sm(0.02, 0.52, f), b = sm(0.44, 0.96, f), up = c.tip > 0 ? 1 : -1, p = pose({ y: 0.228, hips: 0.10 * (b - a), loin: 0.16 * (a - b), spine: 0.08 * (a - b), neck: up > 0 ? -0.15 : 0.20, nod: up > 0 ? -0.15 : 0.15, tail: up > 0 ? 0.15 : 0.55, curl: 0.06, sway: 0.1 * Math.sin(time * 5) });
+      for (const g of ['fR', 'fL', 'hR', 'hL']) { const n = g[0] === 'f' ? a : b, side = g[1] === 'R' ? 0.012 : -0.012; p[`${g}z`] += -(n - f) * long + side; p[`${g}y`] = 0.075 * Math.sin(Math.PI * n); p[`${g}l`] += -0.7 * Math.sin(Math.PI * n); p[`${g}t`] -= 0.5 * Math.sin(Math.PI * n); }
+      return p;
+    }
+    case 'land': { const w = sm(0, 0.12, t) * (1 - sm(0.25, 0.65, t)); return mix(pose({ tail: 0.2 }), { ...LOW, y: 0.125, tail: 0.5 }, w); }
+    case 'sniff': return pose({ y: 0.225, neck: -0.22, nod: 0.10 + 0.04 * Math.sin(time * 9), turn: 0.10 * Math.sin(time * 1.7), tail: 0.25, sway: swish });
+    case 'scratch': {
+      const go = sm(0, 0.7, t) * (1 - sm(c.of - 0.7, c.of - 0.05, t)), w = Math.sin(t * 8.5), p = { ...REAR, sway: 0.3 * Math.sin(time * 4), lids: 0.3 };
+      for (const [g, s] of [['fR', 1], ['fL', -1]]) { p[`${g}y`] += 0.045 * s * w; p[`${g}z`] += 0.016 * Math.max(0, s * Math.cos(t * 8.5)); } // pulled down hard, lifted off, and up again
+      p.rock = 0.05 * w; p.y += 0.004 * Math.cos(t * 17);
+      return mix(pose({ tail: 0.2 }), p, go);
+    }
     case 'stand': return pose({ tail: 0.2, sway: swish });
     case 'lie': return { ...(Math.abs(c.n) % 200 < 100 ? LIE : LOAF), sway: swish * 0.5, y: LIE.y + 0.0012 * breath, lids: c.petted ? 1 : 0.35 + 0.4 * sm(0.1, 0.5, Math.sin(time * 0.23)), turn: c.petted ? 0.2 * Math.sin(time) : 0.35 * Math.sin(time * 0.19), nod: LIE.nod + (c.petted ? 0.35 : 0) };
     case 'sleep': return { ...SLEEP, y: SLEEP.y + 0.0022 * Math.sin(time * 1.5), ears: SLEEP.ears + (Math.sin(time * 0.71) > 0.985 ? 0.5 : 0) };
     case 'stretch': return mix(S, STRETCH, sm(0, 0.9, t) * (1 - sm(2.3, 3.1, t)));
-    case 'ready': return { ...LOW, nod: 0.60, neck: 0.1, sway: 0.1 * Math.sin(time * 6) };
+    case 'ready': return { ...LOW, nod: c.down ? -0.45 : 0.60, neck: c.down ? -0.1 : 0.1, sway: 0.1 * Math.sin(time * 6) };
     case 'stalk': { const w = sm(1.6, 2.6, t) * Math.sin(time * 15); return { ...LOW, y: 0.178, hips: -0.12, sway: 0.5 * Math.sin(time * 5), bend: 0.05 * w, rock: 0.05 * w, hRy: 0.006 * Math.max(0, w), hLy: 0.006 * Math.max(0, -w) }; }
     case 'jump': case 'pounce': {
       const f = Math.min(1, t / c.of), fly = pose({ y: 0.245, hips: 0.22, loin: 0.10, neck: 0.1, nod: -0.2, ...fore({ y: 0.10, z: -0.235, l: 0.3, t: 0.5 }), ...hind({ y: 0.04, z: 0.315, l: -0.75, t: -0.5 }), fLz: -0.215, hLz: 0.300, tail: 0.15, curl: 0.05 });
@@ -114,7 +129,7 @@ export function makeCat() {
   const spot = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.86).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { dark: { value: 0.6 } }, vertexShader: 'varying vec2 at; void main() { at = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 at; uniform float dark; void main() { gl_FragColor = vec4(0.02, 0.008, 0.012, dark * pow(max(0.0, 1.0 - dot(at, at)), 1.6)); }' })); // the dark under it, so that it stands on the floor
   spot.position.set(0, 0.006, 0.02); spot.renderOrder = 1; all.add(spot);
-  all.scale.setScalar(1.15);
+  all.scale.setScalar(1.15); all.rotation.order = 'YXZ';
   const skeleton = new THREE.Skeleton(list);
   const ready = load('cat').then((parts) => {
     const painted = paint(0.25), inked = ink();
@@ -184,9 +199,9 @@ export function makeCat() {
       all.position.set(c.x, c.y, c.z);
       if (moved < 0.5) step += moved / all.scale.x;
       const off = Math.atan2(Math.sin(c.ry - all.rotation.y), Math.cos(c.ry - all.rotation.y));
-      all.rotation.y += off * k(5);
+      all.rotation.y += off * k(c.doing === 'climb' ? 9 : 5); all.rotation.x = c.tip || 0;
       if (c.n !== n) { n = c.n; since = time - c.u; begun = time; }
-      const t = c.petted ? c.u : time - since, to = want(c, t, time, step), quick = c.doing === 'jump' || c.doing === 'pounce' || c.doing === 'bat' ? 16 : c.doing === 'walk' ? 7 + 60 * sm(0.1, 0.8, time - begun) : c.doing === 'wash' ? 17 : 5;
+      const t = c.petted || c.doing === 'climb' ? c.u : time - since, to = want(c, t, time, step), quick = c.doing === 'jump' || c.doing === 'pounce' || c.doing === 'bat' ? 16 : c.doing === 'climb' ? 45 : c.doing === 'land' || c.doing === 'scratch' ? 20 : c.doing === 'walk' ? 7 + 60 * sm(0.1, 0.8, time - begun) : c.doing === 'wash' ? 17 : 5;
       if (eye && !c.petted && /sit|lie|puzzled/.test(c.doing) && Math.sin(time * 0.29) > -0.3) { // it likes to know who is there
         all.worldToLocal(v.copy(eye)); const side = Math.atan2(-v.x, -v.z), d = Math.hypot(v.x, v.z);
         if (d < 5 && Math.abs(side) < 1.5) { to.turn = Math.max(-1.1, Math.min(1.1, side)); to.nod += Math.min(0.6, Math.atan2(v.y - 0.3, d) * 0.8); to.tilt = 0; if (c.doing === 'lie') to.lids = Math.min(to.lids, 0.4); }

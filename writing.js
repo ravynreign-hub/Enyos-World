@@ -34,7 +34,7 @@ function settled(m) {
   if (!m) return m;
   if (m.on === 'floor') {
     if (!Number.isFinite(m.x) || !Number.isFinite(m.z) || !Number.isFinite(m.w) || points(m).every(([x, z]) => s.bareFloor(x, z))) return m;
-    for (let d = 0; d <= 14; d += 0.5) for (const side of [0, 1, -1, 2, -2]) { const o = { ...m, x: m.x - d, z: m.z + side }; if (points(o).every(([x, z]) => s.bareFloor(x, z))) return o; }
+    for (let d = 0; d <= 24; d += 0.5) for (const side of [0, 1, -1, 2, -2]) { const o = { ...m, x: m.x - d, z: m.z + side }; if (points(o).every(([x, z]) => s.bareFloor(x, z))) return o; }
     return m;
   }
   const strips = Object.hasOwn(s.BARE, m.on) ? s.BARE[m.on] : null;
