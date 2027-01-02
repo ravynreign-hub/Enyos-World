@@ -1,10 +1,10 @@
-// What moves outside: mist on the river, low cloud at the northern cliff, smoke over the town, and two birds, a magpie and a raven.
+// What moves outside: mist on the river, low cloud at the northern cliff, smoke over the town, and two birds, a magpie and a red kite.
 // How much there is of it, and where the birds are, comes from sky.js, which the world's words for nems use too.
 import * as THREE from 'three';
 import sky from '/sky.js';
-import { makeMagpie } from './magpie.js';
+import { makeMagpie, makeKite } from './magpie.js';
 
-let magpie = null; // one for good: everything else here is drawn again whenever the sun has moved
+let magpie = null, kite = null; // one for good: everything else here is drawn again whenever the sun has moved
 const OUTSIDE = new THREE.Vector3(sky.PERCH.arch.x - 4, sky.PERCH.arch.y + 3, sky.PERCH.arch.z - 7); // it comes to the arch, and leaves it, by way of the open air
 
 function puff(seed) { // a soft, uneven patch
@@ -19,23 +19,6 @@ function puff(seed) { // a soft, uneven patch
   return new THREE.CanvasTexture(c);
 }
 const PUFFS = [puff(11), puff(97)];
-
-function makeRaven() {
-  const bird = new THREE.Group(), dark = new THREE.MeshBasicMaterial({ color: 0x0b0a10, fog: false, side: THREE.DoubleSide }), grey = new THREE.MeshBasicMaterial({ color: 0x17151d, fog: false, side: THREE.DoubleSide });
-  const add = (g, m = dark, to = bird) => { const q = new THREE.Mesh(g, m); to.add(q); return q; };
-  add(new THREE.SphereGeometry(0.1, 7, 6).scale(0.85, 0.9, 1.9).translate(0, 0.14, 0));
-  add(new THREE.SphereGeometry(0.065, 7, 6).translate(0, 0.25, -0.17));
-  add(new THREE.ConeGeometry(0.022, 0.1, 5).rotateX(-Math.PI / 2).translate(0, 0.245, -0.27), grey);
-  add(new THREE.BoxGeometry(0.1, 0.015, 0.2).translate(0, 0.12, 0.27), grey);
-  for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.007, 0.007, 0.09, 4).translate(s * 0.035, 0.03, 0), grey);
-  const wing = (s) => {
-    const shape = new THREE.Shape([[0, -0.13], [s * 0.3, -0.16], [s * 0.62, -0.03], [s * 0.5, 0.12], [s * 0.26, 0.14], [0, 0.12]].map(([x, y]) => new THREE.Vector2(x, y)));
-    const w = add(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), grey);
-    w.position.set(s * 0.06, 0.18, 0);
-    return w;
-  };
-  return { bird, wings: [wing(-1), wing(1)] };
-}
 
 export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
   const all = new THREE.Group(), soft = [];
@@ -56,10 +39,9 @@ export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: PUFFS[i % 2], color: new THREE.Color().setRGB(0.42 + 0.1 * high, 0.38 + 0.08 * high, 0.42, THREE.SRGBColorSpace), transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false }));
     all.add(m); smoke.push({ m, x, z, y: land(x, z) + 4.5, from: i / 9 });
   }
-  const flock = [{ ...makeRaven(), i: 1, last: null }];
-  for (const f of flock) { f.bird.visible = false; all.add(f.bird); }
   magpie ||= { ...makeMagpie(), last: null, by: false, way: 0 };
-  magpie.light(sun, high); all.add(magpie.bird);
+  kite ||= { ...makeKite(), last: null, way: 0 };
+  for (const f of [magpie, kite]) { f.light(sun, high); all.add(f.bird); }
   const goal = new THREE.Vector3(), was = new THREE.Vector3();
 
   function flies(time, dt, at, eye, food) { // the magpie. food: seeds lie on the ledge
@@ -76,7 +58,7 @@ export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
     const last = goal.distanceTo(here);
     if (f.by) { if (here.distanceTo(OUTSIDE) < 0.8) f.by = false; else goal.copy(OUTSIDE); }
     was.copy(here);
-    const d = goal.distanceTo(was), speed = p && !f.by ? Math.min(Math.max(11, d / 2.5), 1.2 + d * 2.2) : 11; // fast from far away, slower as it comes in to land
+    const d = goal.distanceTo(was), speed = p && !f.by ? Math.min(Math.max(11, d / 2.5), 1.2 + d * 2.2) : eats ? Math.max(11, d / 1.5) : 11; // fast from far away, slower as it comes in to land
     here.lerp(goal, at === 'circling' && !f.by && d < 8 ? 1 - Math.exp(-3 * dt) : d > 0.001 ? Math.min(1, (speed * dt) / d) : 1);
     f.bird.visible = at !== 'gone' || last > 5;
     const close = !f.by && at === 'arch' && d < 0.75, flying = !close && (f.by || d > 0.03 || !p), dx = here.x - was.x, dz = here.z - was.z;
@@ -86,6 +68,23 @@ export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
     if (close && d > 0.03) here.y = goal.y + 0.05 * Math.abs(Math.sin(time * 16)); else if (close) here.y = goal.y;
     f.eats = !!eats && close;
     if (f.bird.visible) f.update(time, dt, { flying, eating: f.eats && d < 0.03, glide: flying && d > 2.5 - 2 * (at === 'circling') && Math.sin(time * 1.9) > 0.35, shade: !flying && at === 'arch', eye: eye && eye.distanceTo(here) < 14 ? eye : null });
+  }
+
+  function soars(time, dt, at) { // the kite: it hardly ever beats its wings, and steers with its tail
+    const f = kite, here = f.bird.position, p = sky.PERCH[at], a = time * 0.15 + 0.5, wide = 1 + 0.25 * Math.sin(time * 0.031);
+    if (p) goal.set(p.x, p.y - (at === 'pinnacle' ? 0.06 : 0), p.z); // its toes close around the point
+    else if (at === 'circling') goal.set(6 + 25 * wide * Math.cos(a), 34.5 + 2.5 * Math.sin(time * 0.11), 2 + 21 * wide * Math.sin(a));
+    else goal.set(-260, 75, -20);
+    if (!f.last) here.copy(goal);
+    f.last = at; was.copy(here);
+    const d = goal.distanceTo(was), speed = p ? Math.min(13, 1.2 + d * 1.6) : 13;
+    here.lerp(goal, at === 'circling' && d < 8 ? 1 - Math.exp(-3 * dt) : d > 0.001 ? Math.min(1, (speed * dt) / d) : 1);
+    f.bird.visible = at !== 'gone' || d > 5;
+    const flying = d > 0.03 || !p, dx = here.x - was.x, dz = here.z - was.z, look = flying ? (Math.hypot(dx, dz) > 1e-5 && (!p || d > 0.3) ? Math.atan2(dx, dz) : f.way) : -1.9 + 0.8 * Math.sign(Math.sin(time * 0.05));
+    f.way += Math.atan2(Math.sin(look - f.way), Math.cos(look - f.way)) * (1 - Math.exp(-dt * 4));
+    const ring = at === 'circling' && d < 8;
+    f.bird.rotation.set(0, f.way, ring ? 0.34 + 0.06 * Math.sin(time * 0.5) : 0, 'YXZ');
+    if (f.bird.visible) f.update(time, dt, { flying, glide: flying && (ring ? Math.sin(time * 0.43) < 0.86 : d > 4 && Math.sin(time * 0.9) > -0.2), steer: flying ? 0.28 * Math.sin(time * 0.8) : 0, eye: null });
   }
 
   function update(time, dt, now, people, eye, seeds) {
@@ -103,30 +102,7 @@ export function makeWeather({ land, banks, high, glow, hazeAt, sun }) {
     }
     const where = sky.birds(now, people, seeds);
     flies(time, dt, where[0], eye, seeds);
-    for (const f of flock) {
-      const at = where[f.i], p = sky.PERCH[at], a = time * 0.16 + f.i * 0.5;
-      if (p) goal.set(p.x, p.y, p.z);
-      else if (at === 'circling') goal.set(6 + 24 * Math.cos(a), 33 + f.i * 1.5 + 1.5 * Math.sin(time * 0.2 + f.i), 2 + 20 * Math.sin(a));
-      else goal.set(-260, 60 + f.i * 8, 40 - f.i * 60);
-      if (!f.last) { f.last = at; f.bird.position.copy(goal); }
-      f.last = at;
-      was.copy(f.bird.position);
-      const d = goal.distanceTo(was);
-      f.bird.position.lerp(goal, at === 'circling' && d < 8 ? 1 - Math.exp(-3 * dt) : d > 0.001 ? Math.min(1, (13 * dt) / d) : 1);
-      f.bird.visible = at !== 'gone' || d > 5;
-      const flying = d > 0.05 || at === 'circling', [l, r] = f.wings;
-      if (flying) {
-        const dx = f.bird.position.x - was.x, dz = f.bird.position.z - was.z;
-        if (Math.hypot(dx, dz) > 1e-4) f.bird.rotation.set(0, Math.atan2(-dx, -dz), at === 'circling' ? 0.3 : 0, 'YXZ');
-        const beat = at === 'circling' && Math.sin(time * 0.7 + f.i * 2) > -0.2 ? 0.12 : Math.sin(time * 17 + f.i) * 0.75; // it glides, and beats its wings now and then
-        l.rotation.set(0, 0, -beat); r.rotation.set(0, 0, beat);
-        l.scale.setScalar(1); r.scale.setScalar(1);
-      } else { // sitting: wings folded, now and then it turns
-        f.bird.rotation.set(0, (at === 'arch' ? 2.4 : 1.2) + 0.7 * Math.sign(Math.sin(time * 0.31 + f.i)) * Math.min(1, Math.abs(Math.sin(time * 0.31 + f.i)) * 6), 0);
-        l.rotation.set(0, 0, 1.35); r.rotation.set(0, 0, -1.35);
-        l.scale.set(0.42, 1, 1.15); r.scale.set(0.42, 1, 1.15);
-      }
-    }
+    soars(time, dt, where[1]);
   }
   return { all, update, eats: () => magpie.eats };
 }

@@ -12,46 +12,69 @@ SMOKE, DARK, PALE, WHITE = color(0x73839f), color(0x1c1e2e), color(0x9aa6bc), co
 PINK, EARS = color(0xa8606a), color(0x7c5a5c)
 
 # ---- joints: name, what it hangs on, where it is, where it ends, how far it reaches
-BONES = [('hips', None, (0, .235, .115), (0, .235, .05), .070), ('spine', 'hips', (0, .235, .05), (0, .235, -.04), .065), ('chest', 'spine', (0, .235, -.04), (0, .235, -.13), .070),
-         ('neck', 'chest', (0, .262, -.150), (0, .312, -.205), .050), ('head', 'neck', (0, .318, -.215), (0, .335, -.255), .030)]
+# The forelegs hang on shoulder blades that glide over the ribs: a cat has no collarbone to hold them. After the blade come the upper
+# arm, the forearm, the palm (from the wrist to the knuckles) and the toes; behind: thigh, shin, the long foot (from the heel), the toes.
+BONES = [('hips', None, (0, .245, .130), (0, .245, .075), .070), ('loin', 'hips', (0, .245, .075), (0, .245, .010), .066), ('spine', 'loin', (0, .245, .010), (0, .243, -.055), .066), ('chest', 'spine', (0, .240, -.055), (0, .235, -.135), .070),
+         ('neck', 'chest', (0, .258, -.145), (0, .292, -.185), .050), ('nape', 'neck', (0, .292, -.185), (0, .318, -.215), .046), ('head', 'nape', (0, .318, -.215), (0, .335, -.255), .030)]
 for s, n in ((1, 'R'), (-1, 'L')):
-    BONES += [('arm' + n, 'chest', (s * .043, .200, -.115), (s * .044, .115, -.100), .036), ('fore' + n, 'arm' + n, (s * .044, .115, -.100), (s * .044, .035, -.118), .020), ('paw' + n, 'fore' + n, (s * .044, .032, -.118), (s * .044, .010, -.145), .019),
-              ('thigh' + n, 'hips', (s * .043, .215, .110), (s * .048, .128, .075), .046), ('shin' + n, 'thigh' + n, (s * .048, .128, .075), (s * .048, .070, .172), .023), ('hock' + n, 'shin' + n, (s * .048, .070, .172), (s * .046, .022, .150), .016), ('foot' + n, 'hock' + n, (s * .046, .020, .150), (s * .046, .010, .112), .019)]
+    BONES += [('blade' + n, 'chest', (s * .032, .280, -.080), (s * .040, .205, -.142), .030), ('arm' + n, 'blade' + n, (s * .040, .205, -.142), (s * .045, .142, -.082), .030), ('fore' + n, 'arm' + n, (s * .045, .142, -.082), (s * .043, .045, -.112), .019), ('paw' + n, 'fore' + n, (s * .043, .045, -.112), (s * .043, .016, -.122), .015), ('toe' + n, 'paw' + n, (s * .043, .016, -.122), (s * .043, .010, -.150), .015),
+              ('thigh' + n, 'hips', (s * .040, .222, .118), (s * .048, .138, .062), .046), ('shin' + n, 'thigh' + n, (s * .048, .138, .062), (s * .048, .078, .172), .024), ('hock' + n, 'shin' + n, (s * .048, .078, .172), (s * .046, .018, .150), .015), ('foot' + n, 'hock' + n, (s * .046, .018, .150), (s * .046, .010, .112), .016)]
 TAIL = [(0, .262, .175 + .055 * i) for i in range(7)]
 BONES += [(f'tail{i}', f'tail{i - 1}' if i else 'hips', TAIL[i], TAIL[i + 1], .024) for i in range(6)]
 H = A(0, .340, -.255); EYE = A(.0225, .0035, -.0345); R = .0138
 BONES += [(k + n, 'head', tuple(H + A(s, 1, 1) * at), tuple(H + A(s, 1, 1) * to), .01) for s, n in ((1, 'R'), (-1, 'L')) for k, at, to in (('lid', EYE, EYE), ('ear', A(.030, .030, .004), A(.046, .084, .004)))]
+BONES += [('tongue', 'head', tuple(H + A(0, -.0245, -.045)), tuple(H + A(0, -.026, -.062)), .01)]
 NAMES = [b[0] for b in BONES]
+SKIN_V, SKIN_W = None, None
+def weigh(V, T):  # how much each joint carries of each corner of the body, smoothed over the skin so that it folds softly
+    global SKIN_V, SKIN_W
+    W = np.zeros((len(V), len(BONES))); x, y, z = V.T
+    for i, (n, _, a, b, r) in enumerate(BONES):
+        if n[:3] in ('lid', 'ear', 'hea', 'ton'): continue
+        d = np.maximum(cone(V, a, b, 0, 0), 1e-4) / r; w = np.exp(-d * d * 1.1)
+        if n[-1] in 'RL': w = w * step(-.004, .014, x * (1 if n[-1] == 'R' else -1))
+        k = n.rstrip('RL')
+        if k == 'thigh': w = w * step(.285, .225, y) * step(.02, .05, z) * 1.6
+        if k == 'blade': w = w * step(.010, .030, np.abs(x)) * step(.165, .20, y) * 1.1
+        if k == 'arm': w = w * step(.245, .190, y) * step(.0, -.045, z) * 1.5
+        if k in ('fore', 'paw', 'toe'): w = w * step(.02, -.03, z) * step(.175, .145, y)
+        if k in ('shin', 'hock', 'foot'): w = w * step(.02, .05, z) * step(.19, .15, y)
+        if k == 'tail' or n[:4] == 'tail': w = w * step(.155, .190, z)
+        if n in ('hips', 'loin', 'spine', 'chest', 'neck', 'nape'): w = w * step(.100, .155, y) * step(.220, .185, z)
+        W[:, i] = w
+    W[:, NAMES.index('hips')] += 1e-9; W /= W.sum(1, keepdims=True)
+    E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); E = np.concatenate([E, E[:, ::-1]]); count = np.maximum(np.bincount(E[:, 0], minlength=len(V)), 1)[:, None]
+    keep = step(.075, .13, y)[:, None]                                          # the slim parts of the legs stay crisp
+    for _ in range(26):
+        S = np.stack([np.bincount(E[:, 0], W[E[:, 1], i], minlength=len(V)) for i in range(W.shape[1])], 1) / count
+        W = W + (S - W) * (.25 + .45 * keep)
+    SKIN_V, SKIN_W = V, W / W.sum(1, keepdims=True)
 def carried(name, V):
     if name in NAMES: J = np.zeros((len(V), 4), int); J[:, 0] = NAMES.index(name); K = np.zeros((len(V), 4)); K[:, 0] = 1; return J, K
-    W = np.zeros((len(V), len(BONES)))
-    for i, (n, _, a, b, r) in enumerate(BONES):
-        if n[:3] in ('lid', 'ear', 'hea'): continue
-        d = np.maximum(cone(V, a, b, 0, 0), 1e-4) / r; w = np.exp(-d * d * 1.1)
-        if n[-1] in 'RL' and n != 'tail': w = w * step(-.006, .012, V[:, 0] * (1 if n[-1] == 'R' else -1))
-        if n[:5] == 'thigh': w = w * step(.275, .225, V[:, 1])
-        if n[:3] == 'arm': w = w * step(.265, .200, V[:, 1])
-        if n[:4] == 'tail': w = w * step(.150, .185, V[:, 2])
-        if n in ('hips', 'spine', 'chest', 'neck'): w = w * step(.060, .130, V[:, 1]) * step(.215, .180, V[:, 2])
-        W[:, i] = w
-    W[:, NAMES.index('hips')] += 1e-9; J = np.argsort(-W, 1)[:, :4]; K = np.take_along_axis(W, J, 1); K /= K.sum(1, keepdims=True)
+    from mathutils.kdtree import KDTree
+    tree = KDTree(len(SKIN_V)); [tree.insert(p, i) for i, p in enumerate(SKIN_V)]; tree.balance()   # a lock of fur goes where the skin under it goes
+    W = SKIN_W[[tree.find(p)[1] for p in V]]
+    J = np.argsort(-W, 1)[:, :4]; K = np.take_along_axis(W, J, 1); K /= K.sum(1, keepdims=True)
     k = np.round(K * 255); k[:, 0] += 255 - k.sum(1); return J, k / 255
 
 # ---- the body
 def legs(P):
     Q = both(P)
-    f = su(cone(Q, (.040, .190, -.118), (.044, .115, -.100), .031, .0215), cone(Q, (.044, .115, -.100), (.044, .032, -.118), .0195, .0150), .012)
-    f = su(f, ell(Q, (.044, .0165, -.132), (.0200, .0165, .0265)), .010)
-    for d in (-.0095, 0, .0095): f = su(f, ell(Q, (.044 + d, .0110, -.1505 + abs(d) * .45), (.0062, .0095, .0095)), .0028)
-    b = su(ell(Q, (.041, .190, .112), (.033, .068, .058)), cone(Q, (.046, .165, .095), (.048, .128, .078), .038, .028), .03)
-    b = su(b, cone(Q, (.048, .126, .080), (.048, .070, .170), .0265, .0135), .016); b = su(b, cone(Q, (.048, .068, .170), (.046, .022, .150), .0140, .0140), .010)
-    b = su(b, ell(Q, (.046, .0150, .134), (.0190, .0150, .0330)), .010)
-    for d in (-.009, 0, .009): b = su(b, ell(Q, (.046 + d, .0100, .1050 + abs(d) * .45), (.0060, .0090, .0095)), .0028)
+    f = su(cone(Q, (.039, .205, -.138), (.044, .145, -.088), .031, .0235), cone(Q, (.045, .146, -.085), (.0435, .095, -.098), .0215, .0165), .016)      # upper arm, elbow
+    f = su(f, cone(Q, (.0435, .100, -.097), (.043, .047, -.112), .0165, .0118), .012); f = su(f, cone(Q, (.043, .047, -.112), (.043, .018, -.121), .0122, .0128), .008)  # forearm, wrist
+    f = su(f, ell(Q, (.0445, .139, -.074), (.013, .014, .013)), .014)                                                                                   # the point of the elbow
+    f = su(f, ell(Q, (.043, .0140, -.132), (.0172, .0140, .0215)), .008)
+    for d in (-.0112, -.0038, .0038, .0112): f = su(f, ell(Q, (.043 + d, .0098, -.1490 + abs(d) * .42), (.0050, .0084, .0088)), .0022)
+    b = su(ell(Q, (.040, .196, .112), (.031, .060, .058)), cone(Q, (.044, .178, .090), (.048, .140, .068), .040, .026), .03); b = su(b, ell(Q, (.043, .172, .128), (.026, .042, .034)), .03)
+    b = su(b, cone(Q, (.048, .137, .066), (.048, .112, .112), .0245, .0205), .016); b = su(b, cone(Q, (.048, .114, .108), (.048, .080, .168), .0200, .0105), .014)
+    b = su(b, cone(Q, (.048, .078, .171), (.046, .020, .150), .0112, .0118), .009)
+    b = su(b, ell(Q, (.046, .0135, .136), (.0165, .0135, .0280)), .008)
+    for d in (-.0105, -.0035, .0035, .0105): b = su(b, ell(Q, (.046 + d, .0095, .1080 + abs(d) * .42), (.0048, .0082, .0090)), .0022)
     return np.minimum(f, b)
 def torso(P):
     Q = both(P)
-    f = su(ell(P, (0, .226, -.100), (.057, .080, .090)), ell(P, (0, .226, .015), (.056, .064, .115)), .05); f = su(f, ell(P, (0, .233, .105), (.056, .070, .082)), .05)
-    f = su(f, ell(Q, (.036, .212, -.112), (.032, .062, .044)), .035); f = su(f, cone(P, (0, .255, -.145), (0, .318, -.218), .056, .046), .045)
+    f = su(ell(P, (0, .226, -.098), (.053, .078, .086)), ell(P, (0, .228, .015), (.051, .060, .115)), .05); f = su(f, ell(P, (0, .233, .108), (.052, .066, .078)), .05)
+    f = su(f, ell(Q, (.030, .238, -.108), (.026, .054, .044)), .03); f = su(f, cone(P, (0, .252, -.140), (0, .318, -.216), .052, .043), .045)
     return f
 tailed = lambda P: su(cone(P, (0, .256, .160), TAIL[2], .0240, .0215), su(cone(P, TAIL[2], TAIL[5], .0215, .0200), cone(P, TAIL[5], TAIL[6], .0200, .0110), .01), .01)
 shape = lambda P: su(su(torso(P), legs(P), .024), tailed(P), .022)
@@ -73,8 +96,8 @@ def tuft(root, d, out, long, wide, lift=.25, n=5):  # a flat pointed lock that l
     w = (wide * np.array([.60, 1, .74, .38, .02])[:n] if n == 5 else wide * (1 - t))[:, None]; V = np.stack([C - side * w, C + out * w * .34, C + side * w, C - out * w * .25], 1).reshape(-1, 3); T = strip(4, n); N = normals(V, T)
     if ((V - np.repeat(C, 4, 0)) * N).sum() < 0: T, N = T[:, ::-1], -N
     return V, T, unit(N * .45 + out)
-P = {k: Part() for k in ('body', 'head', 'lidR', 'lidL', 'earR', 'earL')}
-V, T, N = sculpt(shape, (-.085, -.004, -.285), (.085, .340, .515), .0042, .42)
+P = {k: Part() for k in ('body', 'head', 'tongue', 'lidR', 'lidL', 'earR', 'earL')}
+V, T, N = sculpt(shape, (-.085, -.004, -.285), (.085, .340, .515), .0038, .50); weigh(V, T)
 P['body'].add(V, T, N, coat(V, N), CLOTH, .34, .10, ink=1.)
 def area(V, T): return np.linalg.norm(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]), axis=1)
 def strew(f, V, T, N, count, far, want=None):  # spread over a surface, none too near another
@@ -110,7 +133,7 @@ def face(V, N, loose=0.):
     s = step(.0035, .0015, np.abs(X - .0055 - np.maximum(y - .020, 0) * .18 + w)) * step(.014, .019, y) * step(.030, .010, z)                             # the M on its brow, running back
     s = np.maximum(s, step(.0036, .0016, np.abs(X - .0180 - np.maximum(y - .020, 0) * .30 + w)) * step(.019, .023, y) * step(.030, .010, z)); s = np.maximum(s, step(.0030, .0012, np.abs(y - .0205 - (X - .005) * .35)) * step(.004, .006, X) * step(.018, .016, X) * step(-.02, -.03, z))
     for k, (h, sl) in enumerate(((-.0005, .22), (-.0135, .05), (-.0250, -.12))): s = np.maximum(s, step(.0032, .0012, np.abs(y - h - (X - .035) * sl + w)) * step(.0335, .0375, X) * step(.034, .020, z))
-    c = mix(c, DARK, (s * .92)[:, None]); pale = step(.0055, -.0015, almond(both(V), .0038)) ; c = mix(c, PALE * 1.15, (pale * .8)[:, None]); rim = step(.0012, -.0004, almond(both(V), .0019)); c = mix(c, DARK * .7, rim[:, None])
+    c = mix(c, DARK, (s * .92)[:, None]); pale = step(.0055, -.0015, almond(both(V), .0038)) ; c = mix(c, PALE * 1.15, (pale * .8)[:, None]); rim = step(.0012, -.0004, almond(both(V), .0019)) * np.maximum(step(.0052, .0008, y - EYE[1]), .25); c = mix(c, DARK * .7, rim[:, None])
     m = np.maximum(step(1.10, .96, np.sqrt(((V - A(0, -.0240, -.0520)) / A(.0265, .0150, .0270)) ** 2 @ np.ones(3))), step(.0068, .0048, X + np.maximum(y - .004, 0) * .25) * step(-.030, -.036, z) * step(.018, .012, y)); m = np.maximum(m, step(-.030, -.036, y) * step(.02, .0, z)); c = mix(c, WHITE, m[:, None])
     lip = step(.0016, .0006, np.abs(y + .0262 + .0022 * np.cos(np.minimum(X / .0095, 1.15) * 6.0) * .5)) * step(.0150, .0125, X) * step(-.044, -.049, z); cleft = step(.0013, .0005, X) * step(-.0265, -.0255, y) * step(-.0125, -.0140, y) * step(-.055, -.058, z); c = mix(c, color(0x3a2026), np.maximum(lip, cleft)[:, None] * .9)
     dots = np.zeros(len(V))
@@ -131,7 +154,7 @@ for s in (1, -1):
     for o, k in ((u * -.30 * s + v * .42, .0027), (u * .30 * s - v * .36, .0013)): q = unit(g + o) * (R + .0001); b = ball(H + EYE * flat + q, k * .62, 6); P['head'].add(*b, color(0xfff8ec), PLAIN, 0, 0, glow=.9, ink=0)
     # the lid, closed: public/cat-body.js turns it up, into the head
     th = np.linspace(-.62, 1.15, 12); ph = np.linspace(-1.02, 1.02, 15); L = np.array([(math.sin(b_) * math.cos(t_ * (1 - .25 * abs(b_) / 1.02)), math.sin(t_ - .10 * abs(b_)), -math.cos(b_) * math.cos(t_)) for t_ in th for b_ in ph]); L = unit(L); e = np.repeat(th, len(ph)); F = strip(len(ph), len(th), False); F, n_ = outward(L, F, normals(L, F), A(0, 0, 0))
-    P['lid' + 'RL'[s < 0]].add(L * (R + .0010) + H + EYE * flat, F, L, mix(SMOKE * 1.15, DARK * .6, step(-.42, -.52, e)[:, None]), CLOTH, .2, .1, ink=0)
+    P['lid' + 'RL'[s < 0]].add(L * (R + .0010) + H + EYE * flat, F, L, mix(mix(SMOKE, PALE * 1.1, .55), DARK * .5, step(-.27, -.36, e)[:, None]), CLOTH, .5, .0, ink=0)
     # the ears: a folded leaf, hollow in front
     B, E = A(.0300, .026, .004), A(.0470, .0860, .002)
     def ear(Q):
@@ -144,6 +167,8 @@ for s in (1, -1):
         up = (k - 2.2) * .17; r0 = A(.0135 + .0008 * (k % 3), -.0165 - .0012 * k, -.0560); w = tube([(r0 + A(t_ * .060, up * t_ * .040 - .016 * t_ * t_, .020 * t_ + .012 * t_ * t_)) * flat + H for t_ in np.linspace(0, 1, 5)], [.00042, .00036, .00022, .00008], 4, 8); P['head'].add(*w, WHITE, PLAIN, 0, .4, glow=.12, ink=0)
     for k in range(2): w = tube([(A(.0190 + .004 * k, .0185, -.0400) + A(.016 + .008 * k, .034, .006) * t_ + A(.010, -.008, .010) * t_ * t_) * flat + H for t_ in np.linspace(0, 1, 5)], [.00036, .0003, .0002, .00008], 4, 7); P['head'].add(*w, WHITE, PLAIN, 0, .4, glow=.12, ink=0)
 
+f = lambda P: np.maximum(ell(P, (0, -.0255, -.0540), (.0062, .0022, .0150)), -cone(P, (0, -.0225, -.070), (0, -.0225, -.045), .0012, .0012))
+a = sculpt(f, (-.009, -.030, -.072), (.009, -.020, -.036), .0008, .6); P['tongue'].add(a[0] + H, a[1], a[2], color(0xc8606c), SKIN, .2, .7, ink=.3)
 write('cat', P, {'head': (0, 0, 0)}, lambda n, V: carried('head' if n == 'head' else n, V))
 with open(os.path.join(HERE, '..', 'public', 'cat-bones.js'), 'w', encoding='utf-8', newline='\n') as fh:
     fh.write('// Written by art/cat.py: the joints of the cat, in the order its model counts them: [name, the joint it hangs on, where it is]\nexport default ' + json.dumps([[n, p, [round(float(v), 4) for v in a]] for n, p, a, *_ in BONES]) + ';\n')

@@ -134,7 +134,7 @@
     import { ahead, dress } from './painted.js';
     import { makeCat } from './cat-body.js';
     import catDay from '/cat.js';
-    import { doorIron } from './doors.js';
+    import { doorIron, makeFront, portalOutline } from './doors.js';
     import plan from '/tower-plan.js';
     import sky from '/sky.js';
     import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -149,6 +149,7 @@
     const BAYS = 3;              // 3x3 rib-vaulted bays
     const BAY = (ROOM_HALF * 2) / BAYS;
     const WIN = { w: 3.0, sill: 0.5, top: 9.4, arch: 3.2 }; // lancet window: rect to `top`, pointed arch above. It comes down almost to the floor, for the view and for the reflections
+    const SHORT = 6.3;           // where the middle window in the west begins: under it is the front door
     const DOOR = { z: -3.2, hw: 0.85, spring: 2.1, rise: 0.95 }; // in the east wall, where the last sun falls. Keep z in step with senses.js and sounds.js
     const BOOKS = { z: 6.85 }, TABLE = { z: 3.1 }; // the bookshelf and the desk, against the east wall. Keep in step with senses.js
     // Layers: 0 everything, 1 your own body (only mirrors show it), 2 names (mirrors leave them out)
@@ -463,8 +464,9 @@
     }
 
     const oakTex = canvasTexture(384, 640, drawOak), mirrors = [];
+    let front = null; // the great front door, which nobody has opened yet
     wallDefs.forEach(({ rot, sunlit }, wi) => {
-      const base = WIN.sill, panes = [];
+      const baseOf = (cx) => (sunlit && cx === 0 ? SHORT : WIN.sill), panes = [];
       const group = new THREE.Group();
       group.rotation.y = rot;
       group.position.set(-Math.sin(rot) * outer, 0, -Math.cos(rot) * outer);
@@ -474,8 +476,9 @@
         new THREE.Vector2(-outer, 0), new THREE.Vector2(outer, 0),
         new THREE.Vector2(outer, wallHeight), new THREE.Vector2(-outer, wallHeight),
       ]);
-      bayCenters.forEach((cx) => shape.holes.push(new THREE.Path(windowOutline(cx, base))));
+      bayCenters.forEach((cx) => shape.holes.push(new THREE.Path(windowOutline(cx, baseOf(cx)))));
       const withDoor = wi === 3;
+      if (sunlit) shape.holes.push(new THREE.Path(portalOutline(pointed, 0, 0.01)));
       if (withDoor) shape.holes.push(new THREE.Path(doorOutline(0, 0.01)));
       const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: WALL_T, bevelEnabled: false }), wallMat);
       wall.castShadow = true;
@@ -488,7 +491,7 @@
       ledge.castShadow = ledge.receiveShadow = true;
       group.add(ledge);
       const side = DOOR.hw + 0.22;
-      for (const [a, b] of withDoor ? [[-ROOM_HALF, DOOR.z - side], [DOOR.z + side, ROOM_HALF]] : [[-ROOM_HALF, ROOM_HALF]]) {
+      for (const [a, b] of withDoor ? [[-ROOM_HALF, DOOR.z - side], [DOOR.z + side, ROOM_HALF]] : sunlit ? [[-ROOM_HALF, -1.74], [1.74, ROOM_HALF]] : [[-ROOM_HALF, ROOM_HALF]]) {
         const plinth = new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.4, 0.2), trimMat);
         plinth.position.set((a + b) / 2, 0.2, WALL_T + 0.1);
         plinth.receiveShadow = true;
@@ -502,6 +505,8 @@
         group.add(makeDoor(), books, table);
       }
 
+      if (sunlit) { front = makeFront({ pointed, oak: new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.75 }), stone: trimMat, deep: WALL_T, glow: glowTex }); group.add(front.all); }
+
       // Engaged column shafts rising to the vault ribs at each bay division.
       for (let i = 0; i <= BAYS; i++) {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, WALL_H, 14), trimMat);
@@ -511,14 +516,14 @@
       }
 
       bayCenters.forEach((cx, bi) => {
-        const outline = windowOutline(cx, base);
+        const base = baseOf(cx), outline = windowOutline(cx, base);
         const tex = glassTex[(wi + bi) % glassTex.length];
 
         // Stained glass pane set into the middle of the wall thickness.
         const glassGeo = new THREE.ShapeGeometry(new THREE.Shape(outline));
         const uv = glassGeo.attributes.uv, pos = glassGeo.attributes.position;
         for (let i = 0; i < uv.count; i++) {
-          uv.setXY(i, (pos.getX(i) - (cx - WIN.w / 2)) / WIN.w, (pos.getY(i) - base) / (WIN_APEX - base));
+          uv.setXY(i, (pos.getX(i) - (cx - WIN.w / 2)) / WIN.w, (pos.getY(i) - WIN.sill) / (WIN_APEX - WIN.sill)); // a short window keeps its part of the picture
         }
         const glass = new THREE.Mesh(glassGeo, new THREE.MeshBasicMaterial({ // colors what is seen through it
           map: tintTex[glassTex.indexOf(tex)], side: THREE.DoubleSide, transparent: true, blending: THREE.MultiplyBlending, depthWrite: false, toneMapped: false, fog: false,
@@ -583,6 +588,7 @@
     sack.userData.ready.then(() => setSeeds(seeds));
     function liveWith(time, dt, view) { // once for every picture
       const was = catNow, inside = plan.zone(view.position) === 'room' || door.open, up = /belfry|stair/.test(plan.zone(view.position));
+      front.update(dt, time);
       catNow = catDay.at(sky.now(), stroked);
       cat.all.visible = inside || roaming;
       if (cat.all.visible) cat.update(time, dt, catNow, view.position);
@@ -1337,6 +1343,8 @@
       if (c.d <= 2.7 && c.angle <= 35 && (!best || c.angle < best.angle)) best = { at: 'candles', label: lit ? 'Candles' : 'Candles (out)', angle: c.angle };
       const way = off(ROOM_HALF, DOOR.z);
       if (way.d <= 2.7 && way.angle <= 40 && (!best || way.angle < best.angle)) best = { at: 'door', label: door.open ? 'Gallery door (open)' : 'Gallery door', angle: way.angle };
+      const great = zone === 'room' && off(plan.FRONT.x, plan.FRONT.z);
+      if (great && great.d <= 3.2 && great.angle <= 42 && (!best || great.angle < best.angle)) best = { at: 'front', label: 'Front door', angle: great.angle };
       if (zone === 'landing') {
         for (const [at, q] of [['left', plan.LEFT], ['right', plan.RIGHT]]) { const o = off(q.x, q.z); if (o.d <= 2.7 && o.angle <= 40 && (!best || o.angle < best.angle)) best = { at, label: at === 'left' ? 'Star door' : 'Leaf door', angle: o.angle }; }
       }
@@ -1365,7 +1373,7 @@
         const pane = Math.min(...[-10, 0, 10].map((k) => Math.abs(along - k)));
         if (far <= 4.4 && pane <= 1.35 && Math.abs(shortestAngle(ry, turned)) * DEG <= 50) return { at: 'mirror', label: 'Your reflection' };
       }
-      if (!seat && ROOM_HALF + p.x <= 4.4 && Math.min(...[-10, 0, 10].map((k) => Math.abs(p.z - k))) <= 1.35 && Math.abs(shortestAngle(ry, Math.PI / 2)) * DEG <= 50 && !(stone && stone.on === 'floor')) return { at: 'window', label: 'Window' };
+      if (!seat && ROOM_HALF + p.x <= 4.4 && Math.min(...[-10, 10].map((k) => Math.abs(p.z - k))) <= 1.35 && Math.abs(shortestAngle(ry, Math.PI / 2)) * DEG <= 50 && !(stone && stone.on === 'floor')) return { at: 'window', label: 'Window' };
       return stone && piece.by === myId ? { at: 'chalk', label: 'Write in chalk', spot: stone } : null;
     }
     function closeCard() { card = null; cardEl.style.display = 'none'; }
@@ -1531,7 +1539,7 @@
     let lit = true, glow = 1;
     socket.on('candles', (now) => { lit = now.lit; });
     socket.on('door', ({ open, tried }) => {
-      if (tried) { tower.rattle(tried); if (soundOn) sounds?.door(tried); return; } // one of the locked ones
+      if (tried) { if (tried === 'front') front.rattle(); else tower.rattle(tried); if (soundOn) sounds?.door(tried); return; } // one of the locked ones
       door.open = open;
       if (soundOn) sounds?.swing(open);
     });
@@ -1804,7 +1812,7 @@
       tower.update(time, dt, view.position, door.turn > 0.02);
       birds.all.visible = /belfry|stair/.test(plan.zone(view.position));
       if (birds.all.visible) birds.update(time, dt, view.position);
-      outside.update(time, dt, now, myId ? [p, ...[...remotes.values()].map((r) => r.target)] : [], view.position, seeds);
+      outside.update(time, dt, now, myId ? [p, ...[...remotes.values()].map((r) => ({ x: r.target.x, z: r.target.z, seat: r.data.seat }))] : [], view.position, seeds);
       liveWith(time, dt, view);
       if (sounds) {
         const f = camera.getWorldDirection(new THREE.Vector3());

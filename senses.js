@@ -17,6 +17,7 @@ const STAND = { x: 0, z: 0, radius: 0.65 };
 const BODY = 0.4;
 const REACH = 2.8;          // near enough to do something with the candles, or with someone
 const DOOR = { x: HALF, z: -3.2, goal: [13, -3.2] }; // in the east wall, between two windows
+const FRONT = { ...T.FRONT, goal: [-12.9, 0] }; // the great front door, in the west wall under the middle window. That one is short, and far over everybody's head
 const BOOKS = { x: HALF, z: 6.85, goal: [13.2, 6.85], half: 1.25, deep: 0.47 }; // the bookshelf, against the east wall. public/index.html has the same
 const DESK = { x: HALF, z: 3.1, goal: [13.1, 3.1], half: 0.75, deep: 0.7 }; // the writing desk, between the bookshelf and the middle window
 // What can change in here: the candles, what is written in chalk, and the lines in the book on the desk (writing.js)
@@ -40,14 +41,15 @@ const WALLS = {
   south: { at: (c) => [c, HALF], stand: (c) => [c + 0.7, 12] },
 };
 const PANES = [-10, 0, 10]; // the middle of each window, along its wall
-const nearest = (v) => PANES.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+const panes = (wall) => (wall === 'west' ? [-10, 10] : PANES); // the ones that come down to where people are
+const nearest = (v, wall) => panes(wall).reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
 const GLASS = 0.5;          // the panes sit this deep in the wall
 const NUMBER = ['no', 'one', 'two', 'three'];
 const COMPASS = { north: 0, west: Math.PI / 2, south: Math.PI, east: -Math.PI / 2 };
 
 // The bare stone of each wall that can be written on: between windows, pillars, door and furniture.
 const STRIPS = [[-14.5, -11.75], [-8.25, -5.45], [-4.55, -1.75], [1.75, 4.55], [5.45, 8.25], [11.75, 14.5]];
-const BARE = { north: STRIPS, south: STRIPS, west: STRIPS, east: [STRIPS[0], STRIPS[1], STRIPS[5]] };
+const BARE = { north: STRIPS, south: STRIPS, west: [STRIPS[0], STRIPS[1], [-4.55, -2.3], [2.3, 4.55], STRIPS[4], STRIPS[5]], east: [STRIPS[0], STRIPS[1], STRIPS[5]] };
 const onWall = (wall, along) => WALLS[wall].at(along);
 function bareFloor(x, z) {
   if (Math.abs(x) > 14.7 || Math.abs(z) > 14.7 || Math.hypot(x, z) < STAND.radius + 0.05) return false;
@@ -58,7 +60,7 @@ function bareFloor(x, z) {
 const OUT = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
 function seats(wall) {
   const [nx, nz] = OUT[wall];
-  return PANES.flatMap((c) => [c - 0.72, c + 0.72]).map((k) => ({
+  return panes(wall).flatMap((c) => [c - 0.72, c + 0.72]).map((k) => ({
     wall, x: nx ? nx * 14.6 : k, z: nz ? nz * 14.6 : k,          // where they are, for the world
     sx: nx ? nx * 14.92 : k, sz: nz ? nz * 14.92 : k, ry: Math.atan2(nx, nz), // where their body is drawn, with their back to the glass
   }));
@@ -110,7 +112,7 @@ const compass = (ry) => Object.keys(COMPASS).reduce((best, k) => {
 function inSunlight({ x, z }) {
   if (x > HALF) return false;
   const height = sky.slope(sky.now()) * (x + HALF);
-  return height > 0.5 && height < 11 && [-10, 0, 10].some((c) => Math.abs(z - (c - 0.14 * (x + HALF))) < 1.4);
+  return height < 11 && [-10, 0, 10].some((c) => height > (c ? 0.5 : 6.3) && Math.abs(z - (c - 0.14 * (x + HALF))) < 1.4);
 }
 
 // Seven stubs, and a taller candle for each of the last people who came in (at most eight).
@@ -254,7 +256,7 @@ function view(me, others, turning = false) {
   const c = from(me, STAND.x, STAND.z);
   if (Math.abs(c.angle) <= wide) out.push(`${upper(where(c.angle))}, ${far(c.d)}: ${lower(candles(c.d))}`);
   for (const [name, w] of Object.entries(WALLS)) {
-    const seen = [-10, 0, 10].map((k) => from(me, ...w.at(k))).filter((s) => Math.abs(s.angle) <= wide);
+    const seen = panes(name).map((k) => from(me, ...w.at(k))).filter((s) => Math.abs(s.angle) <= wide);
     if (!seen.length) continue;
     const near = seen.reduce((a, b) => (b.d < a.d ? b : a));
     const own = turning ? '' : reflection(me, name, []);
@@ -262,13 +264,15 @@ function view(me, others, turning = false) {
   }
   const way = from(me, DOOR.x, DOOR.z);
   if (Math.abs(way.angle) <= wide) out.push(`${upper(where(way.angle))}, ${far(way.d)}, between two windows of the east wall: a pointed door of dark wood, ${room.open ? 'standing open. Torchlight falls through it' : 'closed'}.`);
+  const great = from(me, FRONT.x, FRONT.z);
+  if (Math.abs(great.angle) <= wide) out.push(`${upper(where(great.angle))}, ${far(great.d)}, in the middle of the west wall: a great double door under a pointed arch, closed, with a lantern burning on each side. Over it is a shorter window, high up, and it ${great.d > 9 ? 'glows too' : 'glows like the other two, with its flower of petals'}.`);
   const books = from(me, BOOKS.x, BOOKS.z);
   if (Math.abs(books.angle) <= wide) out.push(`${upper(where(books.angle))}, ${far(books.d)}, against the east wall: a tall bookshelf of dark oak, full of books.`);
   const table = from(me, DESK.x, DESK.z);
   if (Math.abs(table.angle) <= wide) out.push(`${upper(where(table.angle))}, ${far(table.d)}, against the east wall: a small writing desk with a lamp burning on it.`);
   out.push(...catHere(me, wide), ...pieceHere(me, wide), ...chalked(me, wide));
   // The pools of light lie on the floor from a third of the way in, all the way to the east wall.
-  const pools = [-11, -6, 2, 10].map((x) => from(me, x, -0.14 * (x + HALF))).some((s) => Math.abs(s.angle) <= wide);
+  const pools = [-11, -6, 2, 10].flatMap((x) => [-10, 10].map((c) => from(me, x, c - 0.14 * (x + HALF)))).some((s) => Math.abs(s.angle) <= wide);
   if (pools) out.push(`Long pools of colored light lie across the stone floor${['', ', reaching far across the room now that the sun is lower', ', red as embers, and stretched all the way to the east wall by the low sun'][views.stage()]}.`);
   const worn = smudge(me);
   if (worn && worn.d <= 6 && (worn.d < 1 || Math.abs(worn.angle) <= wide)) out.push(`On the floor, ${where(worn.angle)}, ${far(worn.d)}: a wide grey smear in the stone, as if chalk had been rubbed out there many times.`);
@@ -319,7 +323,9 @@ function thing(word, me) {
     if (!one) return { name: 'doors', x: me.x, z: me.z, missing: 'There are three doors here. Say which: the gallery door, the star door or the leaf door.' };
     return thing(one.name, me);
   }
-  if (/^(?:(?:closed|locked|wooden|oak|old|dark|pointed|gallery|big|great) )*(?:doors?|doorway|door ?handle|handle|latch|iron ring|keyhole|exit|way out)$/.test(w)) return { name: 'gallery door', door: true, ...DOOR, ...(me && zone(me) !== 'room' ? { goal: [17, T.Z] } : {}) };
+  if (/^(?:(?:closed|locked|wooden|oak|old|dark|pointed|cathedral|gilded|huge|tall) )*(?:(?:front|great|big|main|double|west(?:ern)?) (?:(?:double|oak|front|pointed|cathedral) )*(?:doors?|doorway|entrance)|cathedral doors?|portal|(?:gilded|gold(?:en)?|carved|half|stone) (?:half )?sun|threshold)$/.test(w)
+    || (me && zone(me) === 'room' && /^(?:(?:closed|locked|this) )*(?:doors?|door ?handle|handle|latch|(?:iron )?rings?|keyhole)$/.test(w) && from(me, FRONT.x, FRONT.z).d <= 4.5)) return { name: NAMES.front, locked: 'front', ...FRONT, words: (d) => (d <= 6 ? LOCKED.front : 'A great double door of dark wood under a pointed arch, in the middle of the west wall. It is closed. A small lantern burns on each side of it, and something golden shines in the stone over it.') };
+  if (/^(?:(?:closed|locked|wooden|oak|old|dark|pointed|gallery|east(?:ern)?|small) )*(?:doors?|doorway|door ?handle|handle|latch|iron ring|keyhole|exit|way out)$/.test(w)) return { name: 'gallery door', door: true, ...DOOR, ...(me && zone(me) !== 'room' ? { goal: [17, T.Z] } : {}) };
   if (me && zone(me) === 'room' && /^(?:open |thick )?book(?: (?:on|at) (?:the )?desk)?$/.test(w) && (/open|desk/.test(w) || (from(me, DESK.x, DESK.z).d <= REACH && from(me, DESK.x, DESK.z).d < from(me, BOOKS.x, BOOKS.z).d))) return { name: 'desk', desk: true, ...DESK };
   if (/^(?:(?:tall|dark|oak|old|my|your|enyo's) )*(?:book ?(?:shelf|shelves|case)|shelf|shelves|books?|library)$/.test(w)) return { name: 'bookshelf', shelf: true, ...BOOKS };
   if (/^(?:(?:writing|small|oak) )*(?:desk|table|lectern|desk book|ink(?:well)?|quill|lamp)$/.test(w)) return { name: 'desk', desk: true, ...DESK };
@@ -344,7 +350,7 @@ function thing(word, me) {
   }
   const wall = /^(north|south|east|west)(?:ern)?(?: (?:wall|windows?|side))?$/.exec(w);
   if (wall) { // the window of that wall which is closest to them
-    const side = WALLS[wall[1]], c = me ? nearest(wall[1] === 'north' || wall[1] === 'south' ? me.x : me.z) : 0;
+    const side = WALLS[wall[1]], c = me ? nearest(wall[1] === 'north' || wall[1] === 'south' ? me.x : me.z, wall[1]) : panes(wall[1])[1];
     return { name: `${wall[1]} windows`, wall: wall[1], x: side.at(c)[0], z: side.at(c)[1], goal: side.stand(c) };
   }
   if (me && /^(?:(?:my|your) )?(?:own )?(?:reflection|mirror|dark (?:windows?|glass))$/.test(w)) {
@@ -361,7 +367,7 @@ function thing(word, me) {
     if (from.includes(wall)) return { ...thing(`${wall} windows`, me), out: true, sight: what };
     return { ...thing(`${from[0]} windows`, me), out: true, missing: `You can't see ${what === 'sky' ? 'it' : `the ${what}`} from the ${wall} side. Try the ${from.join(' or ')} windows: go ${from[0]} windows then look at ${what}` };
   }
-  if (/^(?:light|sunlight|pools?(?: of light)?|colou?red light|beam)$/.test(w)) return { name: 'pools of light', light: true, x: 2, z: -2.4, goal: [2, -2.4] };
+  if (/^(?:light|sunlight|pools?(?: of light)?|colou?red light|beam)$/.test(w)) return { name: 'pools of light', light: true, x: 2, z: 7.6, goal: [2, 7.6] };
   return null;
 }
 
@@ -377,7 +383,7 @@ function describe(me, t, others = []) {
   if (t.light) return `Where the west windows shine in, red, blue, green and amber lie across the flagstones in long shapes. Dust drifts in the beams.${inSunlight(me) ? ' You are standing in it.' : ''}`;
   const back = t.wall === 'west' ? '' : `\n${reflection(me, t.wall, others) || 'From here the glass gives nothing back. Up close, in front of one of the windows, it would.'}`;
   if (t.out) return t.sight && d <= 6 ? `Through the glass: ${lower(SIGHTS[t.sight][t.wall])}` : outside(t.wall, d);
-  return `${upper(windows(t.wall, 3, d))}. ${outside(t.wall, d)}${back}`;
+  return `${upper(windows(t.wall, panes(t.wall).length, d))}.${t.wall === 'west' ? ' Between them, over the front door, is a third, short and high up.' : ''} ${outside(t.wall, d)}${back}`;
 }
 
 // Out of the candle stand, the bookshelf and the desk, and inside the walls.
@@ -437,13 +443,14 @@ const TOWER_UP = {
   belfry: 'The great bell hangs above you from a dark beam, its mouth wide enough to stand under. Over it the rafters of a steep roof meet in the dark. On one of the beams beside it sit two black birds, shoulder to shoulder, and look down at you.',
 };
 const LOCKED = {
+  front: 'The front door: two tall leaves of dark oak side by side, more than twice as high as a person. The stone goes back into the wall around them in three steps, and every step has its own thin column and its own rib in the pointed arch. Three iron hinges reach across each leaf between rows of nails, and on each hangs an iron ring as big as your hand. In the stone over them half a sun is going down, or coming up: gilded, with thirteen rays. The leaves are closed. On each side a lantern hangs from an iron arm, and a candle burns in it. Above all that, out of reach, is the short window.',
   left: 'The star door: a narrow door of dark oak under a low pointed arch, on the left as you come in from the gallery. A small star is cut into the stone above it. Two long iron hinges reach across the planks between rows of nails, and it has an iron ring with a keyhole under it. It is closed. A torch burns on the wall beside it.',
   right: 'The leaf door: a narrow door of dark oak under a low pointed arch, on the right as you come in from the gallery. A single leaf is cut into the stone above it. Two long iron hinges reach across the planks between rows of nails, and it has an iron ring with a keyhole under it. It is closed. A torch burns on the wall beside it.',
 };
 const STAIR = 'A stone stair, straight ahead as you come in from the gallery. It climbs steeply between two walls, more than a hundred steps in one flight, past two small lamps in niches. Three times a thin blade of daylight falls across it from a slit in the south wall, with darkness between. From its foot you see a bit of evening sky at the very top.';
 const BELL = 'A great bronze bell, green at the shoulder and dark at the rim, taller than your arm is long. It hangs in the middle of the belfry, above your head, and rings by itself every quarter of an hour. It is held by a block of old wood with iron straps, and beside it, on the same block, turns a wooden wheel almost as wide as you are tall. A thick rope runs over the rim of the wheel and hangs down to where your hands can reach it. Letters are cast in a line around the shoulder of the bell, and worn.';
 const CAST = 'You stand under the edge of the bell and follow the letters around its shoulder, turning your head as you go. They were cast in the bronze by hand, a little crooked, and wind and rain have worn them for a very long time. Some are only a rough spot under your eyes. You can make out:\n\n  MERIT HOLL.N M.DE ME * IN THE YEAR . . . . * LATE OR LO.T I C.LL YOU HOME\n\nA dot is a letter that is worn away. The year had four figures, and only their feet are left. They could be any year at all.';
-const NAMES = { left: 'star door', right: 'leaf door' };
+const NAMES = { front: 'front door', left: 'star door', right: 'leaf door' };
 // On the western of the two beams that carry the bell, a little to the north of it, as public/birds.js draws them
 const PERCH = { x: T.BELL.x - 1.49, z: T.Z - 0.85 };
 const PAIR = 'Two black birds sit on the beam beside the bell, far over your head, where the low sun reaches them. They are not of the same kind. One is large, with a heavy bill and a shaggy throat. Its eyes don\'t match: the right one is red and the left one grey, and on its right side a single streak of ember red hangs among the black feathers. The other is smaller and neater, rust brown at the throat, with blue-green eyes. They have the whole beam to themselves, and they sit so close that their feathers touch. The smaller one leans in. When the bell rings they puff themselves up, and stay.';

@@ -161,7 +161,7 @@ export function makeSounds(ctx, to = ctx.destination) {
       if (!open) knock(t + 0.13 + long, 1500, 0.6, 0.02, p);
     },
     door(side) { // the ring turns, the latch rattles, and the door stays shut
-      const q = plan[side === 'left' ? 'LEFT' : 'RIGHT'], p = at([q.x, 1, q.z], 1.5, 0.75), echo = gain(0.5), t = now() + 0.02;
+      const q = plan[side.toUpperCase()], p = at([q.x, 1, q.z], 1.5, 0.75), echo = gain(0.5), t = now() + 0.02;
       chain(p, master);
       chain(p, echo, hall);
       knock(t, 1500, 0.6, 0.02, p);

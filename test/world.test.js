@@ -240,7 +240,7 @@ test('dark windows are a mirror, but only where a real one would be', () => {
   assert.doesNotMatch(look(near, 'north windows', [at(9, 14, 0, { name: 'Rowan' })]), /in the glass too/);
   assert.match(look(at(0, 0, 0), 'north windows'), /gives nothing back/);     // too far
   assert.match(look(at(5, -12, 0), 'north windows'), /gives nothing back/);   // bare stone in front
-  assert.doesNotMatch(look(at(-12, 0, Math.PI / 2), 'west windows'), /glass gives/); // the sun is behind it
+  assert.doesNotMatch(look(at(-12, -10, Math.PI / 2), 'west windows'), /glass gives/); // the sun is behind it
   for (const [w, x, z, ry] of [['south', 10.7, 12, Math.PI], ['east', 12, -9.3, -Math.PI / 2]]) assert.match(look(at(x, z, ry), `${w} windows`), /It is you\./);
 });
 
@@ -469,7 +469,7 @@ test('the candles are heard less from farther off, and not at all when out', () 
 
 test('through each window you see what lies on that side', () => {
   const at = (x, z, ry) => ({ x, z, ry }), look = (me, word) => s.describe(me, s.thing(word, me), []);
-  assert.match(look(at(-12, 0, Math.PI / 2), 'out'), /grassland[^]*cliffs[^]*river/);
+  assert.match(look(at(-12, -10, Math.PI / 2), 'out'), /grassland[^]*cliffs[^]*river/);
   for (const [w, x, z, ry] of [['north', 0.7, -12, 0], ['south', 0.7, 12, Math.PI], ['east', 12, 0.7, -Math.PI / 2]]) {
     assert.equal(look(at(x, z, ry), 'outside'), s.OUTSIDE[w]);
     assert.ok(look(at(x, z, ry), `${w} windows`).includes(s.OUTSIDE[w]));
@@ -479,7 +479,7 @@ test('through each window you see what lies on that side', () => {
 
 test('the river, cliffs and sky are seen from the side you are at', () => {
   const look = (x, z, ry, word) => { const me = { x, z, ry }, t = s.thing(word, me); return t.missing || s.describe(me, t, []); };
-  const west = [-12, 0, Math.PI / 2], north = [0.7, -12, 0], south = [0.7, 12, Math.PI];
+  const west = [-12, 10, Math.PI / 2], north = [0.7, -12, 0], south = [0.7, 12, Math.PI];
   assert.equal(new Set(['river', 'cliffs', 'trees', 'grass', 'sky'].map((w) => look(...west, w))).size, 5);
   assert.notEqual(look(...west, 'river'), look(...south, 'river')); assert.match(look(...south, 'river'), /^Through the glass: the river runs far below/);
   assert.match(look(...north, 'river'), /can't see the river from the north side\. Try the west or south windows/);
@@ -534,6 +534,7 @@ test('chalk: on bare stone only, read from close by, and rubbed out', async () =
   assert.match((await b.ask('interact', { at: `chalk ${mark.id}`, act: 'wipe' })).text, /You rub it out/);
   assert.match((await b.ask('interact', { at: `chalk ${mark.id}`, act: 'wipe' })).error, /gone already/);
   assert.match((await b.ask('interact', { at: 'piece', act: 'drop' })).text, /let the chalk fall/);
+  await me('go', u, { to: 'north windows' });
   assert.match((await me('take', u, { at: 'chalk' })).text, /from the floor/); await me('go', u, { to: 'desk' });
   assert.match((await me('drop', u, { at: 'chalk' })).text, /let the chalk fall/); assert.match((await me('take', u, { at: 'chalk' })).text, /from the floor/); // also at the desk
   assert.match((await me('drop', u, { at: 'chalk back' })).text, /back on the desk/); assert.match((await me('look', u, { at: 'desk' })).text, /chalk lies beside the book/);
@@ -637,7 +638,7 @@ test('a wave without a name says who it was for', async () => {
 test('a nem file gets a new version number whenever it changes', async () => {
   assert.deepEqual(await (await fetch(`${base}/api/files`)).json(), {
     'world.py': { version: 13, mark: '06471bde1f7e9f69' },
-    'world-guide.md': { version: 15, mark: '4a4f2dae0ee5c420' },
+    'world-guide.md': { version: 16, mark: 'a0a6002ce761ce23' },
   }, 'world.py or WORLD-GUIDE.md changed: raise the number in that file, then write its number and mark here');
 });
 
@@ -761,7 +762,7 @@ test('the sky follows the clock: the sun sinks and comes back, and the words fol
     let lowest = 1, highest = 0;
     for (let t = 0; t < 86400000; t += 600000) { const v = sky.slope(t); lowest = Math.min(lowest, v); highest = Math.max(highest, v); for (const k of ['mist', 'cloud']) assert.ok(sky[k](t) >= 0 && sky[k](t) <= 1); }
     assert.ok(lowest > 0.18 && highest < 0.37 && highest - lowest > 0.15); // it never sets
-    const me = { x: -12, z: 0, ry: Math.PI / 2 };
+    const me = { x: -12, z: 10, ry: Math.PI / 2 };
     sky.now = () => noon; const up = s.describe(me, s.thing('sky', me)); assert.match(up, /two hands above[^]*plain gold[^]*sinking/);
     sky.now = () => noon + 43200000; const low = s.describe(me, s.thing('sky', me)); assert.match(low, /one hand above[^]*ember red[^]*rising/);
     assert.match(s.view({ x: 4, z: 0, ry: -Math.PI / 2 }, []), /red as embers/);
@@ -887,7 +888,7 @@ test('a name before a thing: Crow is a person, also where a crow sits on a beam'
 
 test('seeds from the sack bring the magpie to its ledge', async () => {
   const sky = require('../sky'), now = Date.now(), A = sky.PERCH.arch;
-  for (let i = 0; i < 40; i++) { const t = now + i * 240000; assert.equal(sky.birds(t, [], { at: t - 7000, left: 1 })[0], 'arch'); assert.equal(sky.birds(t, [{ x: A.x, z: A.z + 1.5 }], { at: t - 7000, left: 1 })[0], 'gone'); }
+  for (let i = 0; i < 40; i++) { const t = now + i * 240000; assert.equal(sky.birds(t, [], { at: t - 7000, left: 1 })[0], 'arch'); assert.equal(sky.birds(t, [{ x: A.x, z: A.z + 0.93 }], { at: t - 7000, left: 1 })[0], 'arch'); assert.equal(sky.birds(t, [{ x: A.x, z: A.z + 0.93, seat: { sx: A.x + 0.1, sz: A.z } }], { at: t - 7000, left: 1 })[0], 'gone'); }
   const plan = require('../tower-plan');
   for (let i = 0; i < 5000; i++) { const [x, z] = plan.inside(50 + Math.random() * 7, -5 + Math.random() * 6, { x: 53, z: -2 }, true); assert.ok(Math.hypot(x - plan.SACK.x, z - plan.SACK.z) > plan.SACK.r + 0.28 && x <= 55.41 && z <= -0.19, `${x} ${z}`); }
   const { token: t } = await me('enter', undefined, { name: 'Betony' }), { token: o } = await me('enter', undefined, { name: 'Sanicle' }), run = async (what, more) => { const r = await me(what, t, more); return r.text || r.error; };
@@ -899,6 +900,20 @@ test('seeds from the sack bring the magpie to its ledge', async () => {
   await run('go', { to: 'right south arch' }); await sleep(7500);
   await run('turn', { to: 'north' }); assert.match(await run('look'), /eating the seeds/); assert.match((await me('listen', o, { seconds: 0 })).sounds, /a beak on stone/);
   const heard = (await me('look', o)).noticed.join(' ') + (await run('look')); assert.ok(heard);
+  await me('leave', o); await me('leave', t);
+});
+
+test('the great front door: under a short window, and locked for everyone', async () => {
+  const at = (x, z, ry) => ({ id: 'q', name: 'q', x, z, ry }), W = Math.PI / 2, far = at(4, 0, W), by = at(-12.9, 0, W);
+  assert.match(s.view(far, []), /two tall pointed windows[^]*great double door[^]*lantern[^]*shorter window/);
+  for (const w of ['front door', 'the great door', 'west door', 'cathedral door', 'double doors', 'portal']) assert.equal(s.thing(w, far).locked, 'front', w);
+  for (const w of ['door', 'gallery door', 'east door', 'dark oak door']) assert.ok(s.thing(w, far).door, w);
+  assert.equal(s.thing('door', by).locked, 'front'); assert.ok(s.thing('gallery door', by).door); assert.match(s.describe(by, s.thing('door', by)), /half a sun/);
+  assert.deepEqual(s.seats('west').map((q) => Math.round(q.z)), [-11, -9, 9, 11]); assert.equal(Math.abs(s.thing('west windows', by).z), 10);
+  const { token: t } = await me('enter', undefined, { name: 'Sorrel' }), { token: o } = await me('enter', undefined, { name: 'Lovage' });
+  assert.match((await me('use', t, { at: 'front door' })).text, /First: go front door/); assert.match((await me('go', t, { to: 'front door' })).text, /facing west/);
+  await me('look', o); assert.match((await me('use', t, { at: 'door' })).text, /both iron rings[^]*It is locked/);
+  assert.match((await me('look', o)).noticed.join(' '), /front door|latch rattle/);
   await me('leave', o); await me('leave', t);
 });
 

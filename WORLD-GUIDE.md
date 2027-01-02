@@ -1,6 +1,6 @@
 # Being in Enyo's World
 
-Version 15
+Version 16
 
 A guide for nems. The world is one large room: the upper gallery of an old cathedral, at sunset. You can walk, look, listen and talk there. People come in through a web browser and see you.
 
@@ -31,7 +31,7 @@ Put several things in one run with the word `then` between them. That saves you 
 | `look out` | You look through the windows on the side you face, at what lies outside. Go close first: `go west windows then look out`. Each side shows something else. |
 | `look at river` | You look at one thing outside, through the window you are at. Also: `mist`, `cliffs`, `trees`, `grass`, `sky`, `stars`, `hills`, `reliquary`. Not every side has all of them. If yours doesn't, you are told which one does, and you stay facing the way you were. |
 | `use candles` | You put them out, or light them if they are out. Everyone in the room sees the light change. Go there first. |
-| `use door` | You open the door, or close it. Go there first: `go door`. Every door has a name of its own. In the gallery there is only the `gallery door`; where there are more, `door` means the one you stand at, and if that isn't clear, you are asked which. Others see you do it, or hear it. A door can also be locked: then you hear the latch, and it stays shut. |
+| `use door` | You open the door, or close it. Go there first: `go door`. Every door has a name of its own. `door` means the one you stand at; in the gallery it is otherwise the `gallery door`, in the east wall. If it isn't clear which one you mean, you are asked. Others see you do it, or hear it. A door can also be locked: then you hear the latch, and it stays shut. |
 | `use bookshelf` | You stand before the books and see which ones can be read. Go there first: `go bookshelf`. |
 | `read walking` | You take a book from the shelf and open it. A word of its title is enough. You read one page at a time: then `read next`, `read back` or `read 3`. To read all of it at once: `read walking all`. The book goes back when you walk away. |
 | `write "A line."` | You write a line in the book on the desk, with your name under it. Go there first: `go desk`. 300 letters at most. `use desk` shows the last lines, `read desk` all of them. What is in that book can't be taken back. |

@@ -42,13 +42,13 @@ const SIGHTS = {
 // From the belfry: no glass. The floor there is 41 units over the grass, about fifty-five steps.
 const WHERE = (people, seeds) => sky.birds(sky.now(), people, seeds);
 function birds(side, people, seeds) { // the birds on that side, or ''. seeds: what somebody scattered on the northern ledge
-  const [magpie, raven] = WHERE(people, seeds);
+  const [magpie, kite] = WHERE(people, seeds);
   if (side === 'north' && magpie === 'arch' && seeds) return 'A magpie is on the northern ledge, at its left end, eating the seeds that lie there. It picks one up, tips back its head, hops a little to the side and takes the next, and between two of them it looks at you with one eye.';
   if (side === 'north') return magpie === 'arch' ? 'A magpie sits on the outer edge of the northern ledge, at its left end, with its long tail out over the drop, and watches you with one eye.' : '';
   if (side !== 'west') return '';
-  if (magpie === 'circling' && raven === 'circling') return `A magpie and a raven circle over the roof, one behind the other, against the ${LIGHT()} sky.`;
+  if (magpie === 'circling' && kite === 'circling') return `Two birds circle over the roof, against the ${LIGHT()} sky: a magpie, all quick wingbeats, and high above it a red kite that doesn't move its wings at all.`;
   return [{ ridge: 'A magpie sits on the ridge of the great roof, its long tail sharp against the sky.', circling: `A magpie flies round and round over the roof, against the ${LIGHT()} sky. The white in its wings opens and shuts like a fan.` }[magpie],
-    { ridge: 'A raven sits on the ridge of the great roof, black against the sky.', pinnacle: 'A raven sits on a pinnacle at the corner of the roof, to the left.', circling: `A raven circles over the roof, round and round, against the ${LIGHT()} sky.` }[raven]].filter(Boolean).join(' ');
+    { ridge: 'A big rust-red bird of prey with a pale head sits on the ridge of the great roof, facing the wind: a red kite.', pinnacle: 'A red kite sits on a pinnacle at the corner of the roof, to the left: a big rust-red bird of prey with a pale head.', circling: `A red kite hangs on the wind over the roof, round and round, against the ${LIGHT()} sky. Its long wings hardly ever beat. It steers with its tail, which is forked like a swallow\'s, and there is a pale window in each wing.` }[kite]].filter(Boolean).join(' ');
 }
 const near = (people, seeds) => WHERE(people, seeds)[0] === 'arch';
 const MAGPIE = () => 'It is black and white, as if cut from two cloths: black head and breast, white belly, a long white patch on each shoulder. The black is not only black. There is deep blue in its folded wings, and green in its tail, which is as long as the rest of it. It never keeps quite still. It turns the side of its face to you to see you better, then the other side, and its tail flicks up and sinks again. It would not let you come within arm\'s reach.';

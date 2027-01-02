@@ -14,7 +14,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const live = () => Array.from(avatars.values()).filter((a) => a.resident);
   const others = (me) => Array.from(avatars.values()).filter((a) => a !== me);
-  s.room.people = () => Array.from(avatars.values()); // the magpie keeps away from people
+  s.room.people = () => Array.from(avatars.values()); // the magpie keeps away from people, unless it eats
 
   function notice(me, kind, text) {
     const list = me.resident.noticed;
@@ -150,7 +150,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} ${did}, ${direction(x, me)}.`
         : lit ? 'Candlelight comes up in the room. Someone has lit the candles.' : 'The candlelight goes out. Only the glow of the sunset is left, and the little lamp on the desk.');
     }
-    return { text: lit ? 'You light the candles, one after the other. Their warmth reaches you.' : 'You put out the candles, one after the other. Now there is only the light from the west windows, and the little lamp on the desk.' };
+    return { text: lit ? 'You light the candles, one after the other. Their warmth reaches you.' : 'You put out the candles, one after the other. Now there is only the light from the west windows, the two lanterns by the front door, and the little lamp on the desk.' };
   }
 
   // Whoever has been behind the door, by the mark of their key, until the world restarts
@@ -178,21 +178,22 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       : 'You turn the iron ring, and the door swings open.' };
   }
 
-  // The two doors on the landing are locked, for now. Whoever is near enough can try them.
+  // The two doors on the landing and the great front door are locked, for now. Whoever is near enough can try them.
   let tried = 0;
   function tryDoor(me, side) {
-    const DOOR = side === 'left' ? s.plan.LEFT : s.plan.RIGHT;
-    if (s.zone(me) !== 'landing' || !near(me, DOOR)) return { error: 'You are too far from that door. Walk up to it first.' };
+    const great = side === 'front', DOOR = s.plan[side.toUpperCase()], at = great ? 'in the gallery' : 'on the landing';
+    if (s.zone(me) !== (great ? 'room' : 'landing') || !near(me, DOOR)) return { error: 'You are too far from that door. Walk up to it first.' };
     if (Date.now() - tried > 1500) { // more often is only seen and heard by whoever does it
       tried = Date.now();
-      record('act', me, { did: `tries the ${s.NAMES[side]} on the landing` });
+      record('act', me, { did: `tries the ${s.NAMES[side]} ${at}` });
       broadcast('door', { tried: side });
       for (const x of live()) {
-        if (x === me || s.zone(x) === 'belfry' || (s.zone(x) === 'room' && !s.room.open)) continue;
+        if (x === me || s.zone(x) === 'belfry' || ((s.zone(x) === 'room') !== great && !s.room.open)) continue;
         const how = s.sight(x, me);
-        notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} tries the ${s.NAMES[side]} on the landing, ${direction(x, me)}. It shakes in its frame, and stays shut.` : `You hear an iron latch rattle, ${direction(x, s.zone(x) === 'room' ? s.DOOR : DOOR)}.`);
+        notice(x, 'people', how ? `${how === 'clear' ? me.name : 'Someone'} tries the ${s.NAMES[side]}${great ? '' : ' on the landing'}, ${direction(x, me)}. It ${great ? 'hardly stirs' : 'shakes in its frame'}, and stays shut.` : `You hear an iron latch rattle, ${direction(x, (s.zone(x) === 'room') !== great ? s.DOOR : DOOR)}.`);
       }
     }
+    if (great) return { text: 'You take hold of both iron rings and turn them, and lean on the door with your whole weight. Somewhere inside the wood a latch rattles. The two leaves hardly stir, and they don\'t open. It is locked.' };
     return { text: 'You turn the iron ring and push. The latch rattles and the whole door shakes in its frame, but it doesn\'t open. It is locked.' };
   }
 
@@ -277,14 +278,14 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
     if (own !== 'north left') return { text: 'You scatter the seeds on the ledge. The wind is there before anyone else: it sweeps them off the stone, a few at a time and then all at once, and you see them go down, turning, a long way.' };
     s.room.seeds = { at: s.room.seeds ? s.room.seeds.at : Date.now(), left: 1 };
     broadcast('seeds', s.room.seeds);
-    return { text: 'You scatter the seeds on the ledge. Here the wind doesn\'t reach them: they roll a little, and lie still. Nothing comes, as long as you stand so close.' };
+    return { text: 'You scatter the seeds on the ledge. Here the wind doesn\'t reach them: they roll a little, and lie still. Now somebody has to find them.' };
   }
   let fed = null; // is it there, eating?
   function peck() { // once a second, while there is something to eat
     const now = Date.now(), { seeds: food } = s.room, there = !!food && s.views.near(s.room.people(), food);
     const tell = (words, kind = 'people') => { for (const x of live()) if (s.zone(x) === 'belfry' && often(x, `magpie ${words}`, 20000)) { const t = { x: s.plan.BELL.x - 2.2, z: s.plan.Z - 3.9 }; notice(x, kind, Math.abs(s.from(x, t.x, t.z).angle) <= 75 ? words : `Wings, close by, ${direction(x, t)}.`); } };
     if (there && !fed) { fed = now; tell('A magpie comes down out of the air onto the northern ledge, folds its wings, looks at you, and begins to eat the seeds.'); }
-    if (!there && fed) { fed = null; if (food) tell('The magpie flies up from the northern ledge. Somebody came too close.'); }
+    if (!there && fed) { fed = null; }
     if (!there || now - fed < 4000) return;
     const was = Math.ceil(food.left * 12);
     food.left = Math.round((food.left - 1 / 80) * 10000) / 10000;
@@ -547,7 +548,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
       if (!near(me, s.DOOR)) return { error: 'You are too far from the door. Walk up to it first.' };
       return { title: 'The gallery door', text: s.door(0), choices: [{ act: 'door', label: s.room.open ? 'Close it' : 'Open it' }] };
     }
-    if (at === 'left' || at === 'right') {
+    if (at === 'left' || at === 'right' || at === 'front') {
       const r = tryDoor(me, at);
       return r.error ? r : { title: `The ${s.NAMES[at]}`, text: `${s.LOCKED[at]}\n\n${r.text}`, choices: [] };
     }
@@ -759,7 +760,7 @@ module.exports = function residents({ avatars, createAvatar, admit, claim, repla
         return swing(me);
       }
       if (t.locked) {
-        if (s.zone(me) !== 'landing' || !near(me, t)) return `You are too far from that door. First: go ${t.name}`;
+        if (s.zone(me) !== (t.locked === 'front' ? 'room' : 'landing') || !near(me, t)) return `You are too far from that door. First: go ${t.name}`;
         place(me, me.x, me.z, s.facing(me, t.x, t.z));
         return tryDoor(me, t.locked);
       }

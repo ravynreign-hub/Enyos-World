@@ -1,30 +1,35 @@
-// The magpie that flies around the tower, and sits in an open arch of the belfry when nobody stands too close. Its shape comes
+// The red kite over the great roof (art/kite.py), and the magpie that flies around the tower, and sits in an open arch of the belfry when nobody stands too close. Its shape comes
 // from art/magpie.py (Blender), its light and its ink from birds.js. Where it is at any moment comes from sky.js.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { plumage, dress } from './birds.js';
 
-const LOOK = { // black, wing, horn, leg, iris, pupil, glint, white, tail; and how black, blue and green feathers shine
+const MAGPIE = { // black, wing, horn, leg, iris, pupil, glint, white, tail; and how black, blue and green feathers shine
   paint: [0x090a12, 0x112048, 0x15151c, 0x16151a, 0x2e180d, 0x050408, 0xfff6e6, 0x787a8c, 0x0c1e20],
   sheens: [0x3a2f96, 0x2a78f0, 0x14c49a],
 };
+const KITE = { // rust, dark brown, horn, leg, iris, pupil, glint, pale, tail; the shine on it is only the evening
+  paint: [0x5c2616, 0x1b1214, 0x15121a, 0xb97c22, 0xd8b45c, 0x050408, 0xfff6e6, 0x746d70, 0x74361c],
+  sheens: [0x4a2a20, 0x4a3a50, 0x6a4020],
+};
 const R = Math.random, hold = (v, a) => Math.max(-a, Math.min(a, v));
 
-export function makeMagpie() {
+export const makeMagpie = () => makeFlier('magpie', MAGPIE, 19), makeKite = () => makeFlier('kite', KITE, 6.5);
+function makeFlier(name, LOOK, wingbeat) {
   const bird = new THREE.Group(), sun = new THREE.Vector3(-1, 0.3, 0).normalize(), warm = new THREE.Color(1.9, 1.1, 0.55), reach = { value: 1 };
   const part = {}, now = { turn: 0, nod: 0, tilt: 0, lean: 0, beat: 0 }, from = new THREE.Vector3();
   let to = [0, 0, 0], next = 0, blink = 2, flick = 0, later = 3, bob = 0;
-  new GLTFLoader().load('/models/magpie.glb', ({ scene }) => {
-    const one = scene.getObjectByName('magpie');
+  new GLTFLoader().load(`/models/${name}.glb`, ({ scene }) => {
+    const one = scene.getObjectByName(name);
     dress(one, plumage(LOOK, { sun, warm, reach }));
-    for (const n of ['body', 'head', 'eyes', 'tail', 'legs', 'folded', 'wingR', 'handR', 'wingL', 'handL']) part[n] = one.getObjectByName(`magpie-${n}`);
+    for (const n of ['body', 'head', 'eyes', 'tail', 'legs', 'folded', 'wingR', 'handR', 'wingL', 'handL']) part[n] = one.getObjectByName(`${name}-${n}`);
     bird.add(part.all = one);
   }, undefined, () => {}); // without it the sky is only a little emptier
   return {
     bird, part, now,
     light(toward, high) { sun.copy(toward); warm.setRGB(1.9, 0.95 + 0.25 * high, 0.42 + 0.22 * high); },
-    // eating: it picks up seeds. flying: is it in the air? glide: does it hold its wings still? shade: does stone keep the sun from it? eye: whoever it may look at
-    update(time, dt, { flying, glide, shade = false, eye, eating = false }) {
+    // steer: how it turns its tail. eating: it picks up seeds. flying: is it in the air? glide: does it hold its wings still? shade: does stone keep the sun from it? eye: whoever it may look at
+    update(time, dt, { flying, glide, shade = false, eye, eating = false, steer = 0 }) {
       if (!part.all) return;
       const k = (speed) => 1 - Math.exp(-dt * speed);
       reach.value += ((shade ? 0.65 : 1) - reach.value) * k(3);
@@ -32,7 +37,7 @@ export function makeMagpie() {
       part.wingR.visible = part.wingL.visible = flying;
       now.lean += ((flying ? 1 : 0) - now.lean) * k(7); // in the air it lies flat, tail and all
       if (flying) {
-        now.beat += dt * (glide ? 0 : 19);
+        now.beat += dt * (glide ? 0 : wingbeat);
         const up = glide ? 0.10 : 0.08 + 0.72 * Math.sin(now.beat), bend = glide ? -0.10 : -0.42 * Math.cos(now.beat) - 0.12;
         now.up = (now.up ?? up) + (up - (now.up ?? up)) * k(30); now.bend = (now.bend ?? bend) + (bend - (now.bend ?? bend)) * k(30);
         for (const [s, side] of [[1, 'R'], [-1, 'L']]) { turn(part[`wing${side}`], s * now.up); turn(part[`hand${side}`], s * now.bend); }
@@ -63,6 +68,7 @@ export function makeMagpie() {
       flick = Math.max(0, flick - dt * 2.6);
       part.tail.rotation.x = 0.06 * now.lean + 0.22 * (1 - now.lean) + (flying ? 0.05 * Math.sin(now.beat) : 0.34 * Math.sin(flick * Math.PI) * (0.6 + 0.4 * Math.sin(flick * 12)) - dip);
       const puff = 1 + 0.008 * Math.sin(time * 2.6); part.body.scale.set(puff, 1, puff);
+      part.tail.rotation.y = (part.tail.rotation.y || 0) + (steer - part.tail.rotation.y) * k(3);
       if ((blink -= dt) < -0.1) blink = 1.2 + R() * 4;
       part.eyes.scale.y = blink < 0 ? 0.08 : 1;
     },

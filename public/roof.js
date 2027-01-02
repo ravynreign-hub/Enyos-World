@@ -65,13 +65,14 @@ export function makeRoof({ outside, sheet, solid, box, air, arch }) {
   for (const z of [-14.6, -5, 5, 14.6]) { box(list, 1.4, 17 - DEEP, 1.4, -E - 0.6, (17 + DEEP) / 2, z, air); solid(list, new THREE.ConeGeometry(0.95, 1.6, 4, 1).rotateY(Math.PI / 4).translate(-E - 0.6, 17.8, z), air, PALE, true); } // the west front
   // (each wall is drawn from behind, so left and right are swapped: the way to the landing is at z -3.2)
   // the four walls, with their windows (the same openings as WIN in index.html); in the east also the way to the landing
-  for (const [turn, east] of [[0, false], [Math.PI, false], [Math.PI / 2, false], [-Math.PI / 2, true]]) {
+  for (const [turn, east, west] of [[0], [Math.PI], [Math.PI / 2, false, true], [-Math.PI / 2, true]]) { // in the west the middle window is short: under it is the front door, which nobody sees from out there
+    const from = (c) => (west && c === 0 ? 6.3 : 0.5);
     const wall = new THREE.Shape([[-E, -0.2], [E, -0.2], [E, TOP], [-E, TOP]].map(([a, b]) => new THREE.Vector2(a, b)));
-    for (const c of [-10, 0, 10]) wall.holes.push(new THREE.Path(arch(1.5, 9.4, 3.2, c, 0.5)));
+    for (const c of [-10, 0, 10]) wall.holes.push(new THREE.Path(arch(1.5, 9.4, 3.2, c, from(c))));
     if (east) wall.holes.push(new THREE.Path([[1.56, 0], [4.84, 0], [4.84, 3.6], [1.56, 3.6]].map(([a, b]) => new THREE.Vector2(a, b))));
     solid(list, new THREE.ShapeGeometry(wall).rotateY(Math.PI).translate(0, 0, -E - 0.04).rotateY(turn), air);
     for (const c of east ? [-10, 10] : [-10, 0, 10]) { // a rim of paler stone around each window; the one beside the landing would reach into it
-      const rim = new THREE.Shape(arch(1.8, 9.4, 3.55, c, 0.2)); rim.holes.push(new THREE.Path(arch(1.5, 9.4, 3.2, c, 0.5)));
+      const rim = new THREE.Shape(arch(1.8, 9.4, 3.55, c, from(c) - 0.3)); rim.holes.push(new THREE.Path(arch(1.5, 9.4, 3.2, c, from(c))));
       solid(list, new THREE.ExtrudeGeometry(rim, { depth: 0.14, bevelEnabled: false }).translate(0, 0, -E - 0.18).rotateY(turn), air, PALE);
     }
   }

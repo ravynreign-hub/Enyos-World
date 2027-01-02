@@ -6,6 +6,7 @@ const HIGH = 21;     // the belfry floor. The cathedral's roof is at 19
 const FOOT = 20.4, TOP = 48.4; // where the stair begins and ends (x)
 const WALL = 15.45;  // the door leaf
 const LEFT = { x: 18.5, z: Z - 1.6 }, RIGHT = { x: 18.5, z: Z + 1.6 }; // the two locked doors, as you come in
+const FRONT = { x: -15, z: 0 }; // the great front door in the west wall of the gallery, under the middle window. Locked too
 const TORCHES = [[19.6, 1.95, Z - 1.42], [19.6, 1.95, Z + 1.42]];     // one beside each of them
 const BELL = { x: 52.4, z: Z };
 const ROPE = { x: 53.52, z: Z + 1 }; // it hangs from the wheel beside the bell
@@ -63,5 +64,5 @@ function way(a, b) {
   return i <= k ? GATES.slice(i, k).flat() : GATES.slice(k, i).flat().reverse();
 }
 
-const plan = { Z, HIGH, FOOT, TOP, WALL, LEFT, RIGHT, TORCHES, BELL, ROPE, SACK, SLITS, SMUDGES, PANES, SEATS, zone, height, inside, apart, way };
+const plan = { FRONT, Z, HIGH, FOOT, TOP, WALL, LEFT, RIGHT, TORCHES, BELL, ROPE, SACK, SLITS, SMUDGES, PANES, SEATS, zone, height, inside, apart, way };
 module.exports = plan;

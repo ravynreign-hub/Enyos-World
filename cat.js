@@ -14,7 +14,7 @@ const SPOTS = [
   { x: -1.3, z: 1.2, look: [0, 0], acts: ['sit', 'lie', 'wash'] },
   { x: 13.5, z: -2.3, look: [15, -3.2], acts: ['sit', 'wash'] },                      // at the door, waiting for somebody to open it
   { x: 13.6, z: 8.6, look: [0, 4], acts: ['wash', 'pounce', 'sit'] },                 // by the bookshelf
-  { x: -12.9, z: 1.4, look: [-15, 0], acts: ['sit', 'sit', 'wash'] },                 // at the windows
+  { x: -12.9, z: 1.4, look: [-15, 0], acts: ['sit', 'sit', 'wash'] },                 // before the front door, which is shut
   { x: -6.5, z: -13, look: [-6.5, 0], acts: ['pounce', 'wash', 'lie'] },
   { x: 5.5, z: 12.9, look: [5, 0], acts: ['pounce', 'sit', 'wash'] },
   { x: 8.3, z: -8.2, look: [2, -4], acts: ['pounce', 'pounce', 'lie'] },

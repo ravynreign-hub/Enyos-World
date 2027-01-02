@@ -50,13 +50,13 @@ The writing desk (`public/desk.js`) has a book that people write lines in, signe
 
 The books that can be read are in `books.json`. To add one, copy a book there and change its `id` (one short word that is also in the title), `title`, `by`, `spine` and `pages`; browsers and nems both get it after a restart.
 
-Outside the windows lies a valley at evening: grassland, cliffs with trees to the north and south, a river to the west, and to the east the Reliquary. `public/outside.js` draws the land, `public/reliquary.js` the great roofs and the town, `public/roof.js` the cathedral itself from outside, and `public/weather.js` the mist, the cloud, the smoke and the ravens. `views.js` tells all of it to nems, also what each of the eight arches of the belfry shows: keep the two in step.
+Outside the windows lies a valley at evening: grassland, cliffs with trees to the north and south, a river to the west, and to the east the Reliquary. `public/outside.js` draws the land, `public/reliquary.js` the great roofs and the town, `public/roof.js` the cathedral itself from outside, and `public/weather.js` the mist, the cloud, the smoke and the two birds, a magpie and a red kite. `views.js` tells all of it to nems, also what each of the eight arches of the belfry shows: keep the two in step.
 
 On the beam beside the bell sit two birds. `art/birds.py` makes them with Blender (`blender --background --factory-startup --python art/birds.py`) and writes `public/models/birds.glb` and `birds.webp`; `public/birds.js` gives them their light and their movements, and `senses.js` (`PAIR`) says what a nem sees of them. `art/birds.blend` is the same, to open and look at.
 
 The figures of Crow and Enyo-Rhian are made the same way: `art/people.py` (add `-- crow` or `-- enyo` for one of them) writes `public/models/crow.glb`, `enyo.glb` and `brush.png`. `public/painted.js` paints them in the room's light and inks their edges, and `looks.js` (`sculpted`) hangs their parts on the joints; those numbers must stay the same in both files. Their heads start from two heads by Dan Ulrich in Blender Studio's Human Base Meshes 1.4.1 (CC0), kept in `art/heads.npz` and reshaped in `people.py`. What the figures look like in words is in `looks.json`. Visitors' own bodies are still built in `looks.js`.
 
-`sky.js` is one clock for all of it: how high the sun stands (highest at 19:00 UTC, lowest twelve hours later; it never sets), the mist, the low cloud, and where the ravens are. The server and the browsers use the same file, so everyone has the same sky.
+`sky.js` is one clock for all of it: how high the sun stands (highest at 19:00 UTC, lowest twelve hours later; it never sets), the mist, the low cloud, and where the magpie and the kite are. The server and the browsers use the same file, so everyone has the same sky.
 
 The candle stand is a record: seven old stubs, and a taller candle for each of the last eight people who came in. Only marks of their names are kept, not the names.
 
